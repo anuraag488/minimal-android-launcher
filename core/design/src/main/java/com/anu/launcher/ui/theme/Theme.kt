@@ -55,6 +55,7 @@ import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeAdjustments
+import com.anu.launcher.model.LauncherThemeConfig
 import com.anu.launcher.model.ThemeModeOption
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -387,34 +388,35 @@ fun rememberLauncherHomePaletteForMode(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MinimalLauncherTheme(
-    themeMode: ThemeModeOption = ThemeModeOption.DARK,
-    transparentSurfaces: Boolean = false,
-    useAmoledInDarkMode: Boolean = false,
-    themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
-    themeSchemeStyle: ThemeSchemeStyleOption = ThemeSchemeStyleOption.TONAL_SPOT,
-    customAccentColorArgb: Int = ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB,
-    wallpaperSwatchIndex: Int = 0,
-    themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
-    themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
-    themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
-    transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
-    themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
-    themeTextScalePercent: Int = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
-    surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
-    widgetBlurEnabled: Boolean = false,
-    widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
-    widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
-    widgetBlurGrainEnabled: Boolean = true,
-    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-    surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
-    lightThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
-    darkThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
+    config: LauncherThemeConfig = LauncherThemeConfig(),
     solidWindowBackground: Boolean = false,
     themeRefreshTick: Int = 0,
     resumeTick: Int = 0,
     content: @Composable () -> Unit
 ) {
+    val themeMode = config.themeMode
+    val transparentSurfaces = config.transparentSurfaces
+    val useAmoledInDarkMode = config.useAmoledInDarkMode
+    val themeAccent = config.themeAccent
+    val themeSchemeStyle = config.themeSchemeStyle
+    val customAccentColorArgb = config.customAccentColorArgb
+    val wallpaperSwatchIndex = config.wallpaperSwatchIndex
+    val themeContrast = config.themeContrast
+    val themeSurfaceTint = config.themeSurfaceTint
+    val themeMotionStyle = config.themeMotionStyle
+    val transitionDurationMs = config.transitionDurationMs
+    val themeFontStyle = config.themeFontStyle
+    val themeTextScalePercent = config.themeTextScalePercent
+    val surfaceOpacityPercent = config.surfaceOpacityPercent
+    val widgetBlurEnabled = config.widgetBlurEnabled
+    val widgetBlurRadiusDp = config.widgetBlurRadiusDp
+    val widgetBlurVibrancyPercent = config.widgetBlurVibrancyPercent
+    val widgetBlurGrainEnabled = config.widgetBlurGrainEnabled
+    val cornerRadiusDp = config.cardCornerRadiusDp
+    val iconShape = config.iconShape
+    val surfaceColorOverrides = config.surfaceColorOverrides
+    val lightThemeAdjustments = config.lightThemeAdjustments
+    val darkThemeAdjustments = config.darkThemeAdjustments
     val context = LocalContext.current
     val baseDensity = LocalDensity.current
     val globalTextScale = themeTextScalePercent.coerceIn(

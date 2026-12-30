@@ -52,6 +52,7 @@ internal fun LauncherFolderOverlayHost(
     onOpenContact: (CachedContact) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
+    val dispatch = LocalLauncherDispatch.current
     val launcherState = stateHolder.state
     target.let { target ->
         val effectiveKeys = if (target.folderId == SmartFolders.OTHER_APPS_ID) {
@@ -235,7 +236,7 @@ internal fun LauncherFolderOverlayHost(
                             callbacks.onShowToast("Cleared notifications")
                         }
                     } else null,
-                    onRequestNotificationAccess = if (isNotifSmart) callbacks.onOpenNotificationAccessSettings else null
+                    onRequestNotificationAccess = if (isNotifSmart) ({ dispatch(LauncherCommand.RequestNotificationAccess) }) else null
                 )
             )
         }

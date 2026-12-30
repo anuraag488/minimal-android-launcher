@@ -194,33 +194,12 @@ private fun LauncherManageLockedAppsDialogHost(
         derivedStateOf { ui.hasDialog<LauncherDialog.ManageLockedApps>() }
     }
     if (!isOpen) return
-    val context = LocalContext.current
-    val appLockSlice = stateHolder.appLockSlice
-    val iconShape = stateHolder.iconStyleSlice.iconShape
-    ManageLockedAppsDialog(
+    SharedManageLockedAppsDialog(
+        context = LocalContext.current,
+        stateHolder = stateHolder,
         allApps = ui.allApps,
-        lockedAppKeys = appLockSlice.lockedAppKeys,
-        iconShape = iconShape,
-        onToggleAppLocked = { app, nextLocked ->
-            if (nextLocked) {
-                if (!AppLockSessionStore.isDeviceSecure(context)) {
-                    callbacks.onShowToast("Set up a device screen lock in Android Settings first")
-                } else {
-                    stateHolder.setAppLocked(app.key, true)
-                }
-            } else {
-                callbacks.onAuthenticateUser(
-                    "Unlock ${app.label}",
-                    "Verify identity to remove app lock"
-                ) {
-                    stateHolder.setAppLocked(app.key, false)
-                }
-            }
-        },
-        onLockAllSessionsNow = {
-            AppLockSessionStore.lockAllNow()
-            callbacks.onShowToast("All locked apps & hidden vault re-locked")
-        },
+        onAuthenticateUser = callbacks.onAuthenticateUser,
+        onShowToast = callbacks.onShowToast,
         onDismiss = { ui.closeDialog<LauncherDialog.ManageLockedApps>() }
     )
 }
@@ -337,7 +316,7 @@ private fun LauncherContactActionsDialogHost(
         },
         onEmail = { address ->
             finishAndDismiss()
-            callbacks.onEmailContact(address)
+            LauncherSystemIntentHelper.emailContactAddress(context, address, callbacks.onShowToast)
         },
         onLaunchDynamicAction = { action ->
             finishAndDismiss()
@@ -644,6 +623,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
     }
     if (!hasOwnDialog) return
     val context = LocalContext.current
+    val dispatch = LocalLauncherDispatch.current
     val homeMenuOpen = ui.hasDialog<LauncherDialog.HomeMenu>()
     val removePageDialog = ui.findDialog<LauncherDialog.RemovePageConfirm>()
     val reorderPinnedOpen = ui.hasDialog<LauncherDialog.ReorderPinnedDrawer>()
@@ -731,7 +711,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     }
                 }
             },
-            onChangeWallpaper = callbacks.onChangeWallpaper,
+            onChangeWallpaper = { dispatch(LauncherCommand.ChangeWallpaper) },
             onOpenThemeEditor = { LauncherSettingsActivity.launch(context, openThemeEditor = true) },
             onOpenSettings = { LauncherSettingsActivity.launch(context) }
         )
@@ -814,26 +794,12 @@ private fun LauncherHomeAndSettingsDialogsHost(
     }
 
     if (reorderPinnedOpen) {
-        ReorderPinnedDrawerItemsDialog(
-            orderedTokens = launcherState.orderedPinnedDrawerItemTokens(),
+        SharedReorderFavouritesDialog(
+            stateHolder = stateHolder,
             appsByKey = appsByKey,
             appIconByPackage = appIconByPackage,
-            pinnedShortcuts = launcherState.pinnedShortcuts,
             shortcutIcons = ui.shortcutIcons,
-            cachedContacts = launcherState.cachedContacts,
             cachedContactPhotos = ui.cachedContactPhotos,
-            iconShape = launcherState.settings.iconShape,
-            onReorderTokens = { tokens -> stateHolder.setPinnedDrawerItemOrder(tokens) },
-            onUnpinToken = { token ->
-                val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
-                val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
-                val lookupKey = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
-                when {
-                    appKey != null -> stateHolder.togglePinAppInDrawer(appKey)
-                    scId != null -> stateHolder.togglePinShortcutInDrawer(scId)
-                    lookupKey != null -> stateHolder.togglePinContactInDrawer(lookupKey)
-                }
-            },
             onDismiss = { ui.closeDialog<LauncherDialog.ReorderPinnedDrawer>() }
         )
     }
@@ -847,48 +813,13 @@ private fun LauncherHomeAndSettingsDialogsHost(
     }
 
     if (weatherConfigOpen) {
-        WeatherConfigDialog(
-            currentProvider = launcherState.settings.weatherProvider,
-            currentApiKey = launcherState.settings.weatherApiKey,
-            currentOpenWeatherApiKey = launcherState.settings.openWeatherApiKey,
-            currentManualLocation = launcherState.settings.weatherManualLocation,
-            currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
-            currentUpdateIntervalMinutes = launcherState.settings.weatherUpdateIntervalMinutes,
-            currentShowFeelsLike = launcherState.settings.weatherShowFeelsLike,
-            currentShowHighLow = launcherState.settings.weatherShowHighLow,
-            currentShowHumidity = launcherState.settings.weatherShowHumidity,
-            currentShowPrecipitation = launcherState.settings.weatherShowPrecipitation,
-            currentShowWind = launcherState.settings.weatherShowWind,
-            currentShowSunrise = launcherState.settings.weatherShowSunrise,
-            currentShowSunset = launcherState.settings.weatherShowSunset,
-            currentIconStyle = launcherState.settings.weatherIconStyle,
-            currentTapAction = launcherState.settings.weatherTapAction,
-            currentTapAppKey = launcherState.settings.weatherTapAppKey,
+        SharedWeatherConfigDialog(
+            stateHolder = stateHolder,
             allApps = ui.allApps,
             hasLocationPermission = hasLocationPermission,
-            onDismiss = { ui.closeDialog<LauncherDialog.WeatherConfig>() },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
-            onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle, tapAction, tapAppKey ->
-                stateHolder.setWeatherConfig(
-                    provider = provider,
-                    apiKey = googleKey,
-                    openWeatherApiKey = owmKey,
-                    manualLocation = location,
-                    useFahrenheit = fahrenheit,
-                    updateIntervalMinutes = intervalMinutes,
-                    showFeelsLike = showFeelsLike,
-                    showHighLow = showHighLow,
-                    showHumidity = showHumidity,
-                    showPrecipitation = showPrecipitation,
-                    showWind = showWind,
-                    showSunrise = showSunrise,
-                    showSunset = showSunset,
-                    iconStyle = iconStyle,
-                    tapAction = tapAction,
-                    tapAppKey = tapAppKey
-                )
-                ui.weatherRefreshTick++
-            }
+            onSaved = { ui.weatherRefreshTick++ },
+            onDismiss = { ui.closeDialog<LauncherDialog.WeatherConfig>() }
         )
     }
 

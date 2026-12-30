@@ -55,11 +55,16 @@ sealed interface LauncherCommand {
     data object OpenLogViewer : LauncherCommand
     data class OpenSettings(val section: LauncherSettingsSection? = null) : LauncherCommand
     data object OpenThemeEditor : LauncherCommand
+    data object ChangeWallpaper : LauncherCommand
+    data object OpenAccessibilitySettings : LauncherCommand
     data object RequestBackupLayout : LauncherCommand
     data object RequestRestoreLayout : LauncherCommand
 
     // Home item interactions
     data class LaunchApp(val app: AppInfo) : LauncherCommand
+    data class OpenAppInfo(val app: AppInfo) : LauncherCommand
+    data class OpenInStore(val app: AppInfo) : LauncherCommand
+    data class UninstallApp(val app: AppInfo) : LauncherCommand
     data class LaunchPinnedShortcut(val shortcut: PinnedShortcut) : LauncherCommand
     data class LaunchAvailableShortcut(val item: AvailableAppShortcutItem) : LauncherCommand
     data class PinAvailableShortcut(val item: AvailableAppShortcutItem) : LauncherCommand

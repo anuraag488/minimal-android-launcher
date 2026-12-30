@@ -219,80 +219,34 @@ internal fun LazyGridScope.appDrawerGridContent(
         }
 
         catalog.isSearching -> {
-            if (catalog.searchMatchingFolders.isNotEmpty()) {
-                sharedDrawerSectionHeaderItem(
-                    cols = cols,
-                    key = "search_hdr_folders",
-                    title = "Folders",
-                    titleColor = palette.primary,
-                    cornerRadius = sectionHeaderCornerRadius
-                )
-                drawerFolderGridItems(catalog.searchMatchingFolders, "search_folder_", "folder:", gridCtx)
-            }
-
-            if (catalog.searchMatchingTiles.isNotEmpty()) {
-                if (catalog.searchMatchingFolders.isNotEmpty()) {
-                    sharedDrawerSectionHeaderItem(
-                        cols = cols,
-                        key = "search_hdr_items",
-                        title = "Apps & Items",
-                        titleColor = palette.textSecondary,
-                        cornerRadius = sectionHeaderCornerRadius
-                    )
+            sharedDrawerSearchResultsItems(
+                cols = cols,
+                keyPrefix = "search_",
+                catalog = catalog,
+                palette = palette,
+                sectionHeaderCornerRadius = sectionHeaderCornerRadius,
+                compact = false,
+                appIconByPackage = appIconByPackage,
+                iconShape = iconShape,
+                haptic = haptic,
+                showContactsPermissionBanner = showContactsPermissionBanner,
+                showEmptyNotice = false,
+                onLaunchShortcut = { clearSearchFocus(); actions.onLaunchAvailableShortcut(it) },
+                onPinShortcut = { clearSearchFocus(); actions.onPinAvailableShortcut(it) },
+                onOpenContact = { clearSearchFocus(); actions.onOpenContact(it) },
+                onDialContact = { clearSearchFocus(); actions.onDialContact(it) },
+                onMessageContact = { clearSearchFocus(); actions.onMessageContact(it) },
+                onLongClickContact = actions.onLongPressContact,
+                onRequestContactsPermission = actions.onRequestContactsPermission,
+                onStartSearchItemDrag = { payload, startPos -> keyboardController?.hide(); actions.onStartDrag(payload, startPos) },
+                onEndSearchItemDrag = actions.onEndDrag,
+                renderFolders = { folders, prefix ->
+                    drawerFolderGridItems(folders, prefix, "folder:", gridCtx)
+                },
+                renderTiles = { tiles, prefix ->
+                    drawerTileGridItems(tiles, prefix, DrawerBoundsSection.DEFAULT, gridCtx)
                 }
-                drawerTileGridItems(catalog.searchMatchingTiles, "search_", DrawerBoundsSection.DEFAULT, gridCtx)
-            }
-
-            if (catalog.visibleAppShortcuts.isNotEmpty()) {
-                sharedDrawerSectionHeaderItem(
-                    cols = cols,
-                    key = "search_hdr_shortcuts",
-                    title = "Shortcuts",
-                    titleColor = palette.primary,
-                    cornerRadius = sectionHeaderCornerRadius
-                )
-                sharedDrawerShortcutSearchItems(
-                    cols = cols,
-                    keyPrefix = "sc_res_",
-                    shortcuts = catalog.visibleAppShortcuts,
-                    appIconByPackage = appIconByPackage,
-                    iconShape = iconShape,
-                    onLaunch = { clearSearchFocus(); actions.onLaunchAvailableShortcut(it) },
-                    onPin = { clearSearchFocus(); actions.onPinAvailableShortcut(it) },
-                    onStartDrag = { payload, startPos -> keyboardController?.hide(); actions.onStartDrag(payload, startPos) },
-                    onEndDrag = actions.onEndDrag
-                )
-            }
-
-            if (catalog.visibleContacts.isNotEmpty()) {
-                sharedDrawerSectionHeaderItem(
-                    cols = cols,
-                    key = "search_hdr_contacts",
-                    title = "Contacts",
-                    titleColor = palette.secondary,
-                    cornerRadius = sectionHeaderCornerRadius
-                )
-                sharedDrawerContactSearchItems(
-                    cols = cols,
-                    keyPrefix = "contact_res_",
-                    contacts = catalog.visibleContacts,
-                    iconShape = iconShape,
-                    haptic = haptic,
-                    onOpen = { clearSearchFocus(); actions.onOpenContact(it) },
-                    onDial = { clearSearchFocus(); actions.onDialContact(it) },
-                    onMessage = { clearSearchFocus(); actions.onMessageContact(it) },
-                    onLongClick = actions.onLongPressContact,
-                    onStartDrag = { payload, startPos -> keyboardController?.hide(); actions.onStartDrag(payload, startPos) },
-                    onEndDrag = actions.onEndDrag
-                )
-            } else if (showContactsPermissionBanner) {
-                sharedDrawerContactsPermissionBannerItem(
-                    cols = cols,
-                    key = "contacts_perm_banner",
-                    compact = false,
-                    onRequestPermission = actions.onRequestContactsPermission
-                )
-            }
+            )
         }
 
         state.settings.drawerSortMode != DrawerSortMode.SMART || isWorkTabBrowsing -> {
@@ -310,188 +264,27 @@ internal fun LazyGridScope.appDrawerGridContent(
         }
 
         else -> {
-            val showHeaders = state.settings.showDrawerSections
-            val isAppLibraryView = state.settings.drawerViewType == DrawerViewType.APP_LIBRARY
-            val hiddenSections = state.settings.hiddenDrawerSections.toSet()
-            val visibleSections = DrawerBrowseSection.sanitizeOrder(state.settings.drawerSectionOrder)
-                .filterNot { it in hiddenSections }
-            val foldersHidden = DrawerBrowseSection.FOLDERS in hiddenSections
-            val nonEmptyCount = visibleSections.count { sec ->
-                when (sec) {
-                    DrawerBrowseSection.NOTIFICATIONS -> catalog.notifiedTiles.isNotEmpty()
-                    DrawerBrowseSection.FAVOURITES -> catalog.favouriteTiles.isNotEmpty()
-                    DrawerBrowseSection.FREQUENT -> catalog.frequentTiles.isNotEmpty()
-                    DrawerBrowseSection.NEWLY_INSTALLED -> catalog.newlyInstalledTiles.isNotEmpty()
-                    DrawerBrowseSection.FOLDERS -> catalog.browseFolders.isNotEmpty()
-                    DrawerBrowseSection.APPS -> catalog.uncategorizedTiles.isNotEmpty()
+            sharedDrawerSmartBrowseItems(
+                cols = cols,
+                keyPrefix = "drawer_",
+                state = state,
+                catalog = catalog,
+                palette = palette,
+                sectionHeaderCornerRadius = sectionHeaderCornerRadius,
+                compact = false,
+                showEmptySectionsNotice = true,
+                onReorderFavourites = actions.onReorderFavourites,
+                onClearUsageSuggestions = actions.onClearUsageSuggestions,
+                renderTiles = { tiles, prefix, section ->
+                    drawerTileGridItems(tiles, prefix, section, gridCtx)
+                },
+                renderFolders = { folders, prefix ->
+                    drawerFolderGridItems(folders, prefix, "folder:", gridCtx)
+                },
+                renderAppLibraryFolders = { folders, prefix ->
+                    drawerAppLibraryFolderItems(folders, cols, prefix, "folder:", gridCtx)
                 }
-            }
-
-            if (nonEmptyCount == 0) {
-                sharedDrawerEmptyNoticeItem(
-                    cols = cols,
-                    key = "drawer_all_sections_hidden",
-                    title = "No visible App Drawer sections",
-                    subtitle = "Enable or unhide sections in Menu → Drawer sections"
-                )
-            } else if (!showHeaders && !isAppLibraryView) {
-                val seenKeys = HashSet<String>()
-                val orderedFlatTiles = buildList<DrawerTile> {
-                    fun appendUnique(list: List<DrawerTile>) {
-                        list.forEach { t -> if (seenKeys.add(t.stableKey)) add(t) }
-                    }
-                    visibleSections.forEach { sec ->
-                        when (sec) {
-                            DrawerBrowseSection.NEWLY_INSTALLED -> appendUnique(catalog.newlyInstalledTiles)
-                            DrawerBrowseSection.NOTIFICATIONS -> appendUnique(catalog.notifiedTiles)
-                            DrawerBrowseSection.FAVOURITES -> appendUnique(catalog.favouriteTiles)
-                            DrawerBrowseSection.FREQUENT -> appendUnique(catalog.frequentTiles)
-                            DrawerBrowseSection.FOLDERS -> appendUnique(catalog.browseFolders.map { DrawerTile.FolderTile(it) })
-                            DrawerBrowseSection.APPS -> appendUnique(catalog.uncategorizedTiles)
-                        }
-                    }
-                }
-                drawerTileGridItems(orderedFlatTiles, "flat_", DrawerBoundsSection.DEFAULT, gridCtx)
-            } else {
-                val flatSeenKeys = if (!showHeaders) HashSet<String>() else null
-                fun filterFlat(list: List<DrawerTile>): List<DrawerTile> =
-                    if (flatSeenKeys == null) list else list.filter { flatSeenKeys.add(it.stableKey) }
-
-                visibleSections.forEach { section ->
-                    when (section) {
-                        DrawerBrowseSection.NEWLY_INSTALLED -> {
-                            val items = filterFlat(catalog.newlyInstalledTiles)
-                            if (items.isNotEmpty()) {
-                                if (showHeaders) {
-                                    sharedDrawerSectionHeaderItem(
-                                        cols = cols,
-                                        key = "drawer_hdr_newly_installed",
-                                        title = "Newly Installed",
-                                        titleColor = palette.secondary,
-                                        cornerRadius = sectionHeaderCornerRadius
-                                    )
-                                }
-                                drawerTileGridItems(items, "new_", DrawerBoundsSection.NEWLY_INSTALLED, gridCtx)
-                            }
-                        }
-
-                        DrawerBrowseSection.NOTIFICATIONS -> {
-                            val items = filterFlat(catalog.notifiedTiles)
-                            if (items.isNotEmpty()) {
-                                if (showHeaders) {
-                                    sharedDrawerSectionHeaderItem(
-                                        cols = cols,
-                                        key = "drawer_hdr_notifications",
-                                        title = "Notifications (${items.size})",
-                                        titleColor = palette.primary,
-                                        cornerRadius = sectionHeaderCornerRadius
-                                    )
-                                }
-                                drawerTileGridItems(items, "notif_", DrawerBoundsSection.NOTIFIED, gridCtx)
-                            }
-                        }
-
-                        DrawerBrowseSection.FAVOURITES -> {
-                            val items = filterFlat(catalog.favouriteTiles)
-                            if (items.isNotEmpty()) {
-                                if (showHeaders) {
-                                    sharedDrawerSectionHeaderItem(
-                                        cols = cols,
-                                        key = "drawer_hdr_favourites",
-                                        title = "Favourites",
-                                        titleColor = palette.primary,
-                                        cornerRadius = sectionHeaderCornerRadius,
-                                        trailing = if (catalog.hasReorderableFavourites && !state.settings.lockLayoutEditing) {
-                                            {
-                                                Text(
-                                                    text = "Reorder",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = palette.primary,
-                                                    modifier = Modifier
-                                                        .clip(PillShape)
-                                                        .clickable(onClick = actions.onReorderFavourites)
-                                                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        }
-                                    )
-                                }
-                                drawerTileGridItems(items, "fav_", DrawerBoundsSection.PINNED, gridCtx)
-                            }
-                        }
-
-                        DrawerBrowseSection.FREQUENT -> {
-                            val items = filterFlat(catalog.frequentTiles)
-                            if (items.isNotEmpty()) {
-                                if (showHeaders) {
-                                    sharedDrawerSectionHeaderItem(
-                                        cols = cols,
-                                        key = "drawer_hdr_frequent",
-                                        title = "Frequent",
-                                        titleColor = palette.primary,
-                                        cornerRadius = sectionHeaderCornerRadius,
-                                        trailing = {
-                                            Text(
-                                                text = "Clear",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = palette.textMuted,
-                                                modifier = Modifier
-                                                    .clip(PillShape)
-                                                    .clickable(onClick = actions.onClearUsageSuggestions)
-                                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                    )
-                                }
-                                drawerTileGridItems(items, "frequent_", DrawerBoundsSection.FREQUENT, gridCtx)
-                            }
-                        }
-
-                        DrawerBrowseSection.FOLDERS -> {
-                            val foldersList = if (flatSeenKeys == null) {
-                                catalog.browseFolders
-                            } else {
-                                catalog.browseFolders.filter { flatSeenKeys.add("folder_${it.id}") }
-                            }
-                            if (foldersList.isNotEmpty()) {
-                                if (showHeaders) {
-                                    sharedDrawerSectionHeaderItem(
-                                        cols = cols,
-                                        key = "drawer_hdr_folders",
-                                        title = if (isAppLibraryView) "App Library" else "Folders",
-                                        titleColor = palette.textSecondary,
-                                        cornerRadius = sectionHeaderCornerRadius
-                                    )
-                                }
-                                if (isAppLibraryView) {
-                                    drawerAppLibraryFolderItems(foldersList, cols, "drawer_applib_", "folder:", gridCtx)
-                                } else {
-                                    drawerFolderGridItems(foldersList, "drawer_folder_", "folder:", gridCtx)
-                                }
-                            }
-                        }
-
-                        DrawerBrowseSection.APPS -> {
-                            val items = filterFlat(catalog.uncategorizedTiles)
-                            if (items.isNotEmpty()) {
-                                if (showHeaders && nonEmptyCount > 1) {
-                                    sharedDrawerSectionHeaderItem(
-                                        cols = cols,
-                                        key = "drawer_hdr_apps",
-                                        title = if (state.settings.showOtherAppsFolderInDrawer && !foldersHidden) "Shortcuts & Contacts" else "Apps",
-                                        titleColor = palette.textSecondary,
-                                        cornerRadius = sectionHeaderCornerRadius
-                                    )
-                                }
-                                drawerTileGridItems(items, "app_", DrawerBoundsSection.DEFAULT, gridCtx)
-                            }
-                        }
-                    }
-                }
-            }
+            )
         }
     }
 

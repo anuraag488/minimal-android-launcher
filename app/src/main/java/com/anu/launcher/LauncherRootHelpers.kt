@@ -551,7 +551,7 @@ internal fun rememberLauncherActionHandlers(
                         val email = defaultAction.emailAddress?.takeIf { it.isNotBlank() }
                         if (!email.isNullOrBlank()) {
                             dismissAndRecord()
-                            callbacks.onEmailContact(email)
+                            LauncherSystemIntentHelper.emailContactAddress(context, email, callbacks.onShowToast)
                         } else {
                             ui.openDialog(LauncherDialog.ContactActions(contact))
                         }
@@ -767,17 +767,12 @@ internal fun rememberLauncherNotificationUiState(
     val hasHomeSwipeDown = homeSwipeDownCallback != null
 
     val notificationWidgetBehavior = remember(
-        notifSlice,
+        notifSlice.widgetBehaviorDefaults,
         hasHomeSwipeUp,
         hasHomeSwipeDown,
         snoozedEntries.size
     ) {
-        NotificationWidgetBehavior(
-            includePackages = notifSlice.notificationIncludePackages,
-            excludePackages = notifSlice.notificationExcludePackages,
-            swipeLeftAction = notifSlice.notificationSwipeLeftAction,
-            swipeRightAction = notifSlice.notificationSwipeRightAction,
-            defaultSnoozeMinutes = notifSlice.notificationSnoozeMinutes,
+        notifSlice.widgetBehaviorDefaults.copy(
             onSnoozeNotification = { key, mins ->
                 snoozeNotificationWithRecord(
                     context = context,
@@ -789,27 +784,6 @@ internal fun rememberLauncherNotificationUiState(
             },
             onSwipeUpHome = if (hasHomeSwipeUp) ({ latestHomeSwipeUp?.invoke() }) else null,
             onSwipeDownHome = if (hasHomeSwipeDown) ({ latestHomeSwipeDown?.invoke() }) else null,
-            showWidgetBorders = notifSlice.showWidgetBorders,
-            textScalePercent = notifSlice.notificationTextScalePercent,
-            headerTextScalePercent = notifSlice.notificationHeaderTextScalePercent,
-            titleTextScalePercent = notifSlice.notificationTitleTextScalePercent,
-            bodyTextScalePercent = notifSlice.notificationBodyTextScalePercent,
-            imageScalePercent = notifSlice.notificationImageScalePercent,
-            appIconScalePercent = notifSlice.notificationAppIconScalePercent,
-            thumbScalePercent = notifSlice.notificationThumbScalePercent,
-            bigPictureScalePercent = notifSlice.notificationBigPictureScalePercent,
-            chatPhotoScalePercent = notifSlice.notificationChatPhotoScalePercent,
-            showSnoozeButton = notifSlice.showNotificationSnoozeButton,
-            controlButtonScalePercent = notifSlice.notificationControlButtonScalePercent,
-            actionButtonScalePercent = notifSlice.notificationActionButtonScalePercent,
-            itemSpacingDp = notifSlice.notificationItemSpacingDp,
-            cardPaddingDp = notifSlice.notificationCardPaddingDp,
-            hideBackground = notifSlice.hideNotificationsBackground,
-            showNotificationsHeader = notifSlice.showNotificationsHeader,
-            maxVisibleCount = notifSlice.notificationMaxVisibleCount,
-            autoCollapseWhenEmpty = notifSlice.autoCollapseEmptyNotifications,
-            groupNotificationsByApp = notifSlice.groupNotificationsByApp,
-            stickyGroupHeaders = notifSlice.stickyNotificationGroupHeaders,
             snoozedCount = snoozedEntries.size,
             onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
                 ui.layout.widgetScrollControllers[cardId] = isScrolled to scrollToTop

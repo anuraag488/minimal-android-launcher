@@ -37,7 +37,7 @@ import com.anu.launcher.core.runQuietly
 import com.anu.launcher.core.ui.LocalLockedAppKeys
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
-import com.anu.launcher.data.IconStyleSlice
+import com.anu.launcher.model.IconStyleSettings
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.assignPinnedShortcutToGesture
@@ -182,31 +182,8 @@ class LauncherSettingsActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize())
                 return@setContent
             }
-            val themeSlice = stateHolder.themeSlice
             MinimalLauncherTheme(
-                themeMode = themeSlice.themeMode,
-                transparentSurfaces = themeSlice.transparentSurfaces,
-                useAmoledInDarkMode = themeSlice.useAmoledInDarkMode,
-                themeAccent = themeSlice.themeAccent,
-                themeSchemeStyle = themeSlice.themeSchemeStyle,
-                customAccentColorArgb = themeSlice.customAccentColorArgb,
-                wallpaperSwatchIndex = themeSlice.wallpaperSwatchIndex,
-                themeContrast = themeSlice.themeContrast,
-                themeSurfaceTint = themeSlice.themeSurfaceTint,
-                themeMotionStyle = themeSlice.themeMotionStyle,
-                transitionDurationMs = themeSlice.transitionDurationMs,
-                themeFontStyle = themeSlice.themeFontStyle,
-                themeTextScalePercent = themeSlice.themeTextScalePercent,
-                surfaceOpacityPercent = themeSlice.surfaceOpacityPercent,
-                widgetBlurEnabled = themeSlice.widgetBlurEnabled,
-                widgetBlurRadiusDp = themeSlice.widgetBlurRadiusDp,
-                widgetBlurVibrancyPercent = themeSlice.widgetBlurVibrancyPercent,
-                widgetBlurGrainEnabled = themeSlice.widgetBlurGrainEnabled,
-                cornerRadiusDp = themeSlice.cardCornerRadiusDp,
-                iconShape = themeSlice.iconShape,
-                surfaceColorOverrides = themeSlice.surfaceColorOverrides,
-                lightThemeAdjustments = themeSlice.lightThemeAdjustments,
-                darkThemeAdjustments = themeSlice.darkThemeAdjustments,
+                config = stateHolder.themeSlice,
                 solidWindowBackground = true,
                 themeRefreshTick = themeConfigTick + permissionTick,
                 resumeTick = resumeTick
@@ -272,7 +249,7 @@ class LauncherSettingsActivity : ComponentActivity() {
         var isLoadingShortcuts by remember { mutableStateOf(false) }
 
         val lastLoadedIconStyleRef = remember {
-            arrayOf<IconStyleSlice?>(if (allApps.isNotEmpty()) iconStyle else null)
+            arrayOf<IconStyleSettings?>(if (allApps.isNotEmpty()) iconStyle else null)
         }
         LaunchedEffect(showThemeEditor, iconStyle) {
             if (showThemeEditor) return@LaunchedEffect

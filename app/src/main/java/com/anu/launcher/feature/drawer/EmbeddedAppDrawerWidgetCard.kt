@@ -503,73 +503,34 @@ internal fun EmbeddedAppDrawerWidgetCard(
                         }
 
                         catalog.isSearching -> {
-                            if (catalog.searchMatchingFolders.isNotEmpty()) {
-                                sharedDrawerSectionHeaderItem(cols, "emb_srch_f", "Folders", cardPalette.primary, sectionHeaderCornerRadius, compact = true)
-                                embeddedFolderItems(catalog.searchMatchingFolders, "emb_srch_f_", embCtx)
-                            }
-                            if (catalog.searchMatchingTiles.isNotEmpty()) {
-                                if (catalog.searchMatchingFolders.isNotEmpty()) {
-                                    sharedDrawerSectionHeaderItem(cols, "emb_srch_items", "Apps & Items", cardPalette.textSecondary, sectionHeaderCornerRadius, compact = true)
+                            sharedDrawerSearchResultsItems(
+                                cols = cols,
+                                keyPrefix = "emb_srch_",
+                                catalog = catalog,
+                                palette = cardPalette,
+                                sectionHeaderCornerRadius = sectionHeaderCornerRadius,
+                                compact = true,
+                                appIconByPackage = bridge.appIconByPackage,
+                                iconShape = iconShape,
+                                haptic = haptic,
+                                showContactsPermissionBanner = !hasContactsPermission,
+                                showEmptyNotice = true,
+                                onLaunchShortcut = { clearSearchFocus(); dispatch(LauncherCommand.LaunchAvailableShortcut(it)) },
+                                onPinShortcut = { clearSearchFocus(); dispatch(LauncherCommand.PinAvailableShortcut(it)) },
+                                onOpenContact = { clearSearchFocus(); bridge.onOpenContact(it) },
+                                onDialContact = { clearSearchFocus(); dispatch(LauncherCommand.DialContact(it)) },
+                                onMessageContact = { clearSearchFocus(); dispatch(LauncherCommand.MessageContact(it)) },
+                                onLongClickContact = { dispatch(LauncherCommand.LongPressSearchContact(it)) },
+                                onRequestContactsPermission = { dispatch(LauncherCommand.RequestContactsPermission) },
+                                onStartSearchItemDrag = { payload, startPos -> clearSearchFocus(); bridge.onStartDrag?.invoke(payload, startPos) },
+                                onEndSearchItemDrag = { short -> bridge.onEndDrag?.invoke(short) },
+                                renderFolders = { folders, prefix ->
+                                    embeddedFolderItems(folders, prefix, embCtx)
+                                },
+                                renderTiles = { tiles, prefix ->
+                                    embeddedTileItems(tiles, prefix, embCtx)
                                 }
-                                embeddedTileItems(catalog.searchMatchingTiles, "emb_srch_t_", embCtx)
-                            }
-                            if (catalog.visibleAppShortcuts.isNotEmpty()) {
-                                sharedDrawerSectionHeaderItem(cols, "emb_srch_sc", "Shortcuts", cardPalette.primary, sectionHeaderCornerRadius, compact = true)
-                                sharedDrawerShortcutSearchItems(
-                                    cols = cols,
-                                    keyPrefix = "emb_sc_",
-                                    shortcuts = catalog.visibleAppShortcuts,
-                                    appIconByPackage = bridge.appIconByPackage,
-                                    iconShape = iconShape,
-                                    onLaunch = { clearSearchFocus(); dispatch(LauncherCommand.LaunchAvailableShortcut(it)) },
-                                    onPin = { clearSearchFocus(); dispatch(LauncherCommand.PinAvailableShortcut(it)) },
-                                    onStartDrag = { payload, startPos -> clearSearchFocus(); bridge.onStartDrag?.invoke(payload, startPos) },
-                                    onEndDrag = { short -> bridge.onEndDrag?.invoke(short) }
-                                )
-                            }
-                            if (catalog.visibleContacts.isNotEmpty()) {
-                                sharedDrawerSectionHeaderItem(cols, "emb_srch_contacts", "Contacts", cardPalette.secondary, sectionHeaderCornerRadius, compact = true)
-                                sharedDrawerContactSearchItems(
-                                    cols = cols,
-                                    keyPrefix = "emb_contact_",
-                                    contacts = catalog.visibleContacts,
-                                    iconShape = iconShape,
-                                    haptic = haptic,
-                                    onOpen = { clearSearchFocus(); bridge.onOpenContact(it) },
-                                    onDial = { clearSearchFocus(); dispatch(LauncherCommand.DialContact(it)) },
-                                    onMessage = { clearSearchFocus(); dispatch(LauncherCommand.MessageContact(it)) },
-                                    onLongClick = { dispatch(LauncherCommand.LongPressSearchContact(it)) },
-                                    onStartDrag = { payload, startPos -> clearSearchFocus(); bridge.onStartDrag?.invoke(payload, startPos) },
-                                    onEndDrag = { short -> bridge.onEndDrag?.invoke(short) }
-                                )
-                            } else if (!hasContactsPermission) {
-                                sharedDrawerContactsPermissionBannerItem(
-                                    cols = cols,
-                                    key = "emb_contacts_perm",
-                                    compact = true,
-                                    onRequestPermission = { dispatch(LauncherCommand.RequestContactsPermission) }
-                                )
-                            }
-                            if (
-                                catalog.searchMatchingFolders.isEmpty() &&
-                                catalog.searchMatchingTiles.isEmpty() &&
-                                catalog.visibleAppShortcuts.isEmpty() &&
-                                catalog.visibleContacts.isEmpty() &&
-                                hasContactsPermission
-                            ) {
-                                item(span = { GridItemSpan(cols) }, key = "emb_srch_empty") {
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "No matching results",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = cardPalette.textMuted
-                                        )
-                                    }
-                                }
-                            }
+                            )
                         }
 
                         state.settings.drawerSortMode != DrawerSortMode.SMART -> {
@@ -580,136 +541,26 @@ internal fun EmbeddedAppDrawerWidgetCard(
                         }
 
                         else -> {
-                            val showHeaders = state.settings.showDrawerSections
-                            val isAppLibraryView = state.settings.drawerViewType == DrawerViewType.APP_LIBRARY
-                            val hiddenSections = state.settings.hiddenDrawerSections.toSet()
-                            val visibleSections = DrawerBrowseSection.sanitizeOrder(state.settings.drawerSectionOrder)
-                                .filterNot { it in hiddenSections }
-                            val foldersHidden = DrawerBrowseSection.FOLDERS in hiddenSections
-                            val nonEmptyCount = visibleSections.count { sec ->
-                                when (sec) {
-                                    DrawerBrowseSection.NOTIFICATIONS -> catalog.notifiedTiles.isNotEmpty()
-                                    DrawerBrowseSection.FAVOURITES -> catalog.favouriteTiles.isNotEmpty()
-                                    DrawerBrowseSection.FREQUENT -> catalog.frequentTiles.isNotEmpty()
-                                    DrawerBrowseSection.NEWLY_INSTALLED -> catalog.newlyInstalledTiles.isNotEmpty()
-                                    DrawerBrowseSection.FOLDERS -> catalog.browseFolders.isNotEmpty()
-                                    DrawerBrowseSection.APPS -> catalog.uncategorizedTiles.isNotEmpty()
+                            sharedDrawerSmartBrowseItems(
+                                cols = cols,
+                                keyPrefix = "emb_",
+                                state = state,
+                                catalog = catalog,
+                                palette = cardPalette,
+                                sectionHeaderCornerRadius = sectionHeaderCornerRadius,
+                                compact = true,
+                                showEmptySectionsNotice = false,
+                                onClearUsageSuggestions = { dispatch(LauncherCommand.ClearUsageSuggestions) },
+                                renderTiles = { tiles, prefix, _ ->
+                                    embeddedTileItems(tiles, prefix, embCtx)
+                                },
+                                renderFolders = { folders, prefix ->
+                                    embeddedFolderItems(folders, prefix, embCtx)
+                                },
+                                renderAppLibraryFolders = { folders, prefix ->
+                                    embeddedAppLibraryFolderItems(folders, cols, prefix, embCtx)
                                 }
-                            }
-
-                            if (!showHeaders && !isAppLibraryView) {
-                                val seenKeys = HashSet<String>()
-                                val orderedFlat = buildList<DrawerTile> {
-                                    fun appendUnique(list: List<DrawerTile>) {
-                                        list.forEach { t -> if (seenKeys.add(t.stableKey)) add(t) }
-                                    }
-                                    visibleSections.forEach { sec ->
-                                        when (sec) {
-                                            DrawerBrowseSection.NEWLY_INSTALLED -> appendUnique(catalog.newlyInstalledTiles)
-                                            DrawerBrowseSection.NOTIFICATIONS -> appendUnique(catalog.notifiedTiles)
-                                            DrawerBrowseSection.FAVOURITES -> appendUnique(catalog.favouriteTiles)
-                                            DrawerBrowseSection.FREQUENT -> appendUnique(catalog.frequentTiles)
-                                            DrawerBrowseSection.FOLDERS -> appendUnique(catalog.browseFolders.map { DrawerTile.FolderTile(it) })
-                                            DrawerBrowseSection.APPS -> appendUnique(catalog.uncategorizedTiles)
-                                        }
-                                    }
-                                }
-                                embeddedTileItems(orderedFlat, "emb_flat_", embCtx)
-                            } else {
-                                val flatSeen = if (!showHeaders) HashSet<String>() else null
-                                fun filterFlat(list: List<DrawerTile>): List<DrawerTile> =
-                                    if (flatSeen == null) list else list.filter { flatSeen.add(it.stableKey) }
-
-                                visibleSections.forEach { section ->
-                                    when (section) {
-                                        DrawerBrowseSection.NEWLY_INSTALLED -> {
-                                            val list = filterFlat(catalog.newlyInstalledTiles)
-                                            if (list.isNotEmpty()) {
-                                                if (showHeaders) sharedDrawerSectionHeaderItem(cols, "emb_hdr_new", "Newly Installed", cardPalette.secondary, sectionHeaderCornerRadius, compact = true)
-                                                embeddedTileItems(list, "emb_new_", embCtx)
-                                            }
-                                        }
-                                        DrawerBrowseSection.NOTIFICATIONS -> {
-                                            val list = filterFlat(catalog.notifiedTiles)
-                                            if (list.isNotEmpty()) {
-                                                if (showHeaders) sharedDrawerSectionHeaderItem(cols, "emb_hdr_notif", "Notifications (${list.size})", cardPalette.primary, sectionHeaderCornerRadius, compact = true)
-                                                embeddedTileItems(list, "emb_notif_", embCtx)
-                                            }
-                                        }
-                                        DrawerBrowseSection.FAVOURITES -> {
-                                            val list = filterFlat(catalog.favouriteTiles)
-                                            if (list.isNotEmpty()) {
-                                                if (showHeaders) sharedDrawerSectionHeaderItem(cols, "emb_hdr_fav", "Favourites", cardPalette.primary, sectionHeaderCornerRadius, compact = true)
-                                                embeddedTileItems(list, "emb_fav_", embCtx)
-                                            }
-                                        }
-                                        DrawerBrowseSection.FREQUENT -> {
-                                            val list = filterFlat(catalog.frequentTiles)
-                                            if (list.isNotEmpty()) {
-                                                if (showHeaders) {
-                                                    sharedDrawerSectionHeaderItem(
-                                                        cols = cols,
-                                                        key = "emb_hdr_frequent",
-                                                        title = "Frequent",
-                                                        titleColor = cardPalette.primary,
-                                                        cornerRadius = sectionHeaderCornerRadius,
-                                                        compact = true,
-                                                        trailing = {
-                                                            Text(
-                                                                text = "Clear",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = cardPalette.textMuted,
-                                                                modifier = Modifier
-                                                                    .clip(PillShape)
-                                                                    .clickable { dispatch(LauncherCommand.ClearUsageSuggestions) }
-                                                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                                                            )
-                                                        }
-                                                    )
-                                                }
-                                                embeddedTileItems(list, "emb_rec_", embCtx)
-                                            }
-                                        }
-                                        DrawerBrowseSection.FOLDERS -> {
-                                            val foldersList = if (flatSeen == null) catalog.browseFolders
-                                            else catalog.browseFolders.filter { flatSeen.add("folder_${it.id}") }
-                                            if (foldersList.isNotEmpty()) {
-                                                if (showHeaders) {
-                                                    sharedDrawerSectionHeaderItem(
-                                                        cols = cols,
-                                                        key = "emb_hdr_fold",
-                                                        title = if (isAppLibraryView) "App Library" else "Folders",
-                                                        titleColor = cardPalette.textSecondary,
-                                                        cornerRadius = sectionHeaderCornerRadius,
-                                                        compact = true
-                                                    )
-                                                }
-                                                if (isAppLibraryView) {
-                                                    embeddedAppLibraryFolderItems(foldersList, cols, "emb_lib_", embCtx)
-                                                } else {
-                                                    embeddedFolderItems(foldersList, "emb_fold_", embCtx)
-                                                }
-                                            }
-                                        }
-                                        DrawerBrowseSection.APPS -> {
-                                            val list = filterFlat(catalog.uncategorizedTiles)
-                                            if (list.isNotEmpty()) {
-                                                if (showHeaders && nonEmptyCount > 1) {
-                                                    sharedDrawerSectionHeaderItem(
-                                                        cols = cols,
-                                                        key = "emb_hdr_apps",
-                                                        title = if (state.settings.showOtherAppsFolderInDrawer && !foldersHidden) "Shortcuts & Contacts" else "Apps",
-                                                        titleColor = cardPalette.textSecondary,
-                                                        cornerRadius = sectionHeaderCornerRadius,
-                                                        compact = true
-                                                    )
-                                                }
-                                                embeddedTileItems(list, "emb_app_", embCtx)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
                     }
                 }

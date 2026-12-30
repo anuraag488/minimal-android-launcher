@@ -185,48 +185,17 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     }
 
     if (notifHistoryOpen) {
-        LaunchedEffect(Unit) {
-            NotificationHistoryStore.ensureLoadedAsync(context.applicationContext)
-        }
-        val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()
-        val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
-        val privacySafeHistory = remember(
-            historyEntries,
-            launcherState.settings.redactLockedAppNotifications,
-            launcherState.settings.appLockTimeoutSeconds,
-            launcherState.lockedAppKeys,
-            appLockSessionTick
-        ) {
-            if (!launcherState.settings.redactLockedAppNotifications || launcherState.lockedAppKeys.isEmpty()) {
-                historyEntries
-            } else {
-                historyEntries.map { entry ->
-                    if (launcherState.shouldRedactPackageNotification(entry.packageName)) {
-                        entry.redactedForLockedApp()
-                    } else {
-                        entry
-                    }
-                }
-            }
-        }
-        NotificationHistoryDialog(
-            entries = privacySafeHistory,
-            historyEnabled = launcherState.settings.notificationHistoryEnabled,
+        SharedNotificationHistoryDialog(
+            context = context,
+            stateHolder = stateHolder,
             appIconByPackage = appIconByPackage,
-            onDismiss = { ui.closeDialog<LauncherDialog.NotificationHistory>() },
             onOpenAppPackage = { pkg -> openAppPackageRespectingLock(pkg, true) },
             onCreateRuleFromEntry = { entry ->
                 ui.closeDialog<LauncherDialog.NotificationHistory>()
                 ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(fromHistoryEntry = entry)))
             },
-            onDeleteEntry = { entryId ->
-                NotificationHistoryStore.deleteEntry(context.applicationContext, entryId)
-            },
-            onClearAll = {
-                NotificationHistoryStore.clearAll(context.applicationContext)
-                callbacks.onShowToast("Notification history cleared")
-            },
-            onCopiedToast = { msg -> callbacks.onShowToast(msg) }
+            onShowToast = callbacks.onShowToast,
+            onDismiss = { ui.closeDialog<LauncherDialog.NotificationHistory>() }
         )
     }
 
@@ -240,36 +209,27 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     }
 
     if (notifRulesOpen) {
-        NotificationRulesSheetDialog(
-            rules = launcherState.notificationRules,
-            onDismiss = { ui.closeDialog<LauncherDialog.NotificationRules>() },
+        SharedNotificationRulesDialog(
+            stateHolder = stateHolder,
             onCreateRule = {
                 ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed()))
             },
             onEditRule = { rule ->
                 ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(existingRule = rule)))
             },
-            onToggleRule = { ruleId, enabled ->
-                stateHolder.toggleNotificationRuleEnabled(ruleId, enabled)
-            },
-            onDeleteRule = { ruleId ->
-                stateHolder.deleteNotificationRule(ruleId)
-                callbacks.onShowToast("Rule deleted")
-            }
+            onShowToast = callbacks.onShowToast,
+            onDismiss = { ui.closeDialog<LauncherDialog.NotificationRules>() }
         )
     }
 
     ruleEditorDialog?.seed?.let { seed ->
-        NotificationRuleEditorSheetDialog(
+        SharedNotificationRuleEditorDialog(
             seed = seed,
+            stateHolder = stateHolder,
             allApps = ui.allApps,
             activeNotifications = visibleNotifications,
-            onDismiss = { ui.closeDialog<LauncherDialog.NotificationRuleEditor>() },
-            onSave = { savedRule ->
-                stateHolder.addOrUpdateNotificationRule(savedRule)
-                ui.closeDialog<LauncherDialog.NotificationRuleEditor>()
-                callbacks.onShowToast("Saved rule '${savedRule.name}'")
-            }
+            onShowToast = callbacks.onShowToast,
+            onDismiss = { ui.closeDialog<LauncherDialog.NotificationRuleEditor>() }
         )
     }
 
@@ -344,6 +304,7 @@ internal fun LauncherWidgetEditorsDialogsHost(
     val itemsEditorDialog = ui.findDialog<LauncherDialog.ItemsWidgetEditor>()
     val dockEditorOpen = ui.hasDialog<LauncherDialog.DockEditor>()
     val drawerBarEditorOpen = ui.hasDialog<LauncherDialog.DrawerBarEditor>()
+    val dispatch = LocalLauncherDispatch.current
     val launcherState = stateHolder.state
 
     if (wcSectionOpen) {
@@ -400,7 +361,7 @@ internal fun LauncherWidgetEditorsDialogsHost(
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
             hasLockAccessibility = hasLockAccessibility,
-            onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
+            onOpenAccessibilitySettings = { dispatch(LauncherCommand.OpenAccessibilitySettings) },
             onShowToast = callbacks.onShowToast,
             onDismiss = { ui.closeDialog<LauncherDialog.DockEditor>() }
         )
@@ -410,7 +371,7 @@ internal fun LauncherWidgetEditorsDialogsHost(
         DrawerBarEditorDialog(
             stateHolder = stateHolder,
             hasLockAccessibility = hasLockAccessibility,
-            onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
+            onOpenAccessibilitySettings = { dispatch(LauncherCommand.OpenAccessibilitySettings) },
             onShowToast = callbacks.onShowToast,
             onDismiss = { ui.closeDialog<LauncherDialog.DrawerBarEditor>() }
         )

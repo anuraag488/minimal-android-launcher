@@ -107,30 +107,12 @@ internal fun LauncherSettingsDialogsHost(
     val appCtx = context.applicationContext
 
     if (dialogs.showManageLockedApps) {
-        ManageLockedAppsDialog(
+        SharedManageLockedAppsDialog(
+            context = context,
+            stateHolder = stateHolder,
             allApps = allApps,
-            lockedAppKeys = stateHolder.appLockSlice.lockedAppKeys,
-            iconShape = iconStyle.iconShape,
-            onToggleAppLocked = { app, nextLocked ->
-                if (nextLocked) {
-                    if (!AppLockSessionStore.isDeviceSecure(context)) {
-                        onShowToast("Set up a device screen lock in Android Settings first")
-                    } else {
-                        stateHolder.setAppLocked(app.key, true)
-                    }
-                } else {
-                    onAuthenticateUser(
-                        "Unlock ${app.label}",
-                        "Verify identity to remove app lock"
-                    ) {
-                        stateHolder.setAppLocked(app.key, false)
-                    }
-                }
-            },
-            onLockAllSessionsNow = {
-                AppLockSessionStore.lockAllNow()
-                onShowToast("All locked apps & hidden vault re-locked")
-            },
+            onAuthenticateUser = onAuthenticateUser,
+            onShowToast = onShowToast,
             onDismiss = { dialogs.showManageLockedApps = false }
         )
     }
@@ -163,48 +145,13 @@ internal fun LauncherSettingsDialogsHost(
     }
 
     if (dialogs.showWeatherConfig) {
-        WeatherConfigDialog(
-            currentProvider = launcherState.settings.weatherProvider,
-            currentApiKey = launcherState.settings.weatherApiKey,
-            currentOpenWeatherApiKey = launcherState.settings.openWeatherApiKey,
-            currentManualLocation = launcherState.settings.weatherManualLocation,
-            currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
-            currentUpdateIntervalMinutes = launcherState.settings.weatherUpdateIntervalMinutes,
-            currentShowFeelsLike = launcherState.settings.weatherShowFeelsLike,
-            currentShowHighLow = launcherState.settings.weatherShowHighLow,
-            currentShowHumidity = launcherState.settings.weatherShowHumidity,
-            currentShowPrecipitation = launcherState.settings.weatherShowPrecipitation,
-            currentShowWind = launcherState.settings.weatherShowWind,
-            currentShowSunrise = launcherState.settings.weatherShowSunrise,
-            currentShowSunset = launcherState.settings.weatherShowSunset,
-            currentIconStyle = launcherState.settings.weatherIconStyle,
-            currentTapAction = launcherState.settings.weatherTapAction,
-            currentTapAppKey = launcherState.settings.weatherTapAppKey,
+        SharedWeatherConfigDialog(
+            stateHolder = stateHolder,
             allApps = allApps,
             hasLocationPermission = hasLocationPermission,
-            onDismiss = { dialogs.showWeatherConfig = false },
             onRequestLocationPermission = onRequestLocationPermission,
-            onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyleOption, tapAction, tapAppKey ->
-                stateHolder.setWeatherConfig(
-                    provider = provider,
-                    apiKey = googleKey,
-                    openWeatherApiKey = owmKey,
-                    manualLocation = location,
-                    useFahrenheit = fahrenheit,
-                    updateIntervalMinutes = intervalMinutes,
-                    showFeelsLike = showFeelsLike,
-                    showHighLow = showHighLow,
-                    showHumidity = showHumidity,
-                    showPrecipitation = showPrecipitation,
-                    showWind = showWind,
-                    showSunrise = showSunrise,
-                    showSunset = showSunset,
-                    iconStyle = iconStyleOption,
-                    tapAction = tapAction,
-                    tapAppKey = tapAppKey
-                )
-                onShowToast("Weather settings saved")
-            }
+            onSaved = { onShowToast("Weather settings saved") },
+            onDismiss = { dialogs.showWeatherConfig = false }
         )
     }
 
@@ -219,16 +166,12 @@ internal fun LauncherSettingsDialogsHost(
     }
 
     if (dialogs.showNotificationRules) {
-        NotificationRulesSheetDialog(
-            rules = launcherState.notificationRules,
-            onDismiss = { dialogs.showNotificationRules = false },
+        SharedNotificationRulesDialog(
+            stateHolder = stateHolder,
             onCreateRule = { dialogs.ruleEditorSeed = RuleEditorSheetSeed() },
             onEditRule = { rule -> dialogs.ruleEditorSeed = RuleEditorSheetSeed(existingRule = rule) },
-            onToggleRule = { id, enabled -> stateHolder.toggleNotificationRuleEnabled(id, enabled) },
-            onDeleteRule = { id ->
-                stateHolder.deleteNotificationRule(id)
-                onShowToast("Rule deleted")
-            }
+            onShowToast = onShowToast,
+            onDismiss = { dialogs.showNotificationRules = false }
         )
     }
 
@@ -239,70 +182,20 @@ internal fun LauncherSettingsDialogsHost(
                 NotificationHub.releaseTemporaryConsumer()
             }
         }
-        val rawActiveNotifs by NotificationHub.notifications.collectAsStateWithLifecycle()
-        val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
-        val liveRuleTestNotifs = remember(
-            rawActiveNotifs,
-            launcherState.settings.redactLockedAppNotifications,
-            launcherState.settings.appLockTimeoutSeconds,
-            launcherState.lockedAppKeys,
-            appLockSessionTick
-        ) {
-            if (!launcherState.settings.redactLockedAppNotifications || launcherState.lockedAppKeys.isEmpty()) {
-                rawActiveNotifs
-            } else {
-                rawActiveNotifs.map { item ->
-                    if (launcherState.shouldRedactPackageNotification(item.packageName)) {
-                        item.redactedForLockedApp("Content hidden — unlock app to view")
-                    } else {
-                        item
-                    }
-                }
-            }
-        }
-        NotificationRuleEditorSheetDialog(
+        SharedNotificationRuleEditorDialog(
             seed = seed,
+            stateHolder = stateHolder,
             allApps = allApps,
-            activeNotifications = liveRuleTestNotifs,
-            onDismiss = { dialogs.ruleEditorSeed = null },
-            onSave = { savedRule ->
-                stateHolder.addOrUpdateNotificationRule(savedRule)
-                dialogs.ruleEditorSeed = null
-                onShowToast("Saved rule '${savedRule.name}'")
-            }
+            onShowToast = onShowToast,
+            onDismiss = { dialogs.ruleEditorSeed = null }
         )
     }
 
     if (dialogs.showNotificationHistory) {
-        LaunchedEffect(Unit) {
-            NotificationHistoryStore.ensureLoadedAsync(appCtx)
-        }
-        val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()
-        val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
-        val privacySafeHistory = remember(
-            historyEntries,
-            launcherState.settings.redactLockedAppNotifications,
-            launcherState.settings.appLockTimeoutSeconds,
-            launcherState.lockedAppKeys,
-            appLockSessionTick
-        ) {
-            if (!launcherState.settings.redactLockedAppNotifications || launcherState.lockedAppKeys.isEmpty()) {
-                historyEntries
-            } else {
-                historyEntries.map { entry ->
-                    if (launcherState.shouldRedactPackageNotification(entry.packageName)) {
-                        entry.redactedForLockedApp()
-                    } else {
-                        entry
-                    }
-                }
-            }
-        }
-        NotificationHistoryDialog(
-            entries = privacySafeHistory,
-            historyEnabled = launcherState.settings.notificationHistoryEnabled,
+        SharedNotificationHistoryDialog(
+            context = context,
+            stateHolder = stateHolder,
             appIconByPackage = appIconByPackage,
-            onDismiss = { dialogs.showNotificationHistory = false },
             onOpenAppPackage = { pkg ->
                 val launchDirect = {
                     val launch = context.packageManager.getLaunchIntentForPackage(pkg)
@@ -332,36 +225,18 @@ internal fun LauncherSettingsDialogsHost(
                 dialogs.showNotificationHistory = false
                 dialogs.ruleEditorSeed = RuleEditorSheetSeed(fromHistoryEntry = entry)
             },
-            onDeleteEntry = { id -> NotificationHistoryStore.deleteEntry(appCtx, id) },
-            onClearAll = {
-                NotificationHistoryStore.clearAll(appCtx)
-                onShowToast("Notification history cleared")
-            },
-            onCopiedToast = onShowToast
+            onShowToast = onShowToast,
+            onDismiss = { dialogs.showNotificationHistory = false }
         )
     }
 
     if (dialogs.showReorderFavourites) {
-        ReorderPinnedDrawerItemsDialog(
-            orderedTokens = launcherState.orderedPinnedDrawerItemTokens(),
+        SharedReorderFavouritesDialog(
+            stateHolder = stateHolder,
             appsByKey = appsByKey,
             appIconByPackage = appIconByPackage,
-            pinnedShortcuts = launcherState.pinnedShortcuts,
             shortcutIcons = shortcutIcons,
-            cachedContacts = launcherState.cachedContacts,
             cachedContactPhotos = cachedContactPhotos,
-            iconShape = iconStyle.iconShape,
-            onReorderTokens = { tokens -> stateHolder.setPinnedDrawerItemOrder(tokens) },
-            onUnpinToken = { token ->
-                val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
-                val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
-                val lookupKey = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
-                when {
-                    appKey != null -> stateHolder.togglePinAppInDrawer(appKey)
-                    scId != null -> stateHolder.togglePinShortcutInDrawer(scId)
-                    lookupKey != null -> stateHolder.togglePinContactInDrawer(lookupKey)
-                }
-            },
             onDismiss = { dialogs.showReorderFavourites = false }
         )
     }

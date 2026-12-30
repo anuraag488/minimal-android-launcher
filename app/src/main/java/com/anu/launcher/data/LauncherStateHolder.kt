@@ -19,7 +19,15 @@ import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.GestureSettings
+import com.anu.launcher.model.IconStyleSettings
 import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.LauncherThemeConfig
+import com.anu.launcher.model.SystemBarSettings
+import com.anu.launcher.model.gestureSettings
+import com.anu.launcher.model.iconStyleSettings
+import com.anu.launcher.model.systemBarSettings
+import com.anu.launcher.model.themeConfig
 import com.anu.launcher.model.PinnedShortcut
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -54,17 +62,17 @@ class LauncherStateHolder(
     var state by mutableStateOf(if (loadAsync) LauncherState() else storage.load())
         private set
 
-    val themeSlice: LauncherThemeSlice by derivedStateOf { state.toThemeSlice() }
+    val themeSlice: LauncherThemeConfig by derivedStateOf { state.settings.themeConfig }
     val notificationConfigSlice: NotificationConfigSlice by derivedStateOf { state.toNotificationConfigSlice() }
     val weatherEffectsSlice: WeatherEffectsSlice by derivedStateOf { state.toWeatherEffectsSlice() }
     val calendarEffectsSlice: CalendarEffectsSlice by derivedStateOf { state.toCalendarEffectsSlice() }
-    val iconStyleSlice: IconStyleSlice by derivedStateOf { state.toIconStyleSlice() }
-    val systemBarSlice: SystemBarSlice by derivedStateOf { state.toSystemBarSlice() }
+    val iconStyleSlice: IconStyleSettings by derivedStateOf { state.settings.iconStyleSettings }
+    val systemBarSlice: SystemBarSettings by derivedStateOf { state.settings.systemBarSettings }
     val pinnedShortcutsSlice: Map<String, PinnedShortcut> by derivedStateOf { state.pinnedShortcuts }
     val cachedContactsSlice: Map<String, CachedContact> by derivedStateOf { state.cachedContacts }
     val appLockSlice: AppLockSlice by derivedStateOf { state.toAppLockSlice() }
     val contactDefaultsSlice: ContactDefaultsSlice by derivedStateOf { state.toContactDefaultsSlice() }
-    val gestureSettingsSlice: GestureSettingsSlice by derivedStateOf { state.toGestureSettingsSlice() }
+    val gestureSettingsSlice: GestureSettings by derivedStateOf { state.settings.gestureSettings }
     private class HomePlacedInputs(
         val pages: List<HomePage>,
         val folders: Map<String, LauncherFolder>

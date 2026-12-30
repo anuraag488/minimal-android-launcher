@@ -229,6 +229,7 @@ private fun LauncherAppMenuOverlay(
     callbacks: LauncherActivityCallbacks
 ) {
     val context = LocalContext.current
+    val dispatch = LocalLauncherDispatch.current
     val launcherState = stateHolder.state
     val isLongPressHeld = remember(ui) {
         androidx.compose.runtime.derivedStateOf {
@@ -337,9 +338,9 @@ private fun LauncherAppMenuOverlay(
             callbacks.onRequestAddWidget(widgetItem, WidgetDestination.FolderTarget(folderId))
         },
         currentPageIndex = currentPageIndex,
-        onAppInfo = { callbacks.onOpenAppInfo(target.app) },
-        onOpenInStore = { callbacks.onOpenInStore(target.app) },
-        onUninstall = { callbacks.onUninstallApp(target.app) },
+        onAppInfo = { dispatch(LauncherCommand.OpenAppInfo(target.app)) },
+        onOpenInStore = { dispatch(LauncherCommand.OpenInStore(target.app)) },
+        onUninstall = { dispatch(LauncherCommand.UninstallApp(target.app)) },
         isPinnedInDrawer = launcherState.isAppPinnedInDrawer(target.app.key),
         onTogglePinInDrawer = { toggleFavouriteWithToast(target.app.label, callbacks) { stateHolder.togglePinAppInDrawer(target.app.key) } },
         onReorderPinnedItems = reorderPinnedDrawerAction(launcherState, ui),
@@ -735,6 +736,7 @@ private fun LauncherShortcutMenuOverlay(
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder
 ) {
     val context = LocalContext.current
+    val dispatch = LocalLauncherDispatch.current
     val launcherState = stateHolder.state
     val isLongPressHeld = remember(ui) {
         androidx.compose.runtime.derivedStateOf {
@@ -766,7 +768,7 @@ private fun LauncherShortcutMenuOverlay(
                 }
             },
             onOpenInStore = parentApp?.let { app ->
-                { callbacks.onOpenInStore(app) }
+                { dispatch(LauncherCommand.OpenInStore(app)) }
             },
             iconShape = launcherState.settings.iconShape,
             isOnHomeContext = target.homeItemId != null,
@@ -883,8 +885,8 @@ private fun LauncherShortcutMenuOverlay(
                 val scUsageKey = UsageKeys.forShortcut(sc.id)
                 resetUsageAction(allowReset && launcherState.hasActiveUsage(scUsageKey), scUsageKey, sc.label, stateHolder, callbacks)
             },
-            onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) callbacks.onOpenAccessibilitySettings else null,
-            onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsNotificationAccess == true && !hasNotificationAccess) callbacks.onOpenNotificationAccessSettings else null,
+            onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) ({ dispatch(LauncherCommand.OpenAccessibilitySettings) }) else null,
+            onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsNotificationAccess == true && !hasNotificationAccess) ({ dispatch(LauncherCommand.RequestNotificationAccess) }) else null,
             isEditLocked = launcherState.settings.lockLayoutEditing
         )
     }

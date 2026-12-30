@@ -140,37 +140,25 @@ internal sealed interface LauncherDialog {
 }
 
 @Immutable
-internal class LauncherWidgetCallbacks(
+internal class LauncherActivityCallbacks(
+    // Widgets & shortcuts
     val onRequestAddWidget: (WidgetProviderItem, WidgetDestination) -> Unit,
     val onRequestCreateShortcutActivity: (CreateShortcutActivityItem, PinDestination) -> Unit,
     val onRequestRebindWidget: (String, WidgetDestination) -> Unit,
-    val onOpenWidgetSettings: (Int) -> Unit
-)
-
-@Immutable
-internal class LauncherSystemUiCallbacks(
+    val onOpenWidgetSettings: (Int) -> Unit,
+    // System UI & backup
     val onUpdateSystemBarAppearance: (lightStatusBarIcons: Boolean, lightNavBarIcons: Boolean) -> Unit,
     val onUpdateWindowBackdropBlur: (blurRadiusPx: Int) -> Unit = {},
-    val onChangeWallpaper: () -> Unit,
     val onBackupLayout: (includeApiKeys: Boolean) -> Unit,
     val onRestoreLayout: () -> Unit,
-    val onExportDebugLogs: () -> Unit
-)
-
-@Immutable
-internal class LauncherAppCallbacks(
+    val onExportDebugLogs: () -> Unit,
+    // Apps & shortcuts
     val onLaunchApp: (AppInfo) -> Unit,
     val onLaunchShortcut: (AppShortcutItem) -> Unit,
     val onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     val onDismissSystemPinRequest: () -> Unit,
     val onAcceptSystemPinRequest: (LauncherApps.PinItemRequest, PinDestination) -> Unit,
-    val onOpenAppInfo: (AppInfo) -> Unit,
-    val onOpenInStore: (AppInfo) -> Unit = {},
-    val onUninstallApp: (AppInfo) -> Unit
-)
-
-@Immutable
-internal class LauncherContactAndFeedCallbacks(
+    // Contacts, calendar & weather
     val onRequestLocationPermission: () -> Unit,
     val onRequestCalendarPermission: () -> Unit,
     val onRequestContactsPermission: () -> Unit,
@@ -178,24 +166,12 @@ internal class LauncherContactAndFeedCallbacks(
     val onOpenContact: (CachedContact) -> Unit,
     val onDialContact: (String) -> Unit,
     val onMessageContact: (String) -> Unit,
-    val onEmailContact: (String) -> Unit = {},
     val onLaunchContactDynamicAction: (ContactDynamicAction) -> Unit = {},
-    val onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
-    val onOpenCalendarApp: () -> Unit,
-    val onOpenWeatherDetails: (String?) -> Unit
-)
-
-@Immutable
-internal class LauncherNotificationCallbacks(
-    val onOpenNotificationAccessSettings: () -> Unit,
-    val onOpenAccessibilitySettings: () -> Unit,
+    // Notifications & accessibility
     val onOpenNotification: (ActiveNotificationItem) -> Unit,
     val onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
-    val onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit
-)
-
-@Immutable
-internal class LauncherSecurityAndGestureCallbacks(
+    val onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
+    // Security, gestures & feedback
     val onLockScreen: () -> Unit,
     val onPullNotifications: () -> Unit = {},
     val onPullStatusBar: () -> Unit = {},
@@ -205,65 +181,6 @@ internal class LauncherSecurityAndGestureCallbacks(
     val onOpenPrivateSpaceSettings: () -> Unit = {},
     val onShowToast: (String) -> Unit
 )
-
-@Immutable
-internal class LauncherActivityCallbacks(
-    val widgets: LauncherWidgetCallbacks,
-    val systemUi: LauncherSystemUiCallbacks,
-    val apps: LauncherAppCallbacks,
-    val contactsAndFeeds: LauncherContactAndFeedCallbacks,
-    val notifications: LauncherNotificationCallbacks,
-    val securityAndGestures: LauncherSecurityAndGestureCallbacks
-) {
-    val onRequestAddWidget get() = widgets.onRequestAddWidget
-    val onRequestCreateShortcutActivity get() = widgets.onRequestCreateShortcutActivity
-    val onRequestRebindWidget get() = widgets.onRequestRebindWidget
-    val onOpenWidgetSettings get() = widgets.onOpenWidgetSettings
-
-    val onUpdateSystemBarAppearance get() = systemUi.onUpdateSystemBarAppearance
-    val onUpdateWindowBackdropBlur get() = systemUi.onUpdateWindowBackdropBlur
-    val onChangeWallpaper get() = systemUi.onChangeWallpaper
-    val onBackupLayout get() = systemUi.onBackupLayout
-    val onRestoreLayout get() = systemUi.onRestoreLayout
-    val onExportDebugLogs get() = systemUi.onExportDebugLogs
-
-    val onLaunchApp get() = apps.onLaunchApp
-    val onLaunchShortcut get() = apps.onLaunchShortcut
-    val onLaunchPinnedShortcut get() = apps.onLaunchPinnedShortcut
-    val onDismissSystemPinRequest get() = apps.onDismissSystemPinRequest
-    val onAcceptSystemPinRequest get() = apps.onAcceptSystemPinRequest
-    val onOpenAppInfo get() = apps.onOpenAppInfo
-    val onOpenInStore get() = apps.onOpenInStore
-    val onUninstallApp get() = apps.onUninstallApp
-
-    val onRequestLocationPermission get() = contactsAndFeeds.onRequestLocationPermission
-    val onRequestCalendarPermission get() = contactsAndFeeds.onRequestCalendarPermission
-    val onRequestContactsPermission get() = contactsAndFeeds.onRequestContactsPermission
-    val onRequestCreateContact get() = contactsAndFeeds.onRequestCreateContact
-    val onOpenContact get() = contactsAndFeeds.onOpenContact
-    val onDialContact get() = contactsAndFeeds.onDialContact
-    val onMessageContact get() = contactsAndFeeds.onMessageContact
-    val onEmailContact get() = contactsAndFeeds.onEmailContact
-    val onLaunchContactDynamicAction get() = contactsAndFeeds.onLaunchContactDynamicAction
-    val onOpenCalendarEvent get() = contactsAndFeeds.onOpenCalendarEvent
-    val onOpenCalendarApp get() = contactsAndFeeds.onOpenCalendarApp
-    val onOpenWeatherDetails get() = contactsAndFeeds.onOpenWeatherDetails
-
-    val onOpenNotificationAccessSettings get() = notifications.onOpenNotificationAccessSettings
-    val onOpenAccessibilitySettings get() = notifications.onOpenAccessibilitySettings
-    val onOpenNotification get() = notifications.onOpenNotification
-    val onTriggerNotificationAction get() = notifications.onTriggerNotificationAction
-    val onSendDirectReply get() = notifications.onSendDirectReply
-
-    val onLockScreen get() = securityAndGestures.onLockScreen
-    val onPullNotifications get() = securityAndGestures.onPullNotifications
-    val onPullStatusBar get() = securityAndGestures.onPullStatusBar
-    val onOpenRecents get() = securityAndGestures.onOpenRecents
-    val onAuthenticateUser get() = securityAndGestures.onAuthenticateUser
-    val onToggleProfileQuietMode get() = securityAndGestures.onToggleProfileQuietMode
-    val onOpenPrivateSpaceSettings get() = securityAndGestures.onOpenPrivateSpaceSettings
-    val onShowToast get() = securityAndGestures.onShowToast
-}
 
 @Stable
 internal class LauncherUiState {

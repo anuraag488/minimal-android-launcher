@@ -483,3 +483,340 @@ internal fun LazyGridScope.sharedDrawerContactsPermissionBannerItem(
         }
     }
 }
+internal fun LazyGridScope.sharedDrawerSearchResultsItems(
+    cols: Int,
+    keyPrefix: String,
+    catalog: AppDrawerCatalogData,
+    palette: com.anu.launcher.ui.theme.LauncherPalette,
+    sectionHeaderCornerRadius: Dp,
+    compact: Boolean,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    iconShape: IconShapeOption,
+    haptic: HapticFeedback,
+    showContactsPermissionBanner: Boolean,
+    showEmptyNotice: Boolean,
+    onLaunchShortcut: (AvailableAppShortcutItem) -> Unit,
+    onPinShortcut: (AvailableAppShortcutItem) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
+    onDialContact: (CachedContact) -> Unit,
+    onMessageContact: (CachedContact) -> Unit,
+    onLongClickContact: (CachedContact) -> Unit,
+    onRequestContactsPermission: () -> Unit,
+    onStartSearchItemDrag: (DragPayload, Offset) -> Unit,
+    onEndSearchItemDrag: (Boolean) -> Unit,
+    renderFolders: LazyGridScope.(folders: List<LauncherFolder>, keyPrefix: String) -> Unit,
+    renderTiles: LazyGridScope.(tiles: List<DrawerTile>, keyPrefix: String) -> Unit
+) {
+    if (catalog.searchMatchingFolders.isNotEmpty()) {
+        sharedDrawerSectionHeaderItem(
+            cols = cols,
+            key = "${keyPrefix}hdr_folders",
+            title = "Folders",
+            titleColor = palette.primary,
+            cornerRadius = sectionHeaderCornerRadius,
+            compact = compact
+        )
+        renderFolders(catalog.searchMatchingFolders, "${keyPrefix}folder_")
+    }
+
+    if (catalog.searchMatchingTiles.isNotEmpty()) {
+        if (catalog.searchMatchingFolders.isNotEmpty()) {
+            sharedDrawerSectionHeaderItem(
+                cols = cols,
+                key = "${keyPrefix}hdr_items",
+                title = "Apps & Items",
+                titleColor = palette.textSecondary,
+                cornerRadius = sectionHeaderCornerRadius,
+                compact = compact
+            )
+        }
+        renderTiles(catalog.searchMatchingTiles, "${keyPrefix}tile_")
+    }
+
+    if (catalog.visibleAppShortcuts.isNotEmpty()) {
+        sharedDrawerSectionHeaderItem(
+            cols = cols,
+            key = "${keyPrefix}hdr_shortcuts",
+            title = "Shortcuts",
+            titleColor = palette.primary,
+            cornerRadius = sectionHeaderCornerRadius,
+            compact = compact
+        )
+        sharedDrawerShortcutSearchItems(
+            cols = cols,
+            keyPrefix = "${keyPrefix}sc_",
+            shortcuts = catalog.visibleAppShortcuts,
+            appIconByPackage = appIconByPackage,
+            iconShape = iconShape,
+            onLaunch = onLaunchShortcut,
+            onPin = onPinShortcut,
+            onStartDrag = onStartSearchItemDrag,
+            onEndDrag = onEndSearchItemDrag
+        )
+    }
+
+    if (catalog.visibleContacts.isNotEmpty()) {
+        sharedDrawerSectionHeaderItem(
+            cols = cols,
+            key = "${keyPrefix}hdr_contacts",
+            title = "Contacts",
+            titleColor = palette.secondary,
+            cornerRadius = sectionHeaderCornerRadius,
+            compact = compact
+        )
+        sharedDrawerContactSearchItems(
+            cols = cols,
+            keyPrefix = "${keyPrefix}contact_",
+            contacts = catalog.visibleContacts,
+            iconShape = iconShape,
+            haptic = haptic,
+            onOpen = onOpenContact,
+            onDial = onDialContact,
+            onMessage = onMessageContact,
+            onLongClick = onLongClickContact,
+            onStartDrag = onStartSearchItemDrag,
+            onEndDrag = onEndSearchItemDrag
+        )
+    } else if (showContactsPermissionBanner) {
+        sharedDrawerContactsPermissionBannerItem(
+            cols = cols,
+            key = "${keyPrefix}contacts_perm",
+            compact = compact,
+            onRequestPermission = onRequestContactsPermission
+        )
+    }
+
+    if (
+        showEmptyNotice &&
+        catalog.searchMatchingFolders.isEmpty() &&
+        catalog.searchMatchingTiles.isEmpty() &&
+        catalog.visibleAppShortcuts.isEmpty() &&
+        catalog.visibleContacts.isEmpty() &&
+        !showContactsPermissionBanner
+    ) {
+        item(span = { GridItemSpan(cols) }, key = "${keyPrefix}empty") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No matching results",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+            }
+        }
+    }
+}
+
+internal fun LazyGridScope.sharedDrawerSmartBrowseItems(
+    cols: Int,
+    keyPrefix: String,
+    state: LauncherState,
+    catalog: AppDrawerCatalogData,
+    palette: com.anu.launcher.ui.theme.LauncherPalette,
+    sectionHeaderCornerRadius: Dp,
+    compact: Boolean,
+    showEmptySectionsNotice: Boolean,
+    onReorderFavourites: (() -> Unit)? = null,
+    onClearUsageSuggestions: () -> Unit,
+    renderTiles: LazyGridScope.(tiles: List<DrawerTile>, keyPrefix: String, section: DrawerBoundsSection) -> Unit,
+    renderFolders: LazyGridScope.(folders: List<LauncherFolder>, keyPrefix: String) -> Unit,
+    renderAppLibraryFolders: LazyGridScope.(folders: List<LauncherFolder>, keyPrefix: String) -> Unit
+) {
+    val showHeaders = state.settings.showDrawerSections
+    val isAppLibraryView = state.settings.drawerViewType == com.anu.launcher.model.DrawerViewType.APP_LIBRARY
+    val hiddenSections = state.settings.hiddenDrawerSections.toSet()
+    val visibleSections = com.anu.launcher.model.DrawerBrowseSection.sanitizeOrder(state.settings.drawerSectionOrder)
+        .filterNot { it in hiddenSections }
+    val foldersHidden = com.anu.launcher.model.DrawerBrowseSection.FOLDERS in hiddenSections
+    val nonEmptyCount = visibleSections.count { sec ->
+        when (sec) {
+            com.anu.launcher.model.DrawerBrowseSection.NOTIFICATIONS -> catalog.notifiedTiles.isNotEmpty()
+            com.anu.launcher.model.DrawerBrowseSection.FAVOURITES -> catalog.favouriteTiles.isNotEmpty()
+            com.anu.launcher.model.DrawerBrowseSection.FREQUENT -> catalog.frequentTiles.isNotEmpty()
+            com.anu.launcher.model.DrawerBrowseSection.NEWLY_INSTALLED -> catalog.newlyInstalledTiles.isNotEmpty()
+            com.anu.launcher.model.DrawerBrowseSection.FOLDERS -> catalog.browseFolders.isNotEmpty()
+            com.anu.launcher.model.DrawerBrowseSection.APPS -> catalog.uncategorizedTiles.isNotEmpty()
+        }
+    }
+
+    if (showEmptySectionsNotice && nonEmptyCount == 0) {
+        sharedDrawerEmptyNoticeItem(
+            cols = cols,
+            key = "${keyPrefix}all_sections_hidden",
+            title = "No visible App Drawer sections",
+            subtitle = "Enable or unhide sections in Menu → Drawer sections"
+        )
+        return
+    }
+
+    if (!showHeaders && !isAppLibraryView) {
+        val seenKeys = HashSet<String>()
+        val orderedFlatTiles = buildList<DrawerTile> {
+            fun appendUnique(list: List<DrawerTile>) {
+                list.forEach { t -> if (seenKeys.add(t.stableKey)) add(t) }
+            }
+            visibleSections.forEach { sec ->
+                when (sec) {
+                    com.anu.launcher.model.DrawerBrowseSection.NEWLY_INSTALLED -> appendUnique(catalog.newlyInstalledTiles)
+                    com.anu.launcher.model.DrawerBrowseSection.NOTIFICATIONS -> appendUnique(catalog.notifiedTiles)
+                    com.anu.launcher.model.DrawerBrowseSection.FAVOURITES -> appendUnique(catalog.favouriteTiles)
+                    com.anu.launcher.model.DrawerBrowseSection.FREQUENT -> appendUnique(catalog.frequentTiles)
+                    com.anu.launcher.model.DrawerBrowseSection.FOLDERS -> appendUnique(catalog.browseFolders.map { DrawerTile.FolderTile(it) })
+                    com.anu.launcher.model.DrawerBrowseSection.APPS -> appendUnique(catalog.uncategorizedTiles)
+                }
+            }
+        }
+        renderTiles(orderedFlatTiles, "${keyPrefix}flat_", DrawerBoundsSection.DEFAULT)
+        return
+    }
+
+    val flatSeenKeys = if (!showHeaders) HashSet<String>() else null
+    fun filterFlat(list: List<DrawerTile>): List<DrawerTile> =
+        if (flatSeenKeys == null) list else list.filter { flatSeenKeys.add(it.stableKey) }
+
+    visibleSections.forEach { section ->
+        when (section) {
+            com.anu.launcher.model.DrawerBrowseSection.NEWLY_INSTALLED -> {
+                val items = filterFlat(catalog.newlyInstalledTiles)
+                if (items.isNotEmpty()) {
+                    if (showHeaders) {
+                        sharedDrawerSectionHeaderItem(
+                            cols = cols,
+                            key = "${keyPrefix}hdr_newly_installed",
+                            title = "Newly Installed",
+                            titleColor = palette.secondary,
+                            cornerRadius = sectionHeaderCornerRadius,
+                            compact = compact
+                        )
+                    }
+                    renderTiles(items, "${keyPrefix}new_", DrawerBoundsSection.NEWLY_INSTALLED)
+                }
+            }
+
+            com.anu.launcher.model.DrawerBrowseSection.NOTIFICATIONS -> {
+                val items = filterFlat(catalog.notifiedTiles)
+                if (items.isNotEmpty()) {
+                    if (showHeaders) {
+                        sharedDrawerSectionHeaderItem(
+                            cols = cols,
+                            key = "${keyPrefix}hdr_notifications",
+                            title = "Notifications (${items.size})",
+                            titleColor = palette.primary,
+                            cornerRadius = sectionHeaderCornerRadius,
+                            compact = compact
+                        )
+                    }
+                    renderTiles(items, "${keyPrefix}notif_", DrawerBoundsSection.NOTIFIED)
+                }
+            }
+
+            com.anu.launcher.model.DrawerBrowseSection.FAVOURITES -> {
+                val items = filterFlat(catalog.favouriteTiles)
+                if (items.isNotEmpty()) {
+                    if (showHeaders) {
+                        sharedDrawerSectionHeaderItem(
+                            cols = cols,
+                            key = "${keyPrefix}hdr_favourites",
+                            title = "Favourites",
+                            titleColor = palette.primary,
+                            cornerRadius = sectionHeaderCornerRadius,
+                            compact = compact,
+                            trailing = if (onReorderFavourites != null && catalog.hasReorderableFavourites && !state.settings.lockLayoutEditing) {
+                                {
+                                    Text(
+                                        text = "Reorder",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.primary,
+                                        modifier = Modifier
+                                            .clip(PillShape)
+                                            .clickable(onClick = onReorderFavourites)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            }
+                        )
+                    }
+                    renderTiles(items, "${keyPrefix}fav_", DrawerBoundsSection.PINNED)
+                }
+            }
+
+            com.anu.launcher.model.DrawerBrowseSection.FREQUENT -> {
+                val items = filterFlat(catalog.frequentTiles)
+                if (items.isNotEmpty()) {
+                    if (showHeaders) {
+                        sharedDrawerSectionHeaderItem(
+                            cols = cols,
+                            key = "${keyPrefix}hdr_frequent",
+                            title = "Frequent",
+                            titleColor = palette.primary,
+                            cornerRadius = sectionHeaderCornerRadius,
+                            compact = compact,
+                            trailing = {
+                                Text(
+                                    text = "Clear",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted,
+                                    modifier = Modifier
+                                        .clip(PillShape)
+                                        .clickable(onClick = onClearUsageSuggestions)
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        )
+                    }
+                    renderTiles(items, "${keyPrefix}frequent_", DrawerBoundsSection.FREQUENT)
+                }
+            }
+
+            com.anu.launcher.model.DrawerBrowseSection.FOLDERS -> {
+                val foldersList = if (flatSeenKeys == null) {
+                    catalog.browseFolders
+                } else {
+                    catalog.browseFolders.filter { flatSeenKeys.add("folder_${it.id}") }
+                }
+                if (foldersList.isNotEmpty()) {
+                    if (showHeaders) {
+                        sharedDrawerSectionHeaderItem(
+                            cols = cols,
+                            key = "${keyPrefix}hdr_folders",
+                            title = if (isAppLibraryView) "App Library" else "Folders",
+                            titleColor = palette.textSecondary,
+                            cornerRadius = sectionHeaderCornerRadius,
+                            compact = compact
+                        )
+                    }
+                    if (isAppLibraryView) {
+                        renderAppLibraryFolders(foldersList, "${keyPrefix}applib_")
+                    } else {
+                        renderFolders(foldersList, "${keyPrefix}folder_")
+                    }
+                }
+            }
+
+            com.anu.launcher.model.DrawerBrowseSection.APPS -> {
+                val items = filterFlat(catalog.uncategorizedTiles)
+                if (items.isNotEmpty()) {
+                    if (showHeaders && nonEmptyCount > 1) {
+                        sharedDrawerSectionHeaderItem(
+                            cols = cols,
+                            key = "${keyPrefix}hdr_apps",
+                            title = if (state.settings.showOtherAppsFolderInDrawer && !foldersHidden) "Shortcuts & Contacts" else "Apps",
+                            titleColor = palette.textSecondary,
+                            cornerRadius = sectionHeaderCornerRadius,
+                            compact = compact
+                        )
+                    }
+                    renderTiles(items, "${keyPrefix}app_", DrawerBoundsSection.DEFAULT)
+                }
+            }
+        }
+    }
+}
+

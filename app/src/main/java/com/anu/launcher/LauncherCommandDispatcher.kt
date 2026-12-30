@@ -119,10 +119,15 @@ internal fun rememberLauncherCommandDispatcher(
                 LauncherCommand.OpenThemeEditor -> {
                     LauncherSettingsActivity.launch(context, openThemeEditor = true)
                 }
+                LauncherCommand.ChangeWallpaper -> LauncherSystemIntentHelper.openWallpaperPicker(context, callbacks.onShowToast)
+                LauncherCommand.OpenAccessibilitySettings -> LauncherSystemIntentHelper.openAccessibilitySettings(context, callbacks.onShowToast)
                 LauncherCommand.RequestBackupLayout -> requestBackupLayout()
                 LauncherCommand.RequestRestoreLayout -> callbacks.onRestoreLayout()
 
                 is LauncherCommand.LaunchApp -> launchOrPreviewApp(cmd.app)
+                is LauncherCommand.OpenAppInfo -> LauncherSystemIntentHelper.openAppInfo(context, cmd.app)
+                is LauncherCommand.OpenInStore -> LauncherSystemIntentHelper.openInAppStore(context, cmd.app, callbacks.onShowToast)
+                is LauncherCommand.UninstallApp -> LauncherSystemIntentHelper.uninstallApp(context, cmd.app, callbacks.onShowToast)
                 is LauncherCommand.LaunchPinnedShortcut -> latestExecutePinnedShortcutForDispatch(cmd.shortcut)
                 is LauncherCommand.LaunchAvailableShortcut -> {
                     launchAvailableShortcutRespectingLock(
@@ -223,10 +228,10 @@ internal fun rememberLauncherCommandDispatcher(
                     }
                 }
                 LauncherCommand.RequestCalendarPermission -> callbacks.onRequestCalendarPermission()
-                is LauncherCommand.OpenCalendarEvent -> callbacks.onOpenCalendarEvent(cmd.event)
-                LauncherCommand.OpenCalendarApp -> callbacks.onOpenCalendarApp()
+                is LauncherCommand.OpenCalendarEvent -> LauncherSystemIntentHelper.openCalendarEvent(context, cmd.event, callbacks.onShowToast)
+                LauncherCommand.OpenCalendarApp -> LauncherSystemIntentHelper.openCalendarApp(context, callbacks.onShowToast)
 
-                LauncherCommand.RequestNotificationAccess -> callbacks.onOpenNotificationAccessSettings()
+                LauncherCommand.RequestNotificationAccess -> LauncherSystemIntentHelper.openNotificationAccessSettings(context, callbacks.onShowToast)
                 is LauncherCommand.OpenNotification -> callbacks.onOpenNotification(cmd.item)
                 is LauncherCommand.TriggerNotificationAction -> callbacks.onTriggerNotificationAction(cmd.item, cmd.action)
                 is LauncherCommand.SendDirectReply -> callbacks.onSendDirectReply(cmd.item, cmd.action, cmd.text, cmd.dismissAfter)

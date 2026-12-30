@@ -249,31 +249,8 @@ class MainActivity : ComponentActivity() {
                 withFrameNanos { }
                 runQuietly { reportFullyDrawn() }
             }
-            val themeSlice = stateHolder.themeSlice
             MinimalLauncherTheme(
-                themeMode = themeSlice.themeMode,
-                transparentSurfaces = themeSlice.transparentSurfaces,
-                useAmoledInDarkMode = themeSlice.useAmoledInDarkMode,
-                themeAccent = themeSlice.themeAccent,
-                themeSchemeStyle = themeSlice.themeSchemeStyle,
-                customAccentColorArgb = themeSlice.customAccentColorArgb,
-                wallpaperSwatchIndex = themeSlice.wallpaperSwatchIndex,
-                themeContrast = themeSlice.themeContrast,
-                themeSurfaceTint = themeSlice.themeSurfaceTint,
-                themeMotionStyle = themeSlice.themeMotionStyle,
-                transitionDurationMs = themeSlice.transitionDurationMs,
-                themeFontStyle = themeSlice.themeFontStyle,
-                themeTextScalePercent = themeSlice.themeTextScalePercent,
-                surfaceOpacityPercent = themeSlice.surfaceOpacityPercent,
-                widgetBlurEnabled = themeSlice.widgetBlurEnabled,
-                widgetBlurRadiusDp = themeSlice.widgetBlurRadiusDp,
-                widgetBlurVibrancyPercent = themeSlice.widgetBlurVibrancyPercent,
-                widgetBlurGrainEnabled = themeSlice.widgetBlurGrainEnabled,
-                cornerRadiusDp = themeSlice.cardCornerRadiusDp,
-                iconShape = themeSlice.iconShape,
-                surfaceColorOverrides = themeSlice.surfaceColorOverrides,
-                lightThemeAdjustments = themeSlice.lightThemeAdjustments,
-                darkThemeAdjustments = themeSlice.darkThemeAdjustments,
+                config = stateHolder.themeSlice,
                 themeRefreshTick = themeConfigTick + permissionTick,
                 resumeTick = resumeTick
             ) {
@@ -306,116 +283,94 @@ class MainActivity : ComponentActivity() {
                 }
                 val activityCallbacks = remember {
                     LauncherActivityCallbacks(
-                        widgets = LauncherWidgetCallbacks(
-                            onRequestAddWidget = this@MainActivity::startWidgetBindFlow,
-                            onRequestCreateShortcutActivity = this@MainActivity::launchCreateShortcutActivity,
-                            onRequestRebindWidget = this@MainActivity::startSavedWidgetRebind,
-                            onOpenWidgetSettings = this@MainActivity::reconfigureWidget
-                        ),
-                        systemUi = LauncherSystemUiCallbacks(
-                            onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
-                            onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
-                            onChangeWallpaper = { LauncherSystemIntentHelper.openWallpaperPicker(this@MainActivity, ::showToast) },
-                            onBackupLayout = this@MainActivity::startBackupExport,
-                            onRestoreLayout = this@MainActivity::startBackupImport,
-                            onExportDebugLogs = this@MainActivity::startDebugLogExport
-                        ),
-                        apps = LauncherAppCallbacks(
-                            onLaunchApp = this@MainActivity::launchApp,
-                            onLaunchShortcut = { shortcut ->
-                                val pkg = shortcut.shortcutInfo.`package`
+                        onRequestAddWidget = this@MainActivity::startWidgetBindFlow,
+                        onRequestCreateShortcutActivity = this@MainActivity::launchCreateShortcutActivity,
+                        onRequestRebindWidget = this@MainActivity::startSavedWidgetRebind,
+                        onOpenWidgetSettings = this@MainActivity::reconfigureWidget,
+                        onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
+                        onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
+                        onBackupLayout = this@MainActivity::startBackupExport,
+                        onRestoreLayout = this@MainActivity::startBackupImport,
+                        onExportDebugLogs = this@MainActivity::startDebugLogExport,
+                        onLaunchApp = this@MainActivity::launchApp,
+                        onLaunchShortcut = { shortcut ->
+                            val pkg = shortcut.shortcutInfo.`package`
+                            val launchBlock = {
+                                val result = AppRepository.launchShortcutDetailed(this@MainActivity, shortcut)
+                                if (result.isSuccess) {
+                                    val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(this@MainActivity, shortcut.shortcutInfo)
+                                    stateHolder.recordAppShortcutLaunch(cachedShortcut)
+                                    stateHolder.hydrateShortcutIconAsync(this@MainActivity, shortcut.shortcutInfo)
+                                } else {
+                                    showToast(result.userMessage())
+                                }
+                            }
+                            runIfPackageUnlocked(pkg, shortcut.label, launchBlock)
+                        },
+                        onLaunchPinnedShortcut = { pinned ->
+                            if (!LauncherBuiltinShortcuts.isBuiltin(pinned)) {
                                 val launchBlock = {
-                                    val result = AppRepository.launchShortcutDetailed(this@MainActivity, shortcut)
+                                    val result = AppRepository.launchPinnedShortcutDetailed(this@MainActivity, pinned)
                                     if (result.isSuccess) {
-                                        val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(this@MainActivity, shortcut.shortcutInfo)
-                                        stateHolder.recordAppShortcutLaunch(cachedShortcut)
-                                        stateHolder.hydrateShortcutIconAsync(this@MainActivity, shortcut.shortcutInfo)
+                                        stateHolder.recordShortcutLaunch(pinned.id)
                                     } else {
                                         showToast(result.userMessage())
                                     }
                                 }
-                                runIfPackageUnlocked(pkg, shortcut.label, launchBlock)
-                            },
-                            onLaunchPinnedShortcut = { pinned ->
-                                if (!LauncherBuiltinShortcuts.isBuiltin(pinned)) {
-                                    val launchBlock = {
-                                        val result = AppRepository.launchPinnedShortcutDetailed(this@MainActivity, pinned)
-                                        if (result.isSuccess) {
-                                            stateHolder.recordShortcutLaunch(pinned.id)
-                                        } else {
-                                            showToast(result.userMessage())
-                                        }
-                                    }
-                                    val resolvedPkg = pinned.packageName.ifBlank {
-                                        pinned.intentUri?.let { uriStr ->
-                                            runCatching {
-                                                val parsed = android.content.Intent.parseUri(uriStr, android.content.Intent.URI_INTENT_SCHEME)
-                                                parsed.component?.packageName
-                                                    ?: parsed.`package`
-                                                    ?: packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
-                                            }.getOrNull()
-                                        }.orEmpty()
-                                    }
-                                    runIfPackageUnlocked(resolvedPkg, pinned.label, launchBlock)
+                                val resolvedPkg = pinned.packageName.ifBlank {
+                                    pinned.intentUri?.let { uriStr ->
+                                        runCatching {
+                                            val parsed = android.content.Intent.parseUri(uriStr, android.content.Intent.URI_INTENT_SCHEME)
+                                            parsed.component?.packageName
+                                                ?: parsed.`package`
+                                                ?: packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
+                                        }.getOrNull()
+                                    }.orEmpty()
                                 }
-                            },
-                            onDismissSystemPinRequest = { pendingSystemPinRequest = null },
-                            onAcceptSystemPinRequest = this@MainActivity::acceptSystemPinRequest,
-                            onOpenAppInfo = { LauncherSystemIntentHelper.openAppInfo(this@MainActivity, it) },
-                            onOpenInStore = { LauncherSystemIntentHelper.openInAppStore(this@MainActivity, it, ::showToast) },
-                            onUninstallApp = { LauncherSystemIntentHelper.uninstallApp(this@MainActivity, it, ::showToast) }
-                        ),
-                        contactsAndFeeds = LauncherContactAndFeedCallbacks(
-                            onRequestLocationPermission = {
-                                locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                            },
-                            onRequestCalendarPermission = {
-                                calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
-                            },
-                            onRequestContactsPermission = {
-                                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                            },
-                            onRequestCreateContact = this@MainActivity::launchCreateContact,
-                            onOpenContact = {
-                                LauncherSystemIntentHelper.openContactCard(
-                                    context = this@MainActivity,
-                                    contact = it,
-                                    directCallContacts = stateHolder.state.settings.directCallContacts,
-                                    onShowToast = ::showToast
-                                )
-                            },
-                            onDialContact = {
-                                LauncherSystemIntentHelper.dialPhoneNumber(
-                                    context = this@MainActivity,
-                                    phoneNumber = it,
-                                    directCallContacts = stateHolder.state.settings.directCallContacts,
-                                    onShowToast = ::showToast
-                                )
-                            },
-                            onMessageContact = { LauncherSystemIntentHelper.messagePhoneNumber(this@MainActivity, it, ::showToast) },
-                            onEmailContact = { LauncherSystemIntentHelper.emailContactAddress(this@MainActivity, it, ::showToast) },
-                            onLaunchContactDynamicAction = this@MainActivity::launchContactDynamicAction,
-                            onOpenCalendarEvent = { LauncherSystemIntentHelper.openCalendarEvent(this@MainActivity, it, ::showToast) },
-                            onOpenCalendarApp = { LauncherSystemIntentHelper.openCalendarApp(this@MainActivity, ::showToast) },
-                            onOpenWeatherDetails = { LauncherSystemIntentHelper.openWeatherDetails(this@MainActivity, it, ::showToast) }
-                        ),
-                        notifications = LauncherNotificationCallbacks(
-                            onOpenNotificationAccessSettings = { LauncherSystemIntentHelper.openNotificationAccessSettings(this@MainActivity, ::showToast) },
-                            onOpenAccessibilitySettings = { LauncherSystemIntentHelper.openAccessibilitySettings(this@MainActivity, ::showToast) },
-                            onOpenNotification = this@MainActivity::openNotificationContent,
-                            onTriggerNotificationAction = this@MainActivity::triggerNotificationAction,
-                            onSendDirectReply = this@MainActivity::sendDirectReply
-                        ),
-                        securityAndGestures = LauncherSecurityAndGestureCallbacks(
-                            onLockScreen = this@MainActivity::performLockScreen,
-                            onPullNotifications = this@MainActivity::performPullNotifications,
-                            onPullStatusBar = this@MainActivity::performPullStatusBar,
-                            onOpenRecents = this@MainActivity::performOpenRecents,
-                            onAuthenticateUser = this@MainActivity::authenticateDeviceUser,
-                            onToggleProfileQuietMode = this@MainActivity::toggleProfileQuietMode,
-                            onOpenPrivateSpaceSettings = this@MainActivity::openPrivateSpaceSettings,
-                            onShowToast = ::showToast
-                        )
+                                runIfPackageUnlocked(resolvedPkg, pinned.label, launchBlock)
+                            }
+                        },
+                        onDismissSystemPinRequest = { pendingSystemPinRequest = null },
+                        onAcceptSystemPinRequest = this@MainActivity::acceptSystemPinRequest,
+                        onRequestLocationPermission = {
+                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        },
+                        onRequestCalendarPermission = {
+                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                        },
+                        onRequestContactsPermission = {
+                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                        },
+                        onRequestCreateContact = this@MainActivity::launchCreateContact,
+                        onOpenContact = {
+                            LauncherSystemIntentHelper.openContactCard(
+                                context = this@MainActivity,
+                                contact = it,
+                                directCallContacts = stateHolder.state.settings.directCallContacts,
+                                onShowToast = ::showToast
+                            )
+                        },
+                        onDialContact = {
+                            LauncherSystemIntentHelper.dialPhoneNumber(
+                                context = this@MainActivity,
+                                phoneNumber = it,
+                                directCallContacts = stateHolder.state.settings.directCallContacts,
+                                onShowToast = ::showToast
+                            )
+                        },
+                        onMessageContact = { LauncherSystemIntentHelper.messagePhoneNumber(this@MainActivity, it, ::showToast) },
+                        onLaunchContactDynamicAction = this@MainActivity::launchContactDynamicAction,
+                        onOpenNotification = this@MainActivity::openNotificationContent,
+                        onTriggerNotificationAction = this@MainActivity::triggerNotificationAction,
+                        onSendDirectReply = this@MainActivity::sendDirectReply,
+                        onLockScreen = this@MainActivity::performLockScreen,
+                        onPullNotifications = this@MainActivity::performPullNotifications,
+                        onPullStatusBar = this@MainActivity::performPullStatusBar,
+                        onOpenRecents = this@MainActivity::performOpenRecents,
+                        onAuthenticateUser = this@MainActivity::authenticateDeviceUser,
+                        onToggleProfileQuietMode = this@MainActivity::toggleProfileQuietMode,
+                        onOpenPrivateSpaceSettings = this@MainActivity::openPrivateSpaceSettings,
+                        onShowToast = ::showToast
                     )
                 }
                 LauncherRoot(

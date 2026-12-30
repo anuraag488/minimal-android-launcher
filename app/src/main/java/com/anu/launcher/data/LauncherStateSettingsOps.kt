@@ -21,6 +21,8 @@ import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WeatherConfig
+import com.anu.launcher.model.WeatherConfigSettings
+import com.anu.launcher.model.withWeatherConfig
 import java.util.UUID
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
@@ -267,48 +269,8 @@ fun LauncherStateHolder.resetIconBadgesToDefaults() {
     }
 }
 
-fun LauncherStateHolder.setWeatherConfig(
-    apiKey: String,
-    manualLocation: String,
-    useFahrenheit: Boolean,
-    updateIntervalMinutes: Int = state.settings.weatherUpdateIntervalMinutes,
-    showFeelsLike: Boolean = state.settings.weatherShowFeelsLike,
-    showHighLow: Boolean = state.settings.weatherShowHighLow,
-    showHumidity: Boolean = state.settings.weatherShowHumidity,
-    showPrecipitation: Boolean = state.settings.weatherShowPrecipitation,
-    showWind: Boolean = state.settings.weatherShowWind,
-    showSunrise: Boolean = state.settings.weatherShowSunrise,
-    showSunset: Boolean = state.settings.weatherShowSunset,
-    iconStyle: com.anu.launcher.model.WeatherIconStyle = state.settings.weatherIconStyle,
-    provider: com.anu.launcher.model.WeatherProviderOption = state.settings.weatherProvider,
-    openWeatherApiKey: String = state.settings.openWeatherApiKey,
-    tapAction: com.anu.launcher.model.WeatherTapAction = state.settings.weatherTapAction,
-    tapAppKey: String = state.settings.weatherTapAppKey
-) {
-    val clampedInterval = updateIntervalMinutes.coerceIn(
-        WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
-        WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES
-    )
-    updateSettings {
-        copy(
-            weatherProvider = provider,
-            weatherApiKey = apiKey.trim(),
-            openWeatherApiKey = openWeatherApiKey.trim(),
-            weatherManualLocation = manualLocation.trim(),
-            weatherUseFahrenheit = useFahrenheit,
-            weatherUpdateIntervalMinutes = clampedInterval,
-            weatherShowFeelsLike = showFeelsLike,
-            weatherShowHighLow = showHighLow,
-            weatherShowHumidity = showHumidity,
-            weatherShowPrecipitation = showPrecipitation,
-            weatherShowWind = showWind,
-            weatherShowSunrise = showSunrise,
-            weatherShowSunset = showSunset,
-            weatherIconStyle = iconStyle,
-            weatherTapAction = tapAction,
-            weatherTapAppKey = tapAppKey.trim()
-        )
-    }
+fun LauncherStateHolder.setWeatherConfig(config: WeatherConfigSettings) {
+    updateSettings { withWeatherConfig(config) }
 }
 
 private fun nextWidgetPaddingOverride(currentRemovePadding: Boolean?, defaultZero: Boolean): Boolean? {

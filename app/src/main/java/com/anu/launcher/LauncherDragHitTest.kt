@@ -321,7 +321,7 @@ private class DragDropExecutor(
             is DragOrigin.Home -> when (entity) {
                 is DraggedEntity.App -> {
                     if (isUninstall) {
-                        appsByKey[entity.appKey]?.let { callbacks.onUninstallApp(it) }
+                        appsByKey[entity.appKey]?.let { LauncherSystemIntentHelper.uninstallApp(context, it, callbacks.onShowToast) }
                     } else {
                         stateHolder.removeHomeItem(origin.itemId)
                         toast("Removed from Home")

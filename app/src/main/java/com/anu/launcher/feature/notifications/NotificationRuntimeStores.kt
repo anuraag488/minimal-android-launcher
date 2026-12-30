@@ -290,6 +290,10 @@ fun computeNotifiedAppKeys(
         .map { it.key }
 }
 
+private val DefaultNotificationSnoozeHandler: (String, Int) -> Unit = { key, mins ->
+    NotificationHub.snooze(key, mins.toLong() * 60_000L)
+}
+
 @Stable
 data class NotificationWidgetBehavior(
     val includePackages: List<String> = emptyList(),
@@ -297,9 +301,7 @@ data class NotificationWidgetBehavior(
     val swipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val swipeRightAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
     val defaultSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
-    val onSnoozeNotification: (key: String, durationMinutes: Int) -> Unit = { key, mins ->
-        NotificationHub.snooze(key, mins.toLong() * 60_000L)
-    },
+    val onSnoozeNotification: (key: String, durationMinutes: Int) -> Unit = DefaultNotificationSnoozeHandler,
     val onSwipeUpHome: (() -> Unit)? = null,
     val onSwipeDownHome: (() -> Unit)? = null,
     val showWidgetBorders: Boolean = true,

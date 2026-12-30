@@ -20,7 +20,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.FolderPreviewStyle
 import com.anu.launcher.model.IconBadgeType
-import com.anu.launcher.model.NotificationSwipeAction
+import com.anu.launcher.feature.notifications.NotificationWidgetBehavior
 import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.model.CachedContact
@@ -35,33 +35,6 @@ import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.ItemsWidgetSource
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WeatherProviderOption
-
-@Immutable
-data class LauncherThemeSlice(
-    val themeMode: ThemeModeOption,
-    val transparentSurfaces: Boolean,
-    val useAmoledInDarkMode: Boolean,
-    val themeAccent: ThemeAccentOption,
-    val themeSchemeStyle: ThemeSchemeStyleOption,
-    val customAccentColorArgb: Int,
-    val wallpaperSwatchIndex: Int,
-    val themeContrast: ThemeContrastOption,
-    val themeSurfaceTint: ThemeSurfaceTintOption,
-    val themeMotionStyle: ThemeMotionStyleOption,
-    val transitionDurationMs: Int,
-    val themeFontStyle: ThemeFontStyleOption,
-    val themeTextScalePercent: Int,
-    val surfaceOpacityPercent: Int,
-    val widgetBlurEnabled: Boolean,
-    val widgetBlurRadiusDp: Int,
-    val widgetBlurVibrancyPercent: Int,
-    val widgetBlurGrainEnabled: Boolean,
-    val cardCornerRadiusDp: Int,
-    val iconShape: IconShapeOption,
-    val surfaceColorOverrides: LauncherSurfaceColorOverrides,
-    val lightThemeAdjustments: ThemeModeAdjustments,
-    val darkThemeAdjustments: ThemeModeAdjustments
-)
 
 @Immutable
 data class NotificationConfigSlice(
@@ -91,19 +64,6 @@ data class CalendarEffectsSlice(
 )
 
 @Immutable
-data class IconStyleSlice(
-    val iconShape: IconShapeOption,
-    val reshapeLegacyIcons: Boolean,
-    val normalizeIconSizes: Boolean
-)
-
-@Immutable
-data class SystemBarSlice(
-    val transparentStatusBar: Boolean,
-    val transparentNavigationBar: Boolean
-)
-
-@Immutable
 data class AppLockSlice(
     val lockedAppKeys: Set<String>,
     val lockHiddenItemsVault: Boolean,
@@ -115,16 +75,6 @@ data class AppLockSlice(
 data class ContactDefaultsSlice(
     val contactDefaultActions: Map<String, ContactDefaultAction>,
     val directCallContacts: Boolean
-)
-
-@Immutable
-data class GestureSettingsSlice(
-    val doubleTapHomeAction: HomeGestureAction,
-    val doubleTapHomeTarget: String,
-    val swipeUpHomeAction: HomeGestureAction,
-    val swipeUpHomeTarget: String,
-    val swipeDownHomeAction: HomeGestureAction,
-    val swipeDownHomeTarget: String
 )
 
 @Immutable
@@ -215,32 +165,7 @@ data class NotificationUiSlice(
     val redactLockedAppNotifications: Boolean,
     val appLockTimeoutSeconds: Int,
     val showNotificationBadges: Boolean,
-    val notificationIncludePackages: List<String>,
-    val notificationExcludePackages: List<String>,
-    val notificationSwipeLeftAction: NotificationSwipeAction,
-    val notificationSwipeRightAction: NotificationSwipeAction,
-    val notificationSnoozeMinutes: Int,
-    val showWidgetBorders: Boolean,
-    val notificationTextScalePercent: Int,
-    val notificationHeaderTextScalePercent: Int,
-    val notificationTitleTextScalePercent: Int,
-    val notificationBodyTextScalePercent: Int,
-    val notificationImageScalePercent: Int,
-    val notificationAppIconScalePercent: Int,
-    val notificationThumbScalePercent: Int,
-    val notificationBigPictureScalePercent: Int,
-    val notificationChatPhotoScalePercent: Int,
-    val showNotificationSnoozeButton: Boolean,
-    val notificationControlButtonScalePercent: Int,
-    val notificationActionButtonScalePercent: Int,
-    val notificationItemSpacingDp: Int,
-    val notificationCardPaddingDp: Int,
-    val hideNotificationsBackground: Boolean,
-    val showNotificationsHeader: Boolean,
-    val notificationMaxVisibleCount: Int,
-    val autoCollapseEmptyNotifications: Boolean,
-    val groupNotificationsByApp: Boolean,
-    val stickyNotificationGroupHeaders: Boolean
+    val widgetBehaviorDefaults: NotificationWidgetBehavior
 ) {
     fun shouldRedactPackageNotification(packageName: String): Boolean {
         if (!redactLockedAppNotifications || lockedAppKeys.isEmpty() || packageName.isBlank()) return false
@@ -267,35 +192,6 @@ data class DockAzPadSlice(
     companion object {
         val EMPTY = DockAzPadSlice()
     }
-}
-
-internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
-    val s = settings
-    return LauncherThemeSlice(
-        themeMode = s.themeMode,
-        transparentSurfaces = s.transparentSurfaces,
-        useAmoledInDarkMode = s.useAmoledInDarkMode,
-        themeAccent = s.themeAccent,
-        themeSchemeStyle = s.themeSchemeStyle,
-        customAccentColorArgb = s.customAccentColorArgb,
-        wallpaperSwatchIndex = s.wallpaperSwatchIndex,
-        themeContrast = s.themeContrast,
-        themeSurfaceTint = s.themeSurfaceTint,
-        themeMotionStyle = s.themeMotionStyle,
-        transitionDurationMs = s.transitionDurationMs,
-        themeFontStyle = s.themeFontStyle,
-        themeTextScalePercent = s.themeTextScalePercent,
-        surfaceOpacityPercent = s.surfaceOpacityPercent,
-        widgetBlurEnabled = s.widgetBlurEnabled,
-        widgetBlurRadiusDp = s.widgetBlurRadiusDp,
-        widgetBlurVibrancyPercent = s.widgetBlurVibrancyPercent,
-        widgetBlurGrainEnabled = s.widgetBlurGrainEnabled,
-        cardCornerRadiusDp = s.cardCornerRadiusDp,
-        iconShape = s.iconShape,
-        surfaceColorOverrides = s.surfaceColorOverrides,
-        lightThemeAdjustments = s.lightThemeAdjustments,
-        darkThemeAdjustments = s.darkThemeAdjustments
-    )
 }
 
 internal fun LauncherState.needsNotificationMonitoring(): Boolean {
@@ -381,19 +277,6 @@ internal fun LauncherState.toCalendarEffectsSlice(): CalendarEffectsSlice {
     )
 }
 
-internal fun LauncherState.toIconStyleSlice(): IconStyleSlice =
-    IconStyleSlice(
-        iconShape = settings.iconShape,
-        reshapeLegacyIcons = settings.reshapeLegacyIcons,
-        normalizeIconSizes = settings.normalizeIconSizes
-    )
-
-internal fun LauncherState.toSystemBarSlice(): SystemBarSlice =
-    SystemBarSlice(
-        transparentStatusBar = settings.transparentStatusBar,
-        transparentNavigationBar = settings.transparentNavigationBar
-    )
-
 internal fun LauncherState.toAppLockSlice(): AppLockSlice =
     AppLockSlice(
         lockedAppKeys = lockedAppKeys,
@@ -407,18 +290,6 @@ internal fun LauncherState.toContactDefaultsSlice(): ContactDefaultsSlice =
         contactDefaultActions = contactDefaultActions,
         directCallContacts = settings.directCallContacts
     )
-
-internal fun LauncherState.toGestureSettingsSlice(): GestureSettingsSlice {
-    val s = settings
-    return GestureSettingsSlice(
-        doubleTapHomeAction = s.doubleTapHomeAction,
-        doubleTapHomeTarget = s.doubleTapHomeTarget,
-        swipeUpHomeAction = s.swipeUpHomeAction,
-        swipeUpHomeTarget = s.swipeUpHomeTarget,
-        swipeDownHomeAction = s.swipeDownHomeAction,
-        swipeDownHomeTarget = s.swipeDownHomeTarget
-    )
-}
 
 internal fun LauncherState.toBuiltinWidgetBridgeSlice(
     precomputedHomePlaced: HomeScreenPlacedItems? = null
@@ -518,32 +389,34 @@ internal fun LauncherState.toNotificationUiSlice(): NotificationUiSlice {
         redactLockedAppNotifications = s.redactLockedAppNotifications,
         appLockTimeoutSeconds = s.appLockTimeoutSeconds,
         showNotificationBadges = s.showNotificationBadges,
-        notificationIncludePackages = s.notificationIncludePackages,
-        notificationExcludePackages = s.notificationExcludePackages,
-        notificationSwipeLeftAction = s.notificationSwipeLeftAction,
-        notificationSwipeRightAction = s.notificationSwipeRightAction,
-        notificationSnoozeMinutes = s.notificationSnoozeMinutes,
-        showWidgetBorders = s.showWidgetBorders,
-        notificationTextScalePercent = s.notificationTextScalePercent,
-        notificationHeaderTextScalePercent = s.notificationHeaderTextScalePercent,
-        notificationTitleTextScalePercent = s.notificationTitleTextScalePercent,
-        notificationBodyTextScalePercent = s.notificationBodyTextScalePercent,
-        notificationImageScalePercent = s.notificationImageScalePercent,
-        notificationAppIconScalePercent = s.notificationAppIconScalePercent,
-        notificationThumbScalePercent = s.notificationThumbScalePercent,
-        notificationBigPictureScalePercent = s.notificationBigPictureScalePercent,
-        notificationChatPhotoScalePercent = s.notificationChatPhotoScalePercent,
-        showNotificationSnoozeButton = s.showNotificationSnoozeButton,
-        notificationControlButtonScalePercent = s.notificationControlButtonScalePercent,
-        notificationActionButtonScalePercent = s.notificationActionButtonScalePercent,
-        notificationItemSpacingDp = s.notificationItemSpacingDp,
-        notificationCardPaddingDp = s.notificationCardPaddingDp,
-        hideNotificationsBackground = s.hideNotificationsBackground,
-        showNotificationsHeader = s.showNotificationsHeader,
-        notificationMaxVisibleCount = s.notificationMaxVisibleCount,
-        autoCollapseEmptyNotifications = s.autoCollapseEmptyNotifications,
-        groupNotificationsByApp = s.groupNotificationsByApp,
-        stickyNotificationGroupHeaders = s.stickyNotificationGroupHeaders
+        widgetBehaviorDefaults = NotificationWidgetBehavior(
+            includePackages = s.notificationIncludePackages,
+            excludePackages = s.notificationExcludePackages,
+            swipeLeftAction = s.notificationSwipeLeftAction,
+            swipeRightAction = s.notificationSwipeRightAction,
+            defaultSnoozeMinutes = s.notificationSnoozeMinutes,
+            showWidgetBorders = s.showWidgetBorders,
+            textScalePercent = s.notificationTextScalePercent,
+            headerTextScalePercent = s.notificationHeaderTextScalePercent,
+            titleTextScalePercent = s.notificationTitleTextScalePercent,
+            bodyTextScalePercent = s.notificationBodyTextScalePercent,
+            imageScalePercent = s.notificationImageScalePercent,
+            appIconScalePercent = s.notificationAppIconScalePercent,
+            thumbScalePercent = s.notificationThumbScalePercent,
+            bigPictureScalePercent = s.notificationBigPictureScalePercent,
+            chatPhotoScalePercent = s.notificationChatPhotoScalePercent,
+            showSnoozeButton = s.showNotificationSnoozeButton,
+            controlButtonScalePercent = s.notificationControlButtonScalePercent,
+            actionButtonScalePercent = s.notificationActionButtonScalePercent,
+            itemSpacingDp = s.notificationItemSpacingDp,
+            cardPaddingDp = s.notificationCardPaddingDp,
+            hideBackground = s.hideNotificationsBackground,
+            showNotificationsHeader = s.showNotificationsHeader,
+            maxVisibleCount = s.notificationMaxVisibleCount,
+            autoCollapseWhenEmpty = s.autoCollapseEmptyNotifications,
+            groupNotificationsByApp = s.groupNotificationsByApp,
+            stickyGroupHeaders = s.stickyNotificationGroupHeaders
+        )
     )
 }
 

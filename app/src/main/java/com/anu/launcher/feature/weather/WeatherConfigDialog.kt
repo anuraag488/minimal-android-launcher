@@ -55,6 +55,7 @@ import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.WeatherConfig
+import com.anu.launcher.model.WeatherConfigSettings
 import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.model.WeatherTapAction
@@ -64,61 +65,29 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WeatherConfigDialog(
-    currentProvider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
-    currentApiKey: String,
-    currentOpenWeatherApiKey: String = "",
-    currentManualLocation: String,
-    currentUseFahrenheit: Boolean,
-    currentUpdateIntervalMinutes: Int,
-    currentShowFeelsLike: Boolean = true,
-    currentShowHighLow: Boolean = true,
-    currentShowHumidity: Boolean = false,
-    currentShowPrecipitation: Boolean = false,
-    currentShowWind: Boolean = false,
-    currentShowSunrise: Boolean = false,
-    currentShowSunset: Boolean = false,
-    currentIconStyle: WeatherIconStyle = WeatherIconStyle.COLOR_VECTOR,
-    currentTapAction: WeatherTapAction = WeatherTapAction.FORECAST_SHEET,
-    currentTapAppKey: String = "",
+    currentConfig: WeatherConfigSettings = WeatherConfigSettings(),
     allApps: List<AppInfo> = emptyList(),
     hasLocationPermission: Boolean,
     onDismiss: () -> Unit,
     onRequestLocationPermission: () -> Unit,
-    onSave: (
-        provider: WeatherProviderOption,
-        apiKey: String,
-        openWeatherApiKey: String,
-        manualLocation: String,
-        useFahrenheit: Boolean,
-        updateIntervalMinutes: Int,
-        showFeelsLike: Boolean,
-        showHighLow: Boolean,
-        showHumidity: Boolean,
-        showPrecipitation: Boolean,
-        showWind: Boolean,
-        showSunrise: Boolean,
-        showSunset: Boolean,
-        iconStyle: WeatherIconStyle,
-        tapAction: WeatherTapAction,
-        tapAppKey: String
-    ) -> Unit
+    onSave: (WeatherConfigSettings) -> Unit
 ) {
-    var provider by remember(currentProvider) { mutableStateOf(currentProvider) }
-    var googleApiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
-    var openWeatherApiKey by remember(currentOpenWeatherApiKey) { mutableStateOf(currentOpenWeatherApiKey) }
-    var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
-    var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
-    var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableIntStateOf(currentUpdateIntervalMinutes) }
-    var showFeelsLike by remember(currentShowFeelsLike) { mutableStateOf(currentShowFeelsLike) }
-    var showHighLow by remember(currentShowHighLow) { mutableStateOf(currentShowHighLow) }
-    var showHumidity by remember(currentShowHumidity) { mutableStateOf(currentShowHumidity) }
-    var showPrecipitation by remember(currentShowPrecipitation) { mutableStateOf(currentShowPrecipitation) }
-    var showWind by remember(currentShowWind) { mutableStateOf(currentShowWind) }
-    var showSunrise by remember(currentShowSunrise) { mutableStateOf(currentShowSunrise) }
-    var showSunset by remember(currentShowSunset) { mutableStateOf(currentShowSunset) }
-    var iconStyle by remember(currentIconStyle) { mutableStateOf(currentIconStyle) }
-    var tapAction by remember(currentTapAction) { mutableStateOf(currentTapAction) }
-    var tapAppKey by remember(currentTapAppKey) { mutableStateOf(currentTapAppKey) }
+    var provider by remember(currentConfig.provider) { mutableStateOf(currentConfig.provider) }
+    var googleApiKey by remember(currentConfig.apiKey) { mutableStateOf(currentConfig.apiKey) }
+    var openWeatherApiKey by remember(currentConfig.openWeatherApiKey) { mutableStateOf(currentConfig.openWeatherApiKey) }
+    var manualLocation by remember(currentConfig.manualLocation) { mutableStateOf(currentConfig.manualLocation) }
+    var useFahrenheit by remember(currentConfig.useFahrenheit) { mutableStateOf(currentConfig.useFahrenheit) }
+    var updateIntervalMinutes by remember(currentConfig.updateIntervalMinutes) { mutableIntStateOf(currentConfig.updateIntervalMinutes) }
+    var showFeelsLike by remember(currentConfig.showFeelsLike) { mutableStateOf(currentConfig.showFeelsLike) }
+    var showHighLow by remember(currentConfig.showHighLow) { mutableStateOf(currentConfig.showHighLow) }
+    var showHumidity by remember(currentConfig.showHumidity) { mutableStateOf(currentConfig.showHumidity) }
+    var showPrecipitation by remember(currentConfig.showPrecipitation) { mutableStateOf(currentConfig.showPrecipitation) }
+    var showWind by remember(currentConfig.showWind) { mutableStateOf(currentConfig.showWind) }
+    var showSunrise by remember(currentConfig.showSunrise) { mutableStateOf(currentConfig.showSunrise) }
+    var showSunset by remember(currentConfig.showSunset) { mutableStateOf(currentConfig.showSunset) }
+    var iconStyle by remember(currentConfig.iconStyle) { mutableStateOf(currentConfig.iconStyle) }
+    var tapAction by remember(currentConfig.tapAction) { mutableStateOf(currentConfig.tapAction) }
+    var tapAppKey by remember(currentConfig.tapAppKey) { mutableStateOf(currentConfig.tapAppKey) }
     var showTapAppPicker by remember { mutableStateOf(false) }
     var tapAppQuery by remember { mutableStateOf("") }
     val palette = LocalLauncherPalette.current
@@ -588,22 +557,24 @@ fun WeatherConfigDialog(
                 TextButton(
                     onClick = {
                         onSave(
-                            provider,
-                            googleApiKey.trim(),
-                            openWeatherApiKey.trim(),
-                            manualLocation.trim(),
-                            useFahrenheit,
-                            updateIntervalMinutes,
-                            showFeelsLike,
-                            showHighLow,
-                            showHumidity,
-                            showPrecipitation,
-                            showWind,
-                            showSunrise,
-                            showSunset,
-                            iconStyle,
-                            tapAction,
-                            tapAppKey.trim()
+                            WeatherConfigSettings(
+                                provider = provider,
+                                apiKey = googleApiKey.trim(),
+                                openWeatherApiKey = openWeatherApiKey.trim(),
+                                manualLocation = manualLocation.trim(),
+                                useFahrenheit = useFahrenheit,
+                                updateIntervalMinutes = updateIntervalMinutes,
+                                showFeelsLike = showFeelsLike,
+                                showHighLow = showHighLow,
+                                showHumidity = showHumidity,
+                                showPrecipitation = showPrecipitation,
+                                showWind = showWind,
+                                showSunrise = showSunrise,
+                                showSunset = showSunset,
+                                iconStyle = iconStyle,
+                                tapAction = tapAction,
+                                tapAppKey = tapAppKey.trim()
+                            )
                         )
                         onDismiss()
                     }
