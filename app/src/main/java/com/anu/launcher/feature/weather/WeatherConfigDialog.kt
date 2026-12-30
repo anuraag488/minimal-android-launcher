@@ -247,29 +247,17 @@ fun WeatherConfigDialog(
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
-                    if (provider == WeatherProviderOption.GOOGLE) {
-                        OutlinedTextField(
-                            value = googleApiKey,
-                            onValueChange = { googleApiKey = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = MaterialTheme.shapes.medium,
-                            colors = launcherOutlinedTextFieldColors(),
-                            label = { Text("Google Weather API Key") },
-                            placeholder = { Text("AIza...") }
-                        )
-                    } else {
-                        OutlinedTextField(
-                            value = openWeatherApiKey,
-                            onValueChange = { openWeatherApiKey = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = MaterialTheme.shapes.medium,
-                            colors = launcherOutlinedTextFieldColors(),
-                            label = { Text("OpenWeatherMap API Key") },
-                            placeholder = { Text("32-character API key") }
-                        )
-                    }
+                    val isGoogle = provider == WeatherProviderOption.GOOGLE
+                    OutlinedTextField(
+                        value = if (isGoogle) googleApiKey else openWeatherApiKey,
+                        onValueChange = { if (isGoogle) googleApiKey = it else openWeatherApiKey = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = launcherOutlinedTextFieldColors(),
+                        label = { Text(if (isGoogle) "Google Weather API Key" else "OpenWeatherMap API Key") },
+                        placeholder = { Text(if (isGoogle) "AIza..." else "32-character API key") }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -405,78 +393,24 @@ fun WeatherConfigDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SettingsFilterChip(
-                        label = "Feels like",
-                        iconRes = R.drawable.ic_weather,
-                        selected = showFeelsLike,
-                        onClick = { showFeelsLike = !showFeelsLike },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SettingsFilterChip(
-                        label = "High / Low",
-                        iconRes = R.drawable.ic_weather,
-                        selected = showHighLow,
-                        onClick = { showHighLow = !showHighLow },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SettingsFilterChip(
-                        label = "Humidity",
-                        iconRes = R.drawable.ic_weather,
-                        selected = showHumidity,
-                        onClick = { showHumidity = !showHumidity },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SettingsFilterChip(
-                        label = "Precipitation",
-                        iconRes = R.drawable.ic_weather,
-                        selected = showPrecipitation,
-                        onClick = { showPrecipitation = !showPrecipitation },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SettingsFilterChip(
-                        label = "Sunrise",
-                        iconRes = R.drawable.ic_weather,
-                        selected = showSunrise,
-                        onClick = { showSunrise = !showSunrise },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SettingsFilterChip(
-                        label = "Sunset",
-                        iconRes = R.drawable.ic_weather,
-                        selected = showSunset,
-                        onClick = { showSunset = !showSunset },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SettingsFilterChip(
-                        label = "Wind",
-                        iconRes = R.drawable.ic_weather,
-                        selected = showWind,
-                        onClick = { showWind = !showWind },
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
+                val detailToggles: List<Triple<String, Boolean, () -> Unit>> = listOf(
+                    Triple("Feels like", showFeelsLike) { showFeelsLike = !showFeelsLike },
+                    Triple("High / Low", showHighLow) { showHighLow = !showHighLow },
+                    Triple("Humidity", showHumidity) { showHumidity = !showHumidity },
+                    Triple("Precipitation", showPrecipitation) { showPrecipitation = !showPrecipitation },
+                    Triple("Sunrise", showSunrise) { showSunrise = !showSunrise },
+                    Triple("Sunset", showSunset) { showSunset = !showSunset },
+                    Triple("Wind", showWind) { showWind = !showWind }
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    detailToggles.chunked(2).forEach { pair ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (label, checked, toggle) ->
+                                SettingsFilterChip(label, R.drawable.ic_weather, checked, toggle, Modifier.weight(1f))
+                            }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))

@@ -195,89 +195,18 @@ internal fun ThemeEditorPresetsTab(
             color = palette.textMuted
         )
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(chipShape)
-                    .background(palette.primary)
-                    .clickable { dialogState = PresetDialogState.SaveNew }
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = null,
-                    tint = palette.onPrimary,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "Save Current",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.onPrimary
-                )
+            PresetTopActionButton(R.drawable.ic_add, "Save Current", palette.primary, palette.onPrimary, palette.onPrimary, showBorder = false, FontWeight.SemiBold) {
+                dialogState = PresetDialogState.SaveNew
             }
-
-            Row(
-                modifier = Modifier
-                    .clip(chipShape)
-                    .background(palette.cardSurfaceElevated)
-                    .border(1.dp, palette.borderSubtle, chipShape)
-                    .clickable {
-                        val json = ThemePresetCodec.encodeToJson(
-                            name = "${settings.themeAccent.label} Theme",
-                            config = settings.toThemePresetConfig()
-                        )
-                        dialogState = PresetDialogState.ExportJson(
-                            title = "Current Theme",
-                            jsonText = json
-                        )
-                    }
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_share),
-                    contentDescription = null,
-                    tint = palette.textPrimary,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "Export JSON",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.textPrimary
-                )
+            PresetTopActionButton(R.drawable.ic_share, "Export JSON", palette.cardSurfaceElevated, palette.textPrimary, palette.textPrimary, showBorder = true, FontWeight.Medium) {
+                val json = ThemePresetCodec.encodeToJson("${settings.themeAccent.label} Theme", settings.toThemePresetConfig())
+                dialogState = PresetDialogState.ExportJson("Current Theme", json)
             }
-
-            Row(
-                modifier = Modifier
-                    .clip(chipShape)
-                    .background(palette.cardSurfaceElevated)
-                    .border(1.dp, palette.borderSubtle, chipShape)
-                    .clickable { dialogState = PresetDialogState.ImportJson }
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_restore),
-                    contentDescription = null,
-                    tint = palette.primary,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "Import JSON",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.textPrimary
-                )
+            PresetTopActionButton(R.drawable.ic_restore, "Import JSON", palette.cardSurfaceElevated, palette.textPrimary, palette.primary, showBorder = true, FontWeight.Medium) {
+                dialogState = PresetDialogState.ImportJson
             }
         }
     }
@@ -331,47 +260,10 @@ internal fun ThemeEditorPresetsTab(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    PresetSwatchCluster(swatches = swatches)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = preset.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = presetSummaryLine(preset.config),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(PillShape)
-                            .background(palette.primaryContainer)
-                            .clickable {
-                                onRecordUndo(null)
-                                stateHolder.applyThemePresetConfig(preset.config)
-                                onShowToast("Applied \"${preset.name}\"")
-                            }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "Apply",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.onPrimaryContainer
-                        )
-                    }
+                PresetHeaderWithApplyRow(swatches, preset.name, presetSummaryLine(preset.config), subtitleMaxLines = 1) {
+                    onRecordUndo(null)
+                    stateHolder.applyThemePresetConfig(preset.config)
+                    onShowToast("Applied \"${preset.name}\"")
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -429,49 +321,18 @@ internal fun ThemeEditorPresetsTab(
 
     ThemePresetCodec.builtInPresets.forEach { starter: BuiltInThemePreset ->
         val swatches = remember(starter.id) { starter.previewSwatchesArgb.map { Color(it) } }
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
                 .background(palette.cardSurfaceSubtle)
                 .border(1.dp, palette.borderSubtle, cardShape)
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(12.dp)
         ) {
-            PresetSwatchCluster(swatches = swatches)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = starter.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary
-                )
-                Text(
-                    text = starter.description,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(PillShape)
-                    .background(palette.primaryContainer)
-                    .clickable {
-                        onRecordUndo(null)
-                        stateHolder.applyThemePresetConfig(starter.config)
-                        onShowToast("Applied \"${starter.name}\"")
-                    }
-                    .padding(horizontal = 11.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = "Apply",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.onPrimaryContainer
-                )
+            PresetHeaderWithApplyRow(swatches, starter.name, starter.description, subtitleMaxLines = 2) {
+                onRecordUndo(null)
+                stateHolder.applyThemePresetConfig(starter.config)
+                onShowToast("Applied \"${starter.name}\"")
             }
         }
     }
@@ -595,6 +456,65 @@ internal fun ThemeEditorPresetsTab(
         }
 
         null -> Unit
+    }
+}
+
+@Composable
+private fun PresetTopActionButton(
+    iconRes: Int,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    iconTint: Color,
+    showBorder: Boolean,
+    fontWeight: FontWeight,
+    onClick: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val chipShape = MaterialTheme.shapes.small
+    Row(
+        modifier = Modifier
+            .clip(chipShape)
+            .background(containerColor)
+            .then(if (showBorder) Modifier.border(1.dp, palette.borderSubtle, chipShape) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(painter = painterResource(iconRes), contentDescription = null, tint = iconTint, modifier = Modifier.size(15.dp))
+        Text(text = label, style = MaterialTheme.typography.labelMedium, fontWeight = fontWeight, color = contentColor)
+    }
+}
+
+@Composable
+private fun PresetHeaderWithApplyRow(
+    swatches: List<Color>,
+    title: String,
+    subtitle: String,
+    subtitleMaxLines: Int,
+    onApply: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        PresetSwatchCluster(swatches = swatches)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            modifier = Modifier
+                .clip(PillShape)
+                .background(palette.primaryContainer)
+                .clickable(onClick = onApply)
+                .padding(horizontal = 11.dp, vertical = 6.dp)
+        ) {
+            Text("Apply", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = palette.onPrimaryContainer)
+        }
     }
 }
 

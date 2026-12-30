@@ -128,87 +128,81 @@ fun LauncherStateHolder.deleteNotificationRule(ruleId: String) {
     }
 }
 
-fun LauncherStateHolder.moveIconBadgeOrder(badge: IconBadgeType, delta: Int) {
-    val currentOrder = IconBadgeType.sanitizeOrder(state.settings.iconBadgeOrder).toMutableList()
-    val idx = currentOrder.indexOf(badge)
-    val targetIdx = (idx + delta).coerceIn(0, currentOrder.lastIndex)
-    if (idx < 0 || idx == targetIdx) return
-    val moved = currentOrder.removeAt(idx)
-    currentOrder.add(targetIdx, moved)
-    updateSettings { copy(iconBadgeOrder = currentOrder) }
+private fun <T> List<T>.movedByDelta(item: T, delta: Int): List<T>? {
+    if (delta == 0) return null
+    val idx = indexOf(item)
+    val targetIdx = (idx + delta).coerceIn(0, lastIndex)
+    if (idx < 0 || idx == targetIdx) return null
+    return toMutableList().apply { add(targetIdx, removeAt(idx)) }
 }
 
-fun LauncherStateHolder.setBadgeCorner(badge: IconBadgeType, corner: BadgeCornerPosition) {
-    update { current ->
-        val s = current.settings
-        val next = when (badge) {
-            IconBadgeType.PIN -> s.copy(pinBadgeCorner = corner)
-            IconBadgeType.COUNT -> s.copy(countBadgeCorner = corner)
-            IconBadgeType.LINK -> s.copy(linkBadgeCorner = corner)
-            IconBadgeType.SHORTCUT -> s.copy(shortcutBadgeCorner = corner)
-        }
-        current.copy(settings = next)
-    }
-}
-
-fun LauncherStateHolder.moveDrawerSection(section: DrawerBrowseSection, delta: Int) {
-    val currentOrder = DrawerBrowseSection.sanitizeOrder(state.settings.drawerSectionOrder).toMutableList()
-    val idx = currentOrder.indexOf(section)
-    val targetIdx = (idx + delta).coerceIn(0, currentOrder.lastIndex)
-    if (idx < 0 || idx == targetIdx) return
-    val moved = currentOrder.removeAt(idx)
-    currentOrder.add(targetIdx, moved)
-    updateSettings { copy(drawerSectionOrder = currentOrder) }
-}
-
-fun LauncherStateHolder.toggleDrawerSectionHidden(section: DrawerBrowseSection) {
-    updateSettings {
-        val cur = hiddenDrawerSections.toMutableList()
-        if (section in cur) cur.removeAll { it == section } else cur.add(section)
-        copy(hiddenDrawerSections = cur.distinct())
-    }
-}
-
-fun LauncherStateHolder.addDockToken(token: String): Boolean {
-    if (!DockTokens.isValidToken(token)) return false
+private inline fun LauncherStateHolder.addSanitizedBarToken(
+    token: String,
+    isValid: Boolean,
+    maxTokens: Int,
+    crossinline readList: LauncherSettings.() -> List<String>,
+    crossinline writeList: LauncherSettings.(List<String>) -> LauncherSettings
+): Boolean {
+    if (!isValid) return false
     var added = false
     updateSettings {
-        val current = DockTokens.sanitize(dockTokens)
-        if (token in current || current.size >= DockTokens.MAX_TOKENS) {
-            this
-        } else {
-            added = true
-            copy(dockTokens = current + token)
-        }
+        val current = readList()
+        if (token in current || current.size >= maxTokens) this
+        else { added = true; writeList(current + token) }
     }
     return added
 }
 
-fun LauncherStateHolder.removeDockToken(token: String): Boolean {
+private inline fun LauncherStateHolder.removeSanitizedBarToken(
+    token: String,
+    crossinline readList: LauncherSettings.() -> List<String>,
+    crossinline writeList: LauncherSettings.(List<String>) -> LauncherSettings
+): Boolean {
     var removed = false
     updateSettings {
-        val current = DockTokens.sanitize(dockTokens)
-        if (token !in current || current.size <= 1) {
-            this
-        } else {
-            removed = true
-            copy(dockTokens = current.filterNot { it == token })
-        }
+        val current = readList()
+        if (token !in current || current.size <= 1) this
+        else { removed = true; writeList(current.filterNot { it == token }) }
     }
     return removed
 }
 
-fun LauncherStateHolder.moveDockToken(token: String, delta: Int) {
-    if (delta == 0) return
+fun LauncherStateHolder.moveIconBadgeOrder(badge: IconBadgeType, delta: Int) {
+    val next = IconBadgeType.sanitizeOrder(state.settings.iconBadgeOrder).movedByDelta(badge, delta) ?: return
+    updateSettings { copy(iconBadgeOrder = next) }
+}
+
+fun LauncherStateHolder.setBadgeCorner(badge: IconBadgeType, corner: BadgeCornerPosition) {
     updateSettings {
-        val current = DockTokens.sanitize(dockTokens).toMutableList()
-        val idx = current.indexOf(token)
-        val targetIdx = (idx + delta).coerceIn(0, current.lastIndex)
-        if (idx < 0 || idx == targetIdx) return@updateSettings this
-        val moved = current.removeAt(idx)
-        current.add(targetIdx, moved)
-        copy(dockTokens = current)
+        when (badge) {
+            IconBadgeType.PIN -> copy(pinBadgeCorner = corner)
+            IconBadgeType.COUNT -> copy(countBadgeCorner = corner)
+            IconBadgeType.LINK -> copy(linkBadgeCorner = corner)
+            IconBadgeType.SHORTCUT -> copy(shortcutBadgeCorner = corner)
+        }
     }
+}
+
+fun LauncherStateHolder.moveDrawerSection(section: DrawerBrowseSection, delta: Int) {
+    val next = DrawerBrowseSection.sanitizeOrder(state.settings.drawerSectionOrder).movedByDelta(section, delta) ?: return
+    updateSettings { copy(drawerSectionOrder = next) }
+}
+
+fun LauncherStateHolder.toggleDrawerSectionHidden(section: DrawerBrowseSection) {
+    updateSettings {
+        val next = if (section in hiddenDrawerSections) hiddenDrawerSections.filterNot { it == section } else (hiddenDrawerSections + section).distinct()
+        copy(hiddenDrawerSections = next)
+    }
+}
+
+fun LauncherStateHolder.addDockToken(token: String): Boolean =
+    addSanitizedBarToken(token, DockTokens.isValidToken(token), DockTokens.MAX_TOKENS, { DockTokens.sanitize(dockTokens) }, { copy(dockTokens = it) })
+
+fun LauncherStateHolder.removeDockToken(token: String): Boolean =
+    removeSanitizedBarToken(token, { DockTokens.sanitize(dockTokens) }, { copy(dockTokens = it) })
+
+fun LauncherStateHolder.moveDockToken(token: String, delta: Int) {
+    updateSettings { DockTokens.sanitize(dockTokens).movedByDelta(token, delta)?.let { copy(dockTokens = it) } ?: this }
 }
 
 fun LauncherStateHolder.resetDockToDefaults() {
@@ -221,46 +215,14 @@ fun LauncherStateHolder.resetDockToDefaults() {
     }
 }
 
-fun LauncherStateHolder.addDrawerBarToken(token: String): Boolean {
-    if (!DrawerBarTokens.isValidToken(token)) return false
-    var added = false
-    updateSettings {
-        val current = DrawerBarTokens.sanitize(drawerBarTokens)
-        if (token in current || current.size >= DrawerBarTokens.MAX_TOKENS) {
-            this
-        } else {
-            added = true
-            copy(drawerBarTokens = current + token)
-        }
-    }
-    return added
-}
+fun LauncherStateHolder.addDrawerBarToken(token: String): Boolean =
+    addSanitizedBarToken(token, DrawerBarTokens.isValidToken(token), DrawerBarTokens.MAX_TOKENS, { DrawerBarTokens.sanitize(drawerBarTokens) }, { copy(drawerBarTokens = it) })
 
-fun LauncherStateHolder.removeDrawerBarToken(token: String): Boolean {
-    var removed = false
-    updateSettings {
-        val current = DrawerBarTokens.sanitize(drawerBarTokens)
-        if (token !in current || current.size <= 1) {
-            this
-        } else {
-            removed = true
-            copy(drawerBarTokens = current.filterNot { it == token })
-        }
-    }
-    return removed
-}
+fun LauncherStateHolder.removeDrawerBarToken(token: String): Boolean =
+    removeSanitizedBarToken(token, { DrawerBarTokens.sanitize(drawerBarTokens) }, { copy(drawerBarTokens = it) })
 
 fun LauncherStateHolder.moveDrawerBarToken(token: String, delta: Int) {
-    if (delta == 0) return
-    updateSettings {
-        val current = DrawerBarTokens.sanitize(drawerBarTokens).toMutableList()
-        val idx = current.indexOf(token)
-        val targetIdx = (idx + delta).coerceIn(0, current.lastIndex)
-        if (idx < 0 || idx == targetIdx) return@updateSettings this
-        val moved = current.removeAt(idx)
-        current.add(targetIdx, moved)
-        copy(drawerBarTokens = current)
-    }
+    updateSettings { DrawerBarTokens.sanitize(drawerBarTokens).movedByDelta(token, delta)?.let { copy(drawerBarTokens = it) } ?: this }
 }
 
 fun LauncherStateHolder.matchDrawerBarToDock() {

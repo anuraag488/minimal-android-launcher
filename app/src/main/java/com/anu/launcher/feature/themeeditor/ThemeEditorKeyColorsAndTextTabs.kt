@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -289,110 +290,66 @@ internal fun ThemeEditorTextTab(
 ) {
     val palette = LocalLauncherPalette.current
     val settings = stateHolder.state.settings
-    val cardShape = MaterialTheme.shapes.medium
+    val hasModeTextCustom = modePrimaryTextOpacity != null ||
+        modeSecondaryTextOpacity != null ||
+        modeHomeTextOpacity != null ||
+        modeHomeTextColorMode != HomeTextColorMode.AUTO ||
+        modeHomeTextShadowStrength != null
 
-    // Per-mode text opacities card
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .background(palette.cardSurfaceSubtle)
-            .border(1.dp, palette.borderSubtle, cardShape)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "$modeLabel mode text opacity",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textPrimary
-            )
-            if (
-                modePrimaryTextOpacity != null ||
-                modeSecondaryTextOpacity != null ||
-                modeHomeTextOpacity != null ||
-                modeHomeTextColorMode != HomeTextColorMode.AUTO ||
-                modeHomeTextShadowStrength != null
-            ) {
-                TextButton(
-                    onClick = {
-                        onRecordUndo(null)
-                        stateHolder.updateSettings {
-                            val resetMode: (ThemeModeAdjustments) -> ThemeModeAdjustments = { adj ->
-                                adj.copy(
-                                    primaryTextOpacityPercent = null,
-                                    secondaryTextOpacityPercent = null,
-                                    homeTextOpacityPercent = null,
-                                    homeTextColorMode = HomeTextColorMode.AUTO,
-                                    homeTextShadowStrengthPercent = null
-                                )
-                            }
-                            if (editingDark) {
-                                copy(darkThemeAdjustments = resetMode(darkThemeAdjustments))
-                            } else {
-                                copy(lightThemeAdjustments = resetMode(lightThemeAdjustments))
-                            }
-                        }
-                        onShowToast("$modeLabel text & wallpaper ink reset")
-                    }
-                ) {
-                    Text("Reset", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+    ThemeEditorSectionCard(
+        title = "$modeLabel mode text opacity",
+        showReset = hasModeTextCustom,
+        onReset = {
+            onRecordUndo(null)
+            stateHolder.updateSettings {
+                val resetMode: (ThemeModeAdjustments) -> ThemeModeAdjustments = { adj ->
+                    adj.copy(
+                        primaryTextOpacityPercent = null,
+                        secondaryTextOpacityPercent = null,
+                        homeTextOpacityPercent = null,
+                        homeTextColorMode = HomeTextColorMode.AUTO,
+                        homeTextShadowStrengthPercent = null
+                    )
                 }
+                if (editingDark) copy(darkThemeAdjustments = resetMode(darkThemeAdjustments))
+                else copy(lightThemeAdjustments = resetMode(lightThemeAdjustments))
             }
+            onShowToast("$modeLabel text & wallpaper ink reset")
         }
-
+    ) {
         OptionalOpacitySliderRow(
             title = "Primary text opacity",
             subtitle = if (modePrimaryTextOpacity == null) "Auto (100%)" else "Titles, labels & main text in $modeLabel mode",
             opacityPercent = modePrimaryTextOpacity,
             fallbackPercent = (editingPreviewPalette.textPrimary.alpha * 100f).roundToInt().coerceIn(10, 100),
-            minPercent = ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-            onChange = { nextPct, debounceMs ->
-                onRecordUndo(if (debounceMs > 0L) "mPriOp:$editingDark" else null)
-                stateHolder.updateModePrimaryTextOpacity(editingDark, nextPct, debounceSaveMs = debounceMs)
-            }
-        )
-
+            minPercent = ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT
+        ) { nextPct, debounceMs ->
+            onRecordUndo(if (debounceMs > 0L) "mPriOp:$editingDark" else null)
+            stateHolder.updateModePrimaryTextOpacity(editingDark, nextPct, debounceSaveMs = debounceMs)
+        }
         OptionalOpacitySliderRow(
             title = "Secondary & muted text opacity",
-            subtitle = if (modeSecondaryTextOpacity == null) {
-                "Auto (100%)"
-            } else {
-                "Subtitles, timestamps & hints in $modeLabel mode"
-            },
+            subtitle = if (modeSecondaryTextOpacity == null) "Auto (100%)" else "Subtitles, timestamps & hints in $modeLabel mode",
             opacityPercent = modeSecondaryTextOpacity,
             fallbackPercent = (editingPreviewPalette.textSecondary.alpha * 100f).roundToInt().coerceIn(10, 100),
-            minPercent = ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-            onChange = { nextPct, debounceMs ->
-                onRecordUndo(if (debounceMs > 0L) "mSecOp:$editingDark" else null)
-                stateHolder.updateModeSecondaryTextOpacity(editingDark, nextPct, debounceSaveMs = debounceMs)
-            }
-        )
-
+            minPercent = ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT
+        ) { nextPct, debounceMs ->
+            onRecordUndo(if (debounceMs > 0L) "mSecOp:$editingDark" else null)
+            stateHolder.updateModeSecondaryTextOpacity(editingDark, nextPct, debounceSaveMs = debounceMs)
+        }
         OptionalOpacitySliderRow(
             title = "Home wallpaper text opacity",
             subtitle = if (modeHomeTextOpacity == null) "Auto (100%)" else "Icon labels & hints over Home wallpaper ($modeLabel)",
             opacityPercent = modeHomeTextOpacity,
             fallbackPercent = (editingPreviewPalette.homeTextPrimary.alpha * 100f).roundToInt().coerceIn(10, 100),
-            minPercent = ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-            onChange = { nextPct, debounceMs ->
-                onRecordUndo(if (debounceMs > 0L) "mHomeOp:$editingDark" else null)
-                stateHolder.updateModeHomeTextOpacity(editingDark, nextPct, debounceSaveMs = debounceMs)
-            }
-        )
+            minPercent = ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT
+        ) { nextPct, debounceMs ->
+            onRecordUndo(if (debounceMs > 0L) "mHomeOp:$editingDark" else null)
+            stateHolder.updateModeHomeTextOpacity(editingDark, nextPct, debounceSaveMs = debounceMs)
+        }
 
         HorizontalDivider(color = palette.divider)
-
-        Text(
-            text = "Home wallpaper text color",
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textPrimary
-        )
+        Text("Home wallpaper text color", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
         Text(
             text = when (modeHomeTextColorMode) {
                 HomeTextColorMode.AUTO -> "Auto-switches between white & dark ink from wallpaper brightness"
@@ -402,81 +359,48 @@ internal fun ThemeEditorTextTab(
             style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted
         )
-        ExpressiveConnectedButtonGroup(
-            options = HomeTextColorMode.entries,
-            selected = modeHomeTextColorMode,
-            labelOf = { it.label },
-            onSelect = { nextMode ->
-                if (nextMode != modeHomeTextColorMode) {
-                    onRecordUndo(null)
-                    stateHolder.updateModeHomeTextColorMode(editingDark, nextMode)
-                }
+        ExpressiveConnectedButtonGroup(HomeTextColorMode.entries, modeHomeTextColorMode, { it.label }) { nextMode ->
+            if (nextMode != modeHomeTextColorMode) {
+                onRecordUndo(null)
+                stateHolder.updateModeHomeTextColorMode(editingDark, nextMode)
             }
-        )
+        }
 
         val fallbackShadowPct = (editingPreviewPalette.homeTextShadow.alpha * 100f).roundToInt().coerceIn(0, 100)
         OptionalOpacitySliderRow(
             title = "Home text shadow strength",
-            subtitle = when {
-                modeHomeTextShadowStrength == null -> "Auto (~$fallbackShadowPct%)"
-                modeHomeTextShadowStrength == 0 -> "Shadow disabled (0%)"
+            subtitle = when (modeHomeTextShadowStrength) {
+                null -> "Auto (~$fallbackShadowPct%)"
+                0 -> "Shadow disabled (0%)"
                 else -> "Drop shadow contrast behind Home icon labels ($modeLabel)"
             },
             opacityPercent = modeHomeTextShadowStrength,
             fallbackPercent = fallbackShadowPct,
             minPercent = ThemeAppearanceConfig.MIN_HOME_TEXT_SHADOW_PERCENT,
-            stepPercent = ThemeAppearanceConfig.HOME_TEXT_SHADOW_STEP_PERCENT,
-            onChange = { nextPct, debounceMs ->
-                onRecordUndo(if (debounceMs > 0L) "mHomeSh:$editingDark" else null)
-                stateHolder.updateModeHomeTextShadowStrength(editingDark, nextPct, debounceSaveMs = debounceMs)
-            }
-        )
+            stepPercent = ThemeAppearanceConfig.HOME_TEXT_SHADOW_STEP_PERCENT
+        ) { nextPct, debounceMs ->
+            onRecordUndo(if (debounceMs > 0L) "mHomeSh:$editingDark" else null)
+            stateHolder.updateModeHomeTextShadowStrength(editingDark, nextPct, debounceSaveMs = debounceMs)
+        }
     }
 
-    // Shared global typography controls card
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .background(palette.cardSurfaceSubtle)
-            .border(1.dp, palette.borderSubtle, cardShape)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "Global text & font (shared)",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textPrimary
-            )
-            if (
-                settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT ||
-                settings.themeFontStyle != ThemeFontStyleOption.SYSTEM ||
-                settings.iconLabelSizeSp != IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
-            ) {
-                TextButton(
-                    onClick = {
-                        onRecordUndo(null)
-                        stateHolder.updateSettings {
-                            copy(
-                                themeTextScalePercent = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
-                                themeFontStyle = ThemeFontStyleOption.SYSTEM,
-                                iconLabelSizeSp = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
-                            )
-                        }
-                        onShowToast("Global text settings reset")
-                    }
-                ) {
-                    Text("Reset", style = MaterialTheme.typography.labelSmall, color = palette.primary)
-                }
+    ThemeEditorSectionCard(
+        title = "Global text & font (shared)",
+        showReset = settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT ||
+            settings.themeFontStyle != ThemeFontStyleOption.SYSTEM ||
+            settings.iconLabelSizeSp != IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
+        onReset = {
+            onRecordUndo(null)
+            stateHolder.updateSettings {
+                copy(
+                    themeTextScalePercent = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
+                    themeFontStyle = ThemeFontStyleOption.SYSTEM,
+                    iconLabelSizeSp = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+                )
             }
+            onShowToast("Global text settings reset")
         }
-
+    ) {
         SettingSliderRow(
             title = "Global text size",
             subtitle = "Master text scale across launcher widgets, drawer, folders, menus & dialogs",
@@ -484,18 +408,13 @@ internal fun ThemeEditorTextTab(
             min = ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT,
             max = ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT,
             step = ThemeAppearanceConfig.TEXT_SCALE_STEP_PERCENT,
-            valueSuffix = "%",
-            onValueChange = { next ->
-                onRecordUndo("globalTextScale")
-                stateHolder.updateClampedInt(
-                    next,
-                    ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT,
-                    ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT,
-                    LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS
-                ) { copy(themeTextScalePercent = it) }
+            valueSuffix = "%"
+        ) { next ->
+            onRecordUndo("globalTextScale")
+            stateHolder.updateClampedInt(next, ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT, ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) {
+                copy(themeTextScalePercent = it)
             }
-        )
-
+        }
         SettingSliderRow(
             title = "Icon label size",
             subtitle = "App, folder, shortcut & contact labels on Home, Drawer & Folders",
@@ -503,33 +422,20 @@ internal fun ThemeEditorTextTab(
             min = IconAppearanceConfig.MIN_LABEL_SIZE_SP,
             max = IconAppearanceConfig.MAX_LABEL_SIZE_SP,
             step = IconAppearanceConfig.LABEL_SIZE_STEP_SP,
-            valueSuffix = "sp",
-            onValueChange = { next ->
-                onRecordUndo("iconLabelSize")
-                stateHolder.updateClampedInt(
-                    next,
-                    IconAppearanceConfig.MIN_LABEL_SIZE_SP,
-                    IconAppearanceConfig.MAX_LABEL_SIZE_SP,
-                    LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS
-                ) { copy(iconLabelSizeSp = it) }
+            valueSuffix = "sp"
+        ) { next ->
+            onRecordUndo("iconLabelSize")
+            stateHolder.updateClampedInt(next, IconAppearanceConfig.MIN_LABEL_SIZE_SP, IconAppearanceConfig.MAX_LABEL_SIZE_SP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) {
+                copy(iconLabelSizeSp = it)
             }
-        )
-
-        Text(
-            text = "Font style",
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textPrimary
-        )
-        ThemeFontStylePickerRow(
-            selectedFontStyle = settings.themeFontStyle,
-            onSelectFontStyle = {
-                onRecordUndo(null)
-                stateHolder.updateSettings { copy(themeFontStyle = it) }
-            }
-        )
+        }
+        Text("Font style", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+        ThemeFontStylePickerRow(settings.themeFontStyle) {
+            onRecordUndo(null)
+            stateHolder.updateSettings { copy(themeFontStyle = it) }
+        }
     }
 
-    // Per-surface text size cards (shared)
     Text(
         text = "Per-surface text size (shared)",
         style = MaterialTheme.typography.labelLarge,
@@ -543,6 +449,34 @@ internal fun ThemeEditorTextTab(
         color = palette.textMuted
     )
 
+    ThemeEditorSectionCard(spacing = 6.dp) {
+        LauncherSurfaceTarget.entries.forEachIndexed { idx, target ->
+            key(target) {
+                if (idx > 0) HorizontalDivider(color = palette.divider)
+                val currentPct = surfaceOverrides.forTarget(target).textScalePercent
+                SurfaceTextSizeSliderRow(
+                    title = target.label,
+                    subtitle = if (currentPct == null) "Auto (100%)" else "Custom scale",
+                    scalePercent = currentPct
+                ) { nextPct, debounceMs ->
+                    onRecordUndo(if (debounceMs > 0L) "sScale:${target.storageKey}" else null)
+                    stateHolder.updateSurfaceTextScalePercent(target, nextPct, debounceSaveMs = debounceMs)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeEditorSectionCard(
+    title: String? = null,
+    showReset: Boolean = false,
+    onReset: (() -> Unit)? = null,
+    spacing: androidx.compose.ui.unit.Dp = 8.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val cardShape = MaterialTheme.shapes.medium
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -550,24 +484,22 @@ internal fun ThemeEditorTextTab(
             .background(palette.cardSurfaceSubtle)
             .border(1.dp, palette.borderSubtle, cardShape)
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(spacing)
     ) {
-        LauncherSurfaceTarget.entries.forEachIndexed { idx, target ->
-            key(target) {
-            if (idx > 0) {
-                HorizontalDivider(color = palette.divider)
-            }
-            val currentPct = surfaceOverrides.forTarget(target).textScalePercent
-            SurfaceTextSizeSliderRow(
-                title = target.label,
-                subtitle = if (currentPct == null) "Auto (100%)" else "Custom scale",
-                scalePercent = currentPct,
-                onChange = { nextPct, debounceMs ->
-                    onRecordUndo(if (debounceMs > 0L) "sScale:${target.storageKey}" else null)
-                    stateHolder.updateSurfaceTextScalePercent(target, nextPct, debounceSaveMs = debounceMs)
+        if (title != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                if (showReset && onReset != null) {
+                    TextButton(onClick = onReset) {
+                        Text("Reset", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                    }
                 }
-            )
             }
         }
+        content()
     }
 }

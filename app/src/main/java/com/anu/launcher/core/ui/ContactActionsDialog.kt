@@ -116,6 +116,18 @@ fun ContactActionsDialog(
             defaultAction.packageName == action.packageName &&
             defaultAction.mimeType.equals(action.mimeType, ignoreCase = true)
 
+    fun ContactDynamicAction.toDefaultSpec(): ContactDefaultAction = ContactDefaultAction(
+        type = ContactDefaultActionType.DYNAMIC_APP,
+        packageName = packageName,
+        mimeType = mimeType,
+        appName = appName,
+        actionLabel = actionLabel
+    )
+
+    fun clickOrPickDefault(spec: ContactDefaultAction, onNormalClick: () -> Unit) {
+        if (isPickingDefault) commitDefault(spec) else onNormalClick()
+    }
+
     LauncherBottomSheetDialog(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
@@ -297,9 +309,7 @@ fun ContactActionsDialog(
                         accentColor = palette.secondary,
                         isDefault = isCallDefault,
                         modifier = Modifier.weight(1f),
-                        onClick = {
-                            if (isPickingDefault) commitDefault(callDefaultSpec) else onDial(activePhone)
-                        },
+                        onClick = { clickOrPickDefault(callDefaultSpec) { onDial(activePhone) } },
                         onLongClick = { commitDefault(callDefaultSpec) }
                     )
                     ContactPrimaryActionTile(
@@ -308,9 +318,7 @@ fun ContactActionsDialog(
                         accentColor = palette.primary,
                         isDefault = isSmsDefault,
                         modifier = Modifier.weight(1f),
-                        onClick = {
-                            if (isPickingDefault) commitDefault(smsDefaultSpec) else onMessage(activePhone)
-                        },
+                        onClick = { clickOrPickDefault(smsDefaultSpec) { onMessage(activePhone) } },
                         onLongClick = { commitDefault(smsDefaultSpec) }
                     )
                 }
@@ -345,35 +353,20 @@ fun ContactActionsDialog(
                         val first = appActions.first()
                         val kindCounts = appActions.groupingBy { it.kind }.eachCount()
                         val singleDefault = appActions.size == 1 && matchesDefaultDynamic(first)
-                        val firstDefaultSpec = ContactDefaultAction(
-                            type = ContactDefaultActionType.DYNAMIC_APP,
-                            packageName = first.packageName,
-                            mimeType = first.mimeType,
-                            appName = first.appName,
-                            actionLabel = first.actionLabel
-                        )
+                        val firstDefaultSpec = first.toDefaultSpec()
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(
-                                    width = if (singleDefault) 1.25.dp else 0.75.dp,
-                                    color = if (singleDefault) palette.primary else palette.borderSubtle,
-                                    shape = MaterialTheme.shapes.medium
-                                )
+                                .border(if (singleDefault) 1.25.dp else 0.75.dp, if (singleDefault) palette.primary else palette.borderSubtle, MaterialTheme.shapes.medium)
                                 .then(
                                     if (appActions.size == 1) {
                                         Modifier.combinedClickable(
-                                            onClick = {
-                                                if (isPickingDefault) commitDefault(firstDefaultSpec)
-                                                else onLaunchDynamicAction(first)
-                                            },
+                                            onClick = { clickOrPickDefault(firstDefaultSpec) { onLaunchDynamicAction(first) } },
                                             onLongClick = { commitDefault(firstDefaultSpec) }
                                         )
-                                    } else {
-                                        Modifier
-                                    }
+                                    } else Modifier
                                 )
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
@@ -456,30 +449,14 @@ fun ContactActionsDialog(
                                             ContactDynamicActionKind.VIDEO_CALL -> R.drawable.ic_call
                                             ContactDynamicActionKind.OTHER -> R.drawable.ic_apps
                                         }
-                                        val chipDefaultSpec = ContactDefaultAction(
-                                            type = ContactDefaultActionType.DYNAMIC_APP,
-                                            packageName = action.packageName,
-                                            mimeType = action.mimeType,
-                                            appName = action.appName,
-                                            actionLabel = action.actionLabel
-                                        )
+                                        val chipDefaultSpec = action.toDefaultSpec()
                                         Row(
                                             modifier = Modifier
                                                 .clip(PillShape)
-                                                .background(
-                                                    if (isChipDefault) palette.primaryContainer
-                                                    else palette.cardSurfaceElevated
-                                                )
-                                                .border(
-                                                    width = if (isChipDefault) 1.25.dp else 0.75.dp,
-                                                    color = if (isChipDefault) palette.primary else palette.borderSubtle,
-                                                    shape = PillShape
-                                                )
+                                                .background(if (isChipDefault) palette.primaryContainer else palette.cardSurfaceElevated)
+                                                .border(if (isChipDefault) 1.25.dp else 0.75.dp, if (isChipDefault) palette.primary else palette.borderSubtle, PillShape)
                                                 .combinedClickable(
-                                                    onClick = {
-                                                        if (isPickingDefault) commitDefault(chipDefaultSpec)
-                                                        else onLaunchDynamicAction(action)
-                                                    },
+                                                    onClick = { clickOrPickDefault(chipDefaultSpec) { onLaunchDynamicAction(action) } },
                                                     onLongClick = { commitDefault(chipDefaultSpec) }
                                                 )
                                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -528,16 +505,9 @@ fun ContactActionsDialog(
                                 .fillMaxWidth()
                                 .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(
-                                    width = if (isEmailDefault) 1.25.dp else 0.75.dp,
-                                    color = if (isEmailDefault) palette.primary else palette.borderSubtle,
-                                    shape = MaterialTheme.shapes.medium
-                                )
+                                .border(if (isEmailDefault) 1.25.dp else 0.75.dp, if (isEmailDefault) palette.primary else palette.borderSubtle, MaterialTheme.shapes.medium)
                                 .combinedClickable(
-                                    onClick = {
-                                        if (isPickingDefault) commitDefault(emailDefaultSpec)
-                                        else onEmail(email.address)
-                                    },
+                                    onClick = { clickOrPickDefault(emailDefaultSpec) { onEmail(email.address) } },
                                     onLongClick = { commitDefault(emailDefaultSpec) }
                                 )
                                 .padding(horizontal = 12.dp, vertical = 9.dp),

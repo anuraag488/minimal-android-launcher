@@ -148,55 +148,32 @@ private fun renderAdaptiveWithShape(
 }
 
 private data class IconVisualMetrics(
-    val minX: Int,
-    val minY: Int,
-    val maxX: Int,
-    val maxY: Int,
-    val contentW: Int,
-    val contentH: Int,
-    val opaqueSamples: Int,
-    val overallOpaqueRatio: Float,
-    val bboxFillRatio: Float,
-    val solidBboxFillRatio: Float,
-    val aspectRatio: Float,
-    val cornersOpaque: Boolean,
-    val minEdgeSolidRatio: Float,
-    val minCornerBoxFill: Float,
-    val cornerFillSpread: Float,
-    val hasThinOpaqueFrame: Boolean,
-    val solidAvgLuminance: Double,
-    val whitePixelRatio: Float,
-    val brightPixelRatio: Float,
-    val perimeterColor: Int?
+    val minX: Int = 0,
+    val minY: Int = 0,
+    val maxX: Int = 0,
+    val maxY: Int = 0,
+    val contentW: Int = 0,
+    val contentH: Int = 0,
+    val opaqueSamples: Int = 0,
+    val overallOpaqueRatio: Float = 0f,
+    val bboxFillRatio: Float = 0f,
+    val solidBboxFillRatio: Float = 0f,
+    val aspectRatio: Float = 1f,
+    val cornersOpaque: Boolean = false,
+    val minEdgeSolidRatio: Float = 0f,
+    val minCornerBoxFill: Float = 0f,
+    val cornerFillSpread: Float = 0f,
+    val hasThinOpaqueFrame: Boolean = false,
+    val solidAvgLuminance: Double = 0.5,
+    val whitePixelRatio: Float = 0f,
+    val brightPixelRatio: Float = 0f,
+    val perimeterColor: Int? = null
 )
 
 private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
     val sizePx = rawBitmap.width
     val heightPx = rawBitmap.height
-    if (sizePx <= 0 || heightPx <= 0) {
-        return IconVisualMetrics(
-            minX = 0,
-            minY = 0,
-            maxX = 0,
-            maxY = 0,
-            contentW = 0,
-            contentH = 0,
-            opaqueSamples = 0,
-            overallOpaqueRatio = 0f,
-            bboxFillRatio = 0f,
-            solidBboxFillRatio = 0f,
-            aspectRatio = 1f,
-            cornersOpaque = false,
-            minEdgeSolidRatio = 0f,
-            minCornerBoxFill = 0f,
-            cornerFillSpread = 0f,
-            hasThinOpaqueFrame = false,
-            solidAvgLuminance = 0.5,
-            whitePixelRatio = 0f,
-            brightPixelRatio = 0f,
-            perimeterColor = null
-        )
-    }
+    if (sizePx <= 0 || heightPx <= 0) return IconVisualMetrics()
     val pixels = IntArray(sizePx * heightPx)
     rawBitmap.getPixels(pixels, 0, sizePx, 0, 0, sizePx, heightPx)
     var minX = sizePx
@@ -259,28 +236,7 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
     }
 
     if (opaqueSamples == 0 || maxX < minX || maxY < minY) {
-        return IconVisualMetrics(
-            minX = 0,
-            minY = 0,
-            maxX = sizePx - 1,
-            maxY = heightPx - 1,
-            contentW = 0,
-            contentH = 0,
-            opaqueSamples = 0,
-            overallOpaqueRatio = 0f,
-            bboxFillRatio = 0f,
-            solidBboxFillRatio = 0f,
-            aspectRatio = 1f,
-            cornersOpaque = false,
-            minEdgeSolidRatio = 0f,
-            minCornerBoxFill = 0f,
-            cornerFillSpread = 0f,
-            hasThinOpaqueFrame = false,
-            solidAvgLuminance = 0.5,
-            whitePixelRatio = 0f,
-            brightPixelRatio = 0f,
-            perimeterColor = null
-        )
+        return IconVisualMetrics(maxX = sizePx - 1, maxY = heightPx - 1)
     }
 
     if (step > 1) {

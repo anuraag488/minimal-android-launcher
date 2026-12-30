@@ -1024,18 +1024,8 @@ private fun hitTestHomePageItems(
                 // AOSP inner-core vs outer-edge: dropping on the center 62% of another app
                 // creates a folder; dragging past its outer edge triggers smooth push-aside reflow!
                 val draggedAppKey = (payload.entity as? DraggedEntity.App)?.appKey
-                if (payload.entity is DraggedEntity.App && draggedAppKey != item.appKey) {
-                    val insetX = rect.width * 0.19f
-                    val insetY = rect.height * 0.19f
-                    val coreRect = Rect(
-                        rect.left + insetX,
-                        rect.top + insetY,
-                        rect.right - insetX,
-                        rect.bottom - insetY
-                    )
-                    if (coreRect.contains(pos)) {
-                        return HoverTarget.HomeApp(item.id, item.appKey)
-                    }
+                if (payload.entity is DraggedEntity.App && draggedAppKey != item.appKey && rect.insetByFraction(0.19f).contains(pos)) {
+                    return HoverTarget.HomeApp(item.id, item.appKey)
                 }
             }
             is HomeItem.FolderRef -> {
@@ -1043,19 +1033,10 @@ private fun hitTestHomePageItems(
                     !SmartFolders.isSmartFolder(item.folderId) &&
                     item.folderId != srcFolderId &&
                     item.folderId != draggedFolderId &&
-                    !(payload is DragPayload.HomeFolder && item.isEnlargedCard)
+                    !(payload is DragPayload.HomeFolder && item.isEnlargedCard) &&
+                    rect.insetByFraction(0.12f).contains(pos)
                 ) {
-                    val insetX = rect.width * 0.12f
-                    val insetY = rect.height * 0.12f
-                    val coreRect = Rect(
-                        rect.left + insetX,
-                        rect.top + insetY,
-                        rect.right - insetX,
-                        rect.bottom - insetY
-                    )
-                    if (coreRect.contains(pos)) {
-                        return HoverTarget.HomeFolder(item.id, item.folderId)
-                    }
+                    return HoverTarget.HomeFolder(item.id, item.folderId)
                 }
             }
             is HomeItem.Resizable,
@@ -1065,6 +1046,9 @@ private fun hitTestHomePageItems(
     }
     return null
 }
+
+private fun Rect.insetByFraction(fraction: Float): Rect =
+    Rect(left + width * fraction, top + height * fraction, right - width * fraction, bottom - height * fraction)
 
 private fun hitTestHomeGridSlot(
     pos: Offset,

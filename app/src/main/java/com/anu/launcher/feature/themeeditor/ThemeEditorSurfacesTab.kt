@@ -311,25 +311,14 @@ internal fun ThemeEditorSurfacesTab(
                 enter = transitions.expandEnter(),
                 exit = transitions.shrinkExit()
             ) {
-                val activeRef = when (activeChannel) {
-                    SurfaceChannelTab.BACKGROUND -> ov.background
-                    SurfaceChannelTab.PRIMARY_TEXT -> ov.text
-                    SurfaceChannelTab.SECONDARY_TEXT -> ov.secondaryText
-                    SurfaceChannelTab.ACCENT_TEXT -> ov.accentText
-                    SurfaceChannelTab.BORDER -> ov.border
+                val (activeRef, liveChannelColor, defaultRole) = when (activeChannel) {
+                    SurfaceChannelTab.BACKGROUND -> Triple(ov.background, liveBg, ThemeColorRole.NEUTRAL)
+                    SurfaceChannelTab.PRIMARY_TEXT -> Triple(ov.text, liveTxt, ThemeColorRole.NEUTRAL)
+                    SurfaceChannelTab.SECONDARY_TEXT -> Triple(ov.secondaryText, liveSecTxt, ThemeColorRole.NEUTRAL_VARIANT)
+                    SurfaceChannelTab.ACCENT_TEXT -> Triple(ov.accentText, liveAccTxt, ThemeColorRole.PRIMARY)
+                    SurfaceChannelTab.BORDER -> Triple(ov.border, liveBorder, ThemeColorRole.NEUTRAL_VARIANT)
                 }
-                val defaultTone = when (activeChannel) {
-                    SurfaceChannelTab.BACKGROUND -> approxToneOf(liveBg)
-                    SurfaceChannelTab.PRIMARY_TEXT -> approxToneOf(liveTxt)
-                    SurfaceChannelTab.SECONDARY_TEXT -> approxToneOf(liveSecTxt)
-                    SurfaceChannelTab.ACCENT_TEXT -> approxToneOf(liveAccTxt)
-                    SurfaceChannelTab.BORDER -> approxToneOf(liveBorder)
-                }
-                val defaultRole = when (activeChannel) {
-                    SurfaceChannelTab.BACKGROUND, SurfaceChannelTab.PRIMARY_TEXT -> ThemeColorRole.NEUTRAL
-                    SurfaceChannelTab.SECONDARY_TEXT, SurfaceChannelTab.BORDER -> ThemeColorRole.NEUTRAL_VARIANT
-                    SurfaceChannelTab.ACCENT_TEXT -> ThemeColorRole.PRIMARY
-                }
+                val defaultTone = approxToneOf(liveChannelColor)
                 val activeRole = activeRef?.keyRole ?: defaultRole
 
                 fun applyChannelRef(nextRef: KeyColorToneRef?, debounceMs: Long) {
@@ -488,25 +477,14 @@ internal fun ThemeEditorSurfacesTab(
                         )
                     }
 
-                    val channelOpacity = when (activeChannel) {
-                        SurfaceChannelTab.BACKGROUND -> ov.backgroundOpacityPercent
-                        SurfaceChannelTab.PRIMARY_TEXT -> ov.textOpacityPercent
-                        SurfaceChannelTab.SECONDARY_TEXT -> ov.secondaryTextOpacityPercent
-                        SurfaceChannelTab.ACCENT_TEXT -> ov.accentTextOpacityPercent
-                        SurfaceChannelTab.BORDER -> ov.borderOpacityPercent
+                    val (channelOpacity, liveRawForAlpha, opacityMin) = when (activeChannel) {
+                        SurfaceChannelTab.BACKGROUND -> Triple(ov.backgroundOpacityPercent, liveBgRaw, ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT)
+                        SurfaceChannelTab.PRIMARY_TEXT -> Triple(ov.textOpacityPercent, liveTxtRaw, ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT)
+                        SurfaceChannelTab.SECONDARY_TEXT -> Triple(ov.secondaryTextOpacityPercent, liveSecTxtRaw, ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT)
+                        SurfaceChannelTab.ACCENT_TEXT -> Triple(ov.accentTextOpacityPercent, liveAccTxtRaw, ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT)
+                        SurfaceChannelTab.BORDER -> Triple(ov.borderOpacityPercent, liveBorderRaw, ThemeAppearanceConfig.MIN_BORDER_OPACITY_PERCENT)
                     }
-                    val liveChannelAlphaPct = when (activeChannel) {
-                        SurfaceChannelTab.BACKGROUND -> (liveBgRaw.alpha * 100f).roundToInt().coerceIn(0, 100)
-                        SurfaceChannelTab.PRIMARY_TEXT -> (liveTxtRaw.alpha * 100f).roundToInt().coerceIn(10, 100)
-                        SurfaceChannelTab.SECONDARY_TEXT -> (liveSecTxtRaw.alpha * 100f).roundToInt().coerceIn(10, 100)
-                        SurfaceChannelTab.ACCENT_TEXT -> (liveAccTxtRaw.alpha * 100f).roundToInt().coerceIn(10, 100)
-                        SurfaceChannelTab.BORDER -> (liveBorderRaw.alpha * 100f).roundToInt().coerceIn(0, 100)
-                    }
-                    val opacityMin = when (activeChannel) {
-                        SurfaceChannelTab.BACKGROUND -> ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT
-                        SurfaceChannelTab.BORDER -> ThemeAppearanceConfig.MIN_BORDER_OPACITY_PERCENT
-                        else -> ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT
-                    }
+                    val liveChannelAlphaPct = (liveRawForAlpha.alpha * 100f).roundToInt().coerceIn(opacityMin, 100)
                     val opacityTitle = when (activeChannel) {
                         SurfaceChannelTab.BACKGROUND -> "$modeLabel background opacity"
                         SurfaceChannelTab.PRIMARY_TEXT -> "$modeLabel primary text opacity"
@@ -520,22 +498,15 @@ internal fun ThemeEditorSurfacesTab(
                         activeChannel == SurfaceChannelTab.BORDER && channelOpacity == 0 -> "Border hidden (0%)"
                         else -> "Custom opacity for ${target.label} ($modeLabel)"
                     }
-                    OptionalOpacitySliderRow(
-                        title = opacityTitle,
-                        subtitle = opacitySubtitle,
-                        opacityPercent = channelOpacity,
-                        fallbackPercent = liveChannelAlphaPct,
-                        minPercent = opacityMin,
-                        onChange = { nextPct, debounceMs ->
-                            when (activeChannel) {
-                                SurfaceChannelTab.BACKGROUND -> onSetSurfaceBgOpacity(target, nextPct, debounceMs)
-                                SurfaceChannelTab.PRIMARY_TEXT -> onSetSurfaceTextOpacity(target, nextPct, debounceMs)
-                                SurfaceChannelTab.SECONDARY_TEXT -> onSetSurfaceSecondaryTextOpacity(target, nextPct, debounceMs)
-                                SurfaceChannelTab.ACCENT_TEXT -> onSetSurfaceAccentTextOpacity(target, nextPct, debounceMs)
-                                SurfaceChannelTab.BORDER -> onSetSurfaceBorderOpacity(target, nextPct, debounceMs)
-                            }
+                    OptionalOpacitySliderRow(opacityTitle, opacitySubtitle, channelOpacity, liveChannelAlphaPct, opacityMin) { nextPct, debounceMs ->
+                        when (activeChannel) {
+                            SurfaceChannelTab.BACKGROUND -> onSetSurfaceBgOpacity(target, nextPct, debounceMs)
+                            SurfaceChannelTab.PRIMARY_TEXT -> onSetSurfaceTextOpacity(target, nextPct, debounceMs)
+                            SurfaceChannelTab.SECONDARY_TEXT -> onSetSurfaceSecondaryTextOpacity(target, nextPct, debounceMs)
+                            SurfaceChannelTab.ACCENT_TEXT -> onSetSurfaceAccentTextOpacity(target, nextPct, debounceMs)
+                            SurfaceChannelTab.BORDER -> onSetSurfaceBorderOpacity(target, nextPct, debounceMs)
                         }
-                    )
+                    }
 
                     HorizontalDivider(color = palette.divider)
 

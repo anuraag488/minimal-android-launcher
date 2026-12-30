@@ -15,6 +15,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -275,6 +277,43 @@ internal fun DrawerSearchAndOverflowRow(
         }
     }
 
+    @Composable
+    fun RenderSortBtn() = DrawerSortButton(
+        sortMode, isAtTop, btnSize = barHeight, iconSize = iconSize,
+        btnShapeOverride = compactBtnShape, onSelectSortMode = onSelectSortMode
+    )
+
+    @Composable
+    fun RenderFilterBtn() = DrawerFilterButton(
+        filterMode, foldersCount, addedItemsCount, hiddenItemsCount, isAtTop,
+        btnSize = barHeight, iconSize = iconSize, btnShapeOverride = compactBtnShape,
+        onSelectFilterMode = onSelectFilterMode
+    )
+
+    @Composable
+    fun RenderOverflowBtn() = DrawerOverflowMenuButton(
+        overflowMenuExpanded = overflowMenuExpanded,
+        onOverflowExpandedChange = onOverflowExpandedChange,
+        onCreateDrawerFolder = onCreateDrawerFolder,
+        isEditLocked = isEditLocked,
+        hasReorderablePinnedItems = hasReorderablePinnedItems,
+        onReorderPinnedItems = onReorderPinnedItems,
+        onAddDrawerShortcut = onAddDrawerShortcut,
+        onAddDrawerContact = onAddDrawerContact,
+        onCreateContact = onCreateContact,
+        onCustomizeDrawerBar = onCustomizeDrawerBar,
+        drawerViewType = drawerViewType,
+        onSelectViewType = onSelectViewType,
+        onOpenDrawerSections = onOpenDrawerSections,
+        onOpenSettings = onOpenSettings,
+        onBackupLayout = onBackupLayout,
+        onRestoreLayout = onRestoreLayout,
+        isAtTop = isAtTop,
+        btnSize = barHeight,
+        iconSize = iconSize,
+        btnShapeOverride = compactBtnShape
+    )
+
     if (!showExpandedField) {
         BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
             val neededW = barHeight * resolvedBarTokens.size + 8.dp * (resolvedBarTokens.size - 1).coerceAtLeast(0)
@@ -323,53 +362,9 @@ internal fun DrawerSearchAndOverflowRow(
                                 )
                             }
                         }
-                        tok == DrawerBarTokens.DRAWER_SORT -> {
-                            DrawerSortButton(
-                                sortMode = sortMode,
-                                isAtTop = isAtTop,
-                                btnSize = barHeight,
-                                iconSize = iconSize,
-                                btnShapeOverride = compactBtnShape,
-                                onSelectSortMode = onSelectSortMode
-                            )
-                        }
-                        tok == DrawerBarTokens.DRAWER_FILTER -> {
-                            DrawerFilterButton(
-                                filterMode = filterMode,
-                                foldersCount = foldersCount,
-                                addedItemsCount = addedItemsCount,
-                                hiddenItemsCount = hiddenItemsCount,
-                                isAtTop = isAtTop,
-                                btnSize = barHeight,
-                                iconSize = iconSize,
-                                btnShapeOverride = compactBtnShape,
-                                onSelectFilterMode = onSelectFilterMode
-                            )
-                        }
-                        tok == DrawerBarTokens.DRAWER_MENU -> {
-                            DrawerOverflowMenuButton(
-                                overflowMenuExpanded = overflowMenuExpanded,
-                                onOverflowExpandedChange = onOverflowExpandedChange,
-                                onCreateDrawerFolder = onCreateDrawerFolder,
-                                isEditLocked = isEditLocked,
-                                hasReorderablePinnedItems = hasReorderablePinnedItems,
-                                onReorderPinnedItems = onReorderPinnedItems,
-                                onAddDrawerShortcut = onAddDrawerShortcut,
-                                onAddDrawerContact = onAddDrawerContact,
-                                onCreateContact = onCreateContact,
-                                onCustomizeDrawerBar = onCustomizeDrawerBar,
-                                drawerViewType = drawerViewType,
-                                onSelectViewType = onSelectViewType,
-                                onOpenDrawerSections = onOpenDrawerSections,
-                                onOpenSettings = onOpenSettings,
-                                onBackupLayout = onBackupLayout,
-                                onRestoreLayout = onRestoreLayout,
-                                isAtTop = isAtTop,
-                                btnSize = barHeight,
-                                iconSize = iconSize,
-                                btnShapeOverride = compactBtnShape
-                            )
-                        }
+                        tok == DrawerBarTokens.DRAWER_SORT -> RenderSortBtn()
+                        tok == DrawerBarTokens.DRAWER_FILTER -> RenderFilterBtn()
+                        tok == DrawerBarTokens.DRAWER_MENU -> RenderOverflowBtn()
                         tok == DrawerBarTokens.DRAWER_CLOSE -> {
                             RenderQuickActionButton(
                                 iconRes = R.drawable.ic_close,
@@ -596,53 +591,67 @@ internal fun DrawerSearchAndOverflowRow(
                 }
             }
         }
-        if (DrawerBarTokens.DRAWER_SORT in resolvedBarTokens) {
-            DrawerSortButton(
-                sortMode = sortMode,
-                isAtTop = isAtTop,
-                btnSize = barHeight,
-                iconSize = iconSize,
-                btnShapeOverride = compactBtnShape,
-                onSelectSortMode = onSelectSortMode
+        if (DrawerBarTokens.DRAWER_SORT in resolvedBarTokens) RenderSortBtn()
+        if (DrawerBarTokens.DRAWER_FILTER in resolvedBarTokens) RenderFilterBtn()
+        if (DrawerBarTokens.DRAWER_MENU in resolvedBarTokens) RenderOverflowBtn()
+    }
+}
+
+@Composable
+private fun DrawerBarMenuButton(
+    iconRes: Int,
+    contentDescription: String,
+    isActive: Boolean,
+    highlighted: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    isAtTop: Boolean,
+    btnSize: Dp,
+    iconSize: Dp,
+    btnShapeOverride: Shape?,
+    animLabel: String,
+    modifier: Modifier = Modifier,
+    badgeOverlay: (@Composable BoxScope.() -> Unit)? = null,
+    menuContent: @Composable ColumnScope.() -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val iconShape = LocalLauncherIconShape.current
+    val btnShape = btnShapeOverride ?: remember(iconShape) { iconComposeShape(iconShape) }
+    val transitions = LocalLauncherTransitions.current
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
+        animationSpec = transitions.effectsSpec(0.75f),
+        label = "${animLabel}_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) palette.primary else palette.borderSubtle,
+        animationSpec = transitions.effectsSpec(0.75f),
+        label = "${animLabel}_border"
+    )
+    Box(modifier = modifier.size(btnSize)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(btnShape)
+                .background(bgColor)
+                .border(if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp, borderColor, btnShape)
+                .clickable { onExpandedChange(true) },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = if (isActive) palette.onPrimaryContainer else palette.textPrimary,
+                modifier = Modifier.size(iconSize)
             )
         }
-        if (DrawerBarTokens.DRAWER_FILTER in resolvedBarTokens) {
-            DrawerFilterButton(
-                filterMode = filterMode,
-                foldersCount = foldersCount,
-                addedItemsCount = addedItemsCount,
-                hiddenItemsCount = hiddenItemsCount,
-                isAtTop = isAtTop,
-                btnSize = barHeight,
-                iconSize = iconSize,
-                btnShapeOverride = compactBtnShape,
-                onSelectFilterMode = onSelectFilterMode
-            )
-        }
-        if (DrawerBarTokens.DRAWER_MENU in resolvedBarTokens) {
-            DrawerOverflowMenuButton(
-                overflowMenuExpanded = overflowMenuExpanded,
-                onOverflowExpandedChange = onOverflowExpandedChange,
-                onCreateDrawerFolder = onCreateDrawerFolder,
-                isEditLocked = isEditLocked,
-                hasReorderablePinnedItems = hasReorderablePinnedItems,
-                onReorderPinnedItems = onReorderPinnedItems,
-                onAddDrawerShortcut = onAddDrawerShortcut,
-                onAddDrawerContact = onAddDrawerContact,
-                onCreateContact = onCreateContact,
-                onCustomizeDrawerBar = onCustomizeDrawerBar,
-                drawerViewType = drawerViewType,
-                onSelectViewType = onSelectViewType,
-                onOpenDrawerSections = onOpenDrawerSections,
-                onOpenSettings = onOpenSettings,
-                onBackupLayout = onBackupLayout,
-                onRestoreLayout = onRestoreLayout,
-                isAtTop = isAtTop,
-                btnSize = barHeight,
-                iconSize = iconSize,
-                btnShapeOverride = compactBtnShape
-            )
-        }
+        badgeOverlay?.invoke(this)
+        LauncherPopupMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            alignment = if (isAtTop) Alignment.TopEnd else Alignment.BottomEnd,
+            content = menuContent
+        )
     }
 }
 
@@ -659,74 +668,33 @@ internal fun DrawerSortButton(
     onSelectSortMode: (DrawerSortMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalLauncherPalette.current
-    val iconShape = LocalLauncherIconShape.current
-    val btnShape = btnShapeOverride ?: remember(iconShape) { iconComposeShape(iconShape) }
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = expandedOverride ?: internalExpanded
-    fun setExpanded(next: Boolean) {
-        if (onExpandedChange != null) {
-            onExpandedChange(next)
-        } else {
-            internalExpanded = next
-        }
-    }
-    val transitions = LocalLauncherTransitions.current
-    val isActive = highlighted || expanded || sortMode != DrawerSortMode.SMART
-    val bgColor by animateColorAsState(
-        targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
-        animationSpec = transitions.effectsSpec(0.75f),
-        label = "drawer_sort_bg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isActive) palette.primary else palette.borderSubtle,
-        animationSpec = transitions.effectsSpec(0.75f),
-        label = "drawer_sort_border"
-    )
-
-    Box(modifier = modifier.size(btnSize)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(btnShape)
-                .background(bgColor)
-                .border(
-                    width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
-                    color = borderColor,
-                    shape = btnShape
-                )
-                .clickable { setExpanded(true) },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_sort),
-                contentDescription = "Sort apps (${sortMode.label})",
-                tint = if (isActive) palette.onPrimaryContainer else palette.textPrimary,
-                modifier = Modifier.size(iconSize)
-            )
-        }
-
-        LauncherPopupMenu(
-            expanded = expanded,
-            onDismissRequest = { setExpanded(false) },
-            alignment = if (isAtTop) Alignment.TopEnd else Alignment.BottomEnd
-        ) {
-            DrawerSortMode.entries.forEach { mode ->
-                val iconRes = when (mode) {
-                    DrawerSortMode.SMART -> R.drawable.ic_star
-                    DrawerSortMode.NAME -> R.drawable.ic_sort
-                    DrawerSortMode.RECENTLY_INSTALLED -> R.drawable.ic_add
-                    DrawerSortMode.RECENTLY_UPDATED -> R.drawable.ic_refresh
-                }
-                LauncherPopupMenuItem(
-                    text = mode.label,
-                    iconRes = iconRes,
-                    selected = sortMode == mode,
-                    onClick = {
-                        setExpanded(false)
-                        onSelectSortMode(mode)
-                    }
-                )
+    val setExpanded: (Boolean) -> Unit = { next -> if (onExpandedChange != null) onExpandedChange(next) else internalExpanded = next }
+    DrawerBarMenuButton(
+        iconRes = R.drawable.ic_sort,
+        contentDescription = "Sort apps (${sortMode.label})",
+        isActive = highlighted || expanded || sortMode != DrawerSortMode.SMART,
+        highlighted = highlighted,
+        expanded = expanded,
+        onExpandedChange = setExpanded,
+        isAtTop = isAtTop,
+        btnSize = btnSize,
+        iconSize = iconSize,
+        btnShapeOverride = btnShapeOverride,
+        animLabel = "drawer_sort",
+        modifier = modifier
+    ) {
+        DrawerSortMode.entries.forEach { mode ->
+            val iconRes = when (mode) {
+                DrawerSortMode.SMART -> R.drawable.ic_star
+                DrawerSortMode.NAME -> R.drawable.ic_sort
+                DrawerSortMode.RECENTLY_INSTALLED -> R.drawable.ic_add
+                DrawerSortMode.RECENTLY_UPDATED -> R.drawable.ic_refresh
+            }
+            LauncherPopupMenuItem(mode.label, iconRes, selected = sortMode == mode) {
+                setExpanded(false)
+                onSelectSortMode(mode)
             }
         }
     }
@@ -749,106 +717,47 @@ internal fun DrawerFilterButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val iconShape = LocalLauncherIconShape.current
-    val btnShape = btnShapeOverride ?: remember(iconShape) { iconComposeShape(iconShape) }
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = expandedOverride ?: internalExpanded
-    fun setExpanded(next: Boolean) {
-        if (onExpandedChange != null) {
-            onExpandedChange(next)
-        } else {
-            internalExpanded = next
-        }
-    }
-    val transitions = LocalLauncherTransitions.current
+    val setExpanded: (Boolean) -> Unit = { next -> if (onExpandedChange != null) onExpandedChange(next) else internalExpanded = next }
     val isActive = highlighted || expanded || filterMode != DrawerFilterMode.ALL
-    val bgColor by animateColorAsState(
-        targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
-        animationSpec = transitions.effectsSpec(0.75f),
-        label = "drawer_filter_bg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isActive) palette.primary else palette.borderSubtle,
-        animationSpec = transitions.effectsSpec(0.75f),
-        label = "drawer_filter_border"
-    )
-
-    Box(modifier = modifier.size(btnSize)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(btnShape)
-                .background(bgColor)
-                .border(
-                    width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
-                    color = borderColor,
-                    shape = btnShape
+    DrawerBarMenuButton(
+        iconRes = R.drawable.ic_filter_list,
+        contentDescription = "Filter drawer (${filterMode.label})",
+        isActive = isActive,
+        highlighted = highlighted,
+        expanded = expanded,
+        onExpandedChange = setExpanded,
+        isAtTop = isAtTop,
+        btnSize = btnSize,
+        iconSize = iconSize,
+        btnShapeOverride = btnShapeOverride,
+        animLabel = "drawer_filter",
+        modifier = modifier,
+        badgeOverlay = if (isActive || hiddenItemsCount > 0) {
+            {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 5.dp, end = 5.dp)
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (isActive) palette.onPrimaryContainer else palette.primary)
                 )
-                .clickable { setExpanded(true) },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_filter_list),
-                contentDescription = "Filter drawer (${filterMode.label})",
-                tint = if (isActive) palette.onPrimaryContainer else palette.textPrimary,
-                modifier = Modifier.size(iconSize)
-            )
-        }
-        if (isActive || hiddenItemsCount > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 5.dp, end = 5.dp)
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(if (isActive) palette.onPrimaryContainer else palette.primary)
-            )
-        }
-
-        LauncherPopupMenu(
-            expanded = expanded,
-            onDismissRequest = { setExpanded(false) },
-            alignment = if (isAtTop) Alignment.TopEnd else Alignment.BottomEnd
-        ) {
-            LauncherPopupMenuItem(
-                text = DrawerFilterMode.ALL.label,
-                iconRes = R.drawable.ic_apps,
-                selected = filterMode == DrawerFilterMode.ALL,
-                onClick = {
-                    setExpanded(false)
-                    onSelectFilterMode(DrawerFilterMode.ALL)
-                }
-            )
-            LauncherPopupMenuItem(
-                text = DrawerFilterMode.FOLDERS.label,
-                iconRes = R.drawable.ic_folder,
-                selected = filterMode == DrawerFilterMode.FOLDERS,
-                badgeText = foldersCount.toString(),
-                onClick = {
-                    setExpanded(false)
-                    onSelectFilterMode(DrawerFilterMode.FOLDERS)
-                }
-            )
-            LauncherPopupMenuItem(
-                text = DrawerFilterMode.ADDED.label,
-                iconRes = R.drawable.ic_shortcut,
-                selected = filterMode == DrawerFilterMode.ADDED,
-                badgeText = addedItemsCount.toString(),
-                onClick = {
-                    setExpanded(false)
-                    onSelectFilterMode(DrawerFilterMode.ADDED)
-                }
-            )
-            LauncherPopupMenuItem(
-                text = DrawerFilterMode.HIDDEN.label,
-                iconRes = R.drawable.ic_visibility_off,
-                selected = filterMode == DrawerFilterMode.HIDDEN,
-                badgeText = hiddenItemsCount.toString(),
-                onClick = {
-                    setExpanded(false)
-                    onSelectFilterMode(DrawerFilterMode.HIDDEN)
-                }
-            )
+            }
+        } else null
+    ) {
+        val filterEntries = listOf(
+            Triple(DrawerFilterMode.ALL, R.drawable.ic_apps, null),
+            Triple(DrawerFilterMode.FOLDERS, R.drawable.ic_folder, foldersCount.toString()),
+            Triple(DrawerFilterMode.ADDED, R.drawable.ic_shortcut, addedItemsCount.toString()),
+            Triple(DrawerFilterMode.HIDDEN, R.drawable.ic_visibility_off, hiddenItemsCount.toString())
+        )
+        filterEntries.forEach { (mode, iconRes, badge) ->
+            LauncherPopupMenuItem(mode.label, iconRes, selected = filterMode == mode, badgeText = badge) {
+                setExpanded(false)
+                onSelectFilterMode(mode)
+            }
         }
     }
 }
@@ -879,159 +788,47 @@ internal fun DrawerOverflowMenuButton(
     btnShapeOverride: Shape? = null,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalLauncherPalette.current
-    val iconShape = LocalLauncherIconShape.current
-    val btnShape = btnShapeOverride ?: remember(iconShape) { iconComposeShape(iconShape) }
-    val transitions = LocalLauncherTransitions.current
-    val isActive = highlighted || overflowMenuExpanded
-    val bgColor by animateColorAsState(
-        targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
-        animationSpec = transitions.effectsSpec(0.75f),
-        label = "drawer_overflow_bg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isActive) palette.primary else palette.borderSubtle,
-        animationSpec = transitions.effectsSpec(0.75f),
-        label = "drawer_overflow_border"
-    )
-    Box(modifier = modifier.size(btnSize)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(btnShape)
-                .background(bgColor)
-                .border(
-                    width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
-                    color = borderColor,
-                    shape = btnShape
-                )
-                .clickable { onOverflowExpandedChange(true) },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_more_vert),
-                contentDescription = stringResource(R.string.more_options),
-                tint = if (isActive) palette.onPrimaryContainer else palette.textPrimary,
-                modifier = Modifier.size(iconSize)
-            )
+    DrawerBarMenuButton(
+        iconRes = R.drawable.ic_more_vert,
+        contentDescription = stringResource(R.string.more_options),
+        isActive = highlighted || overflowMenuExpanded,
+        highlighted = highlighted,
+        expanded = overflowMenuExpanded,
+        onExpandedChange = onOverflowExpandedChange,
+        isAtTop = isAtTop,
+        btnSize = btnSize,
+        iconSize = iconSize,
+        btnShapeOverride = btnShapeOverride,
+        animLabel = "drawer_overflow",
+        modifier = modifier
+    ) {
+        @Composable
+        fun MenuAction(text: String, iconRes: Int, action: () -> Unit) {
+            LauncherPopupMenuItem(text = text, iconRes = iconRes) {
+                onOverflowExpandedChange(false)
+                action()
+            }
         }
-
-        LauncherPopupMenu(
-            expanded = overflowMenuExpanded,
-            onDismissRequest = { onOverflowExpandedChange(false) },
-            alignment = if (isAtTop) Alignment.TopEnd else Alignment.BottomEnd
-        ) {
-            if (!isEditLocked && hasReorderablePinnedItems) {
-                LauncherPopupMenuItem(
-                    text = "Reorder favourites",
-                    iconRes = R.drawable.ic_drag_handle,
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onReorderPinnedItems()
-                    }
-                )
-            }
-            if (!isEditLocked) {
-                LauncherPopupMenuItem(
-                    text = stringResource(R.string.new_folder),
-                    iconRes = R.drawable.ic_folder_add,
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onCreateDrawerFolder()
-                    }
-                )
-                LauncherPopupMenuItem(
-                    text = stringResource(R.string.add_shortcut),
-                    iconRes = R.drawable.ic_shortcut,
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onAddDrawerShortcut()
-                    }
-                )
-                LauncherPopupMenuItem(
-                    text = stringResource(R.string.add_contact),
-                    iconRes = R.drawable.ic_person,
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onAddDrawerContact()
-                    }
-                )
-            }
-            LauncherPopupMenuItem(
-                text = stringResource(R.string.create_contact),
-                iconRes = R.drawable.ic_add,
-                onClick = {
-                    onOverflowExpandedChange(false)
-                    onCreateContact()
-                }
-            )
-            if (!isEditLocked && onCustomizeDock != null) {
-                LauncherPopupMenuItem(
-                    text = "Customize dock",
-                    iconRes = R.drawable.ic_edit,
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onCustomizeDock()
-                    }
-                )
-            }
-            if (!isEditLocked && onCustomizeDrawerBar != null) {
-                LauncherPopupMenuItem(
-                    text = "Customize drawer bar",
-                    iconRes = R.drawable.ic_edit,
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onCustomizeDrawerBar()
-                    }
-                )
-            }
-            if (drawerViewType != null && onSelectViewType != null) {
-                val nextView = if (drawerViewType == DrawerViewType.GRID) DrawerViewType.APP_LIBRARY else DrawerViewType.GRID
-                LauncherPopupMenuItem(
-                    text = "Switch to ${nextView.label} view",
-                    iconRes = if (nextView == DrawerViewType.APP_LIBRARY) R.drawable.ic_folder else R.drawable.ic_apps,
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onSelectViewType(nextView)
-                    }
-                )
-            }
-            if (onOpenDrawerSections != null) {
-                LauncherPopupMenuItem(
-                    text = "Drawer sections",
-                    iconRes = R.drawable.ic_filter_list,
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onOpenDrawerSections()
-                    }
-                )
-            }
-            LauncherPopupMenuItem(
-                text = stringResource(R.string.settings),
-                iconRes = R.drawable.ic_settings,
-                onClick = {
-                    onOverflowExpandedChange(false)
-                    onOpenSettings()
-                }
-            )
-            LauncherPopupMenuDivider()
-            LauncherPopupMenuItem(
-                text = stringResource(R.string.backup_layout),
-                iconRes = R.drawable.ic_backup,
-                onClick = {
-                    onOverflowExpandedChange(false)
-                    onBackupLayout()
-                }
-            )
-            LauncherPopupMenuItem(
-                text = stringResource(R.string.restore_layout),
-                iconRes = R.drawable.ic_restore,
-                onClick = {
-                    onOverflowExpandedChange(false)
-                    onRestoreLayout()
-                }
-            )
+        if (!isEditLocked && hasReorderablePinnedItems) MenuAction("Reorder favourites", R.drawable.ic_drag_handle, onReorderPinnedItems)
+        if (!isEditLocked) {
+            MenuAction(stringResource(R.string.new_folder), R.drawable.ic_folder_add, onCreateDrawerFolder)
+            MenuAction(stringResource(R.string.add_shortcut), R.drawable.ic_shortcut, onAddDrawerShortcut)
+            MenuAction(stringResource(R.string.add_contact), R.drawable.ic_person, onAddDrawerContact)
         }
+        MenuAction(stringResource(R.string.create_contact), R.drawable.ic_add, onCreateContact)
+        if (!isEditLocked && onCustomizeDock != null) MenuAction("Customize dock", R.drawable.ic_edit, onCustomizeDock)
+        if (!isEditLocked && onCustomizeDrawerBar != null) MenuAction("Customize drawer bar", R.drawable.ic_edit, onCustomizeDrawerBar)
+        if (drawerViewType != null && onSelectViewType != null) {
+            val nextView = if (drawerViewType == DrawerViewType.GRID) DrawerViewType.APP_LIBRARY else DrawerViewType.GRID
+            MenuAction("Switch to ${nextView.label} view", if (nextView == DrawerViewType.APP_LIBRARY) R.drawable.ic_folder else R.drawable.ic_apps) {
+                onSelectViewType(nextView)
+            }
+        }
+        if (onOpenDrawerSections != null) MenuAction("Drawer sections", R.drawable.ic_filter_list, onOpenDrawerSections)
+        MenuAction(stringResource(R.string.settings), R.drawable.ic_settings, onOpenSettings)
+        LauncherPopupMenuDivider()
+        MenuAction(stringResource(R.string.backup_layout), R.drawable.ic_backup, onBackupLayout)
+        MenuAction(stringResource(R.string.restore_layout), R.drawable.ic_restore, onRestoreLayout)
     }
 }
 

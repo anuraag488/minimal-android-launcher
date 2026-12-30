@@ -500,28 +500,7 @@ internal fun WeatherForecastSheetDialog(
                         val forecast = state.forecast
 
                         if (forecast.hourly.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Next 24 hours",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "Tap an hour for details",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            ForecastSectionHeader("Next 24 hours", "Tap an hour for details")
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentPadding = PaddingValues(horizontal = 2.dp),
@@ -567,28 +546,7 @@ internal fun WeatherForecastSheetDialog(
                             val weekMax = remember(forecast.daily) {
                                 forecast.daily.maxOf { it.maxTempDegrees }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${forecast.daily.size}-day forecast",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "Tap a day to expand",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            ForecastSectionHeader("${forecast.daily.size}-day forecast", "Tap a day to expand")
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -638,51 +596,9 @@ internal fun WeatherForecastSheetDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (onOpenWeatherApp != null) {
-                        TextButton(
-                            onClick = {
-                                onDismiss()
-                                onOpenWeatherApp()
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_apps),
-                                contentDescription = null,
-                                tint = palette.textSecondary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Weather app",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        ForecastFooterActionButton(R.drawable.ic_apps, "Weather app") { onDismiss(); onOpenWeatherApp() }
                     }
-                    TextButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenWebForecast()
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_link),
-                            contentDescription = null,
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "Browser",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    ForecastFooterActionButton(R.drawable.ic_link, "Browser") { onDismiss(); onOpenWebForecast() }
                 }
                 TextButton(
                     onClick = onDismiss,
@@ -697,6 +613,44 @@ internal fun WeatherForecastSheetDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ForecastSectionHeader(title: String, hint: String) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(hint, style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ForecastFooterActionButton(iconRes: Int, label: String, onClick: () -> Unit) {
+    val palette = LocalLauncherPalette.current
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+        Icon(painter = painterResource(iconRes), contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(15.dp))
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun DaylightStatColumn(
+    label: String,
+    value: String,
+    alignment: Alignment.Horizontal,
+    valueColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Column(modifier = modifier, horizontalAlignment = alignment) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -774,68 +728,11 @@ private fun DaylightProgressCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.Start
-            ) {
-                Text(
-                    text = "Sunrise",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = sunriseText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            DaylightStatColumn("Sunrise", sunriseText, Alignment.Start, palette.textPrimary, Modifier.weight(1f))
             if (daylightText != null) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Daylight",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = daylightText,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                DaylightStatColumn("Daylight", daylightText, Alignment.CenterHorizontally, palette.textSecondary, Modifier.weight(1f))
             }
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.End
-            ) {
-                Text(
-                    text = "Sunset",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = sunsetText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            DaylightStatColumn("Sunset", sunsetText, Alignment.End, palette.textPrimary, Modifier.weight(1f))
         }
         Canvas(
             modifier = Modifier

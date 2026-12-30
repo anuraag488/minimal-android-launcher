@@ -80,31 +80,53 @@ import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.CachedContact
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun QuickIconAction(
-    iconRes: Int,
-    label: String,
-    tint: Color = LocalLauncherPalette.current.textPrimary,
-    requireDoubleConfirm: Boolean = false,
-    confirmLabel: String = "Tap again",
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val launcherIconShape = LocalLauncherIconShape.current
-    val quickIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
-    val palette = LocalLauncherPalette.current
-    val haptic = LocalHapticFeedback.current
-    var armed by remember(label, requireDoubleConfirm) { mutableStateOf(false) }
-    LaunchedEffect(armed) {
-        if (armed) {
+private fun rememberDoubleConfirmArmed(vararg keys: Any?): androidx.compose.runtime.MutableState<Boolean> {
+    val armedState = remember(*keys) { mutableStateOf(false) }
+    LaunchedEffect(armedState.value) {
+        if (armedState.value) {
             delay(3200L)
-            armed = false
+            armedState.value = false
         }
     }
+    return armedState
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.doubleConfirmClickable(
+    requireDoubleConfirm: Boolean,
+    armedState: androidx.compose.runtime.MutableState<Boolean>,
+    onConfirm: () -> Unit
+): Modifier {
+    if (!requireDoubleConfirm) return this.clickable(onClick = onConfirm)
+    val haptic = LocalHapticFeedback.current
+    return this.combinedClickable(
+        onClick = {
+            if (armedState.value) {
+                armedState.value = false
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onConfirm()
+            } else {
+                armedState.value = true
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        },
+        onLongClick = {
+            armedState.value = false
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onConfirm()
+        }
+    )
+}
+
+private fun resolveActionColors(
+    palette: com.anu.launcher.ui.theme.LauncherPalette,
+    tint: Color,
+    armed: Boolean
+): Triple<Color, Color, Color> {
     val effectiveTint = if (armed) palette.onDangerContainer else tint
-    val shape = MaterialTheme.shapes.small
-    val iconContainerBg = when {
+    val containerBg = when {
         armed -> palette.onDangerContainer.copy(alpha = 0.20f)
         tint == palette.danger -> palette.errorContainer
         tint == palette.warning -> palette.warningContainer
@@ -118,57 +140,39 @@ internal fun QuickIconAction(
         tint == palette.primary -> palette.onPrimaryContainer
         else -> effectiveTint
     }
+    return Triple(effectiveTint, containerBg, iconTint)
+}
+
+@Composable
+internal fun QuickIconAction(
+    iconRes: Int,
+    label: String,
+    tint: Color = LocalLauncherPalette.current.textPrimary,
+    requireDoubleConfirm: Boolean = false,
+    confirmLabel: String = "Tap again",
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val launcherIconShape = LocalLauncherIconShape.current
+    val quickIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
+    val palette = LocalLauncherPalette.current
+    val armedState = rememberDoubleConfirmArmed(label, requireDoubleConfirm)
+    val armed = armedState.value
+    val (effectiveTint, iconContainerBg, iconTint) = resolveActionColors(palette, tint, armed)
+    val shape = MaterialTheme.shapes.small
     Column(
         modifier = modifier
             .clip(shape)
-            .then(
-                if (armed) {
-                    Modifier
-                        .background(palette.dangerContainer.copy(alpha = 0.85f))
-                        .border(1.dp, palette.danger.copy(alpha = 0.7f), shape)
-                } else {
-                    Modifier
-                }
-            )
-            .then(
-                if (requireDoubleConfirm) {
-                    Modifier.combinedClickable(
-                        onClick = {
-                            if (armed) {
-                                armed = false
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onClick()
-                            } else {
-                                armed = true
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        },
-                        onLongClick = {
-                            armed = false
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onClick()
-                        }
-                    )
-                } else {
-                    Modifier.clickable(onClick = onClick)
-                }
-            )
+            .then(if (armed) Modifier.background(palette.dangerContainer.copy(alpha = 0.85f)).border(1.dp, palette.danger.copy(alpha = 0.7f), shape) else Modifier)
+            .doubleConfirmClickable(requireDoubleConfirm, armedState, onClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(quickIconShape)
-                .background(iconContainerBg),
+            modifier = Modifier.size(34.dp).clip(quickIconShape).background(iconContainerBg),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = if (armed) confirmLabel else label,
-                tint = iconTint,
-                modifier = Modifier.size(20.dp)
-            )
+            Icon(painter = painterResource(iconRes), contentDescription = if (armed) confirmLabel else label, tint = iconTint, modifier = Modifier.size(20.dp))
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -182,7 +186,6 @@ internal fun QuickIconAction(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ConfirmableDangerIconButton(
     contentDescription: String,
@@ -192,48 +195,16 @@ internal fun ConfirmableDangerIconButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val haptic = LocalHapticFeedback.current
-    var armed by remember { mutableStateOf(false) }
-    LaunchedEffect(armed) {
-        if (armed) {
-            delay(3200L)
-            armed = false
-        }
-    }
+    val armedState = rememberDoubleConfirmArmed()
+    val armed = armedState.value
     val shape = PillShape
     Box(
         modifier = modifier
             .then(
-                if (armed) {
-                    Modifier
-                        .height(buttonSize)
-                        .clip(shape)
-                        .background(palette.dangerContainer)
-                        .border(1.dp, palette.danger, shape)
-                        .padding(horizontal = 7.dp)
-                } else {
-                    Modifier
-                        .size(buttonSize)
-                        .clip(shape)
-                }
+                if (armed) Modifier.height(buttonSize).clip(shape).background(palette.dangerContainer).border(1.dp, palette.danger, shape).padding(horizontal = 7.dp)
+                else Modifier.size(buttonSize).clip(shape)
             )
-            .combinedClickable(
-                onClick = {
-                    if (armed) {
-                        armed = false
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onConfirm()
-                    } else {
-                        armed = true
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                },
-                onLongClick = {
-                    armed = false
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onConfirm()
-                }
-            ),
+            .doubleConfirmClickable(true, armedState, onConfirm),
         contentAlignment = Alignment.Center
     ) {
         if (armed) {
@@ -519,7 +490,6 @@ private fun HomeMenuToggleRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ActionMenuRow(
     iconRes: Int,
@@ -530,68 +500,18 @@ internal fun ActionMenuRow(
     onClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val haptic = LocalHapticFeedback.current
-    var armed by remember(label, requireDoubleConfirm) { mutableStateOf(false) }
-    LaunchedEffect(armed) {
-        if (armed) {
-            delay(3200L)
-            armed = false
-        }
-    }
+    val armedState = rememberDoubleConfirmArmed(label, requireDoubleConfirm)
+    val armed = armedState.value
     val launcherIconShape = LocalLauncherIconShape.current
     val actionIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
     val shape = MaterialTheme.shapes.small
-    val effectiveTint = if (armed) palette.onDangerContainer else tint
-    val iconContainerBg = when {
-        armed -> palette.onDangerContainer.copy(alpha = 0.20f)
-        tint == palette.danger -> palette.errorContainer
-        tint == palette.warning -> palette.warningContainer
-        tint == palette.primary -> palette.primaryContainer
-        else -> palette.cardSurfaceElevated
-    }
-    val iconTint = when {
-        armed -> palette.onDangerContainer
-        tint == palette.danger -> palette.onErrorContainer
-        tint == palette.warning -> palette.onWarningContainer
-        tint == palette.primary -> palette.onPrimaryContainer
-        else -> effectiveTint
-    }
+    val (effectiveTint, iconContainerBg, iconTint) = resolveActionColors(palette, tint, armed)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .then(
-                if (armed) {
-                    Modifier
-                        .background(palette.dangerContainer.copy(alpha = 0.85f))
-                        .border(1.dp, palette.danger.copy(alpha = 0.7f), shape)
-                } else {
-                    Modifier
-                }
-            )
-            .then(
-                if (requireDoubleConfirm) {
-                    Modifier.combinedClickable(
-                        onClick = {
-                            if (armed) {
-                                armed = false
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onClick()
-                            } else {
-                                armed = true
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        },
-                        onLongClick = {
-                            armed = false
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onClick()
-                        }
-                    )
-                } else {
-                    Modifier.clickable(onClick = onClick)
-                }
-            )
+            .then(if (armed) Modifier.background(palette.dangerContainer.copy(alpha = 0.85f)).border(1.dp, palette.danger.copy(alpha = 0.7f), shape) else Modifier)
+            .doubleConfirmClickable(requireDoubleConfirm, armedState, onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

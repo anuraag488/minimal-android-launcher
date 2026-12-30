@@ -186,43 +186,53 @@ internal fun LauncherFolderManagementDialogsHost(
         )
     }
 
-    createFolderDialog?.location?.let { location ->
+    @Composable
+    fun RenderFolderItemPicker(
+        title: String,
+        initialName: String?,
+        editingFolderId: String? = null,
+        existingFolder: LauncherFolder? = null,
+        confirmLabel: String,
+        onDismiss: () -> Unit,
+        onConfirm: (String, com.anu.launcher.feature.drawer.DrawerPickerSelection) -> Unit
+    ) {
         DrawerItemPickerDialog(
-            title = if (location == FolderLocation.DRAWER) "New Folder" else "New Home Folder",
+            title = title,
             launcherState = launcherState,
             allApps = ui.allApps,
             appsByKey = appsByKey,
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
-            initialName = "",
-            confirmLabel = "Create",
+            initialName = initialName,
+            editingFolderId = editingFolderId,
+            initialSelectedAppKeys = existingFolder?.appKeys?.toSet().orEmpty(),
+            initialSelectedShortcutIds = existingFolder?.shortcutIds?.toSet().orEmpty(),
+            initialSelectedContactKeys = existingFolder?.contactLookupKeys?.toSet().orEmpty(),
+            initialSelectedFolderIds = existingFolder?.childFolderIds?.toSet().orEmpty(),
+            confirmLabel = confirmLabel,
             autoSelectTokenEvent = ui.pickerAutoSelectToken,
             onCreateShortcutClick = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
             onCreateContactClick = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
-            onDismiss = { ui.closeDialog<LauncherDialog.CreateFolder>() },
-            onConfirm = { name, selection ->
-                if (location == FolderLocation.DRAWER) {
-                    stateHolder.createDrawerFolder(
-                        name = name,
-                        appKeys = selection.appKeys,
-                        shortcutIds = selection.shortcutIds,
-                        contactLookupKeys = selection.contactLookupKeys,
-                        childFolderIds = selection.folderIds
-                    )
-                } else {
-                    stateHolder.createHomeFolder(
-                        name = name,
-                        appKeys = selection.appKeys,
-                        pageIndex = currentPageIndex,
-                        shortcutIds = selection.shortcutIds,
-                        contactLookupKeys = selection.contactLookupKeys,
-                        childFolderIds = selection.folderIds
-                    )
-                }
-                ui.closeDialog<LauncherDialog.CreateFolder>()
-            }
+            onDismiss = onDismiss,
+            onConfirm = onConfirm
         )
+    }
+
+    createFolderDialog?.location?.let { location ->
+        RenderFolderItemPicker(
+            title = if (location == FolderLocation.DRAWER) "New Folder" else "New Home Folder",
+            initialName = "",
+            confirmLabel = "Create",
+            onDismiss = { ui.closeDialog<LauncherDialog.CreateFolder>() }
+        ) { name, sel ->
+            if (location == FolderLocation.DRAWER) {
+                stateHolder.createDrawerFolder(name, sel.appKeys, sel.shortcutIds, sel.contactLookupKeys, sel.folderIds)
+            } else {
+                stateHolder.createHomeFolder(name, sel.appKeys, currentPageIndex, sel.shortcutIds, sel.contactLookupKeys, sel.folderIds)
+            }
+            ui.closeDialog<LauncherDialog.CreateFolder>()
+        }
     }
 
     manageAppsDialog?.folderId?.let { folderId ->
@@ -230,36 +240,17 @@ internal fun LauncherFolderManagementDialogsHost(
         if (folder == null) {
             LaunchedEffect(folderId) { ui.closeDialog<LauncherDialog.ManageFolderApps>() }
         } else {
-            DrawerItemPickerDialog(
+            RenderFolderItemPicker(
                 title = "Items in ${folder.name}",
-                launcherState = launcherState,
-                allApps = ui.allApps,
-                appsByKey = appsByKey,
-                appIconByPackage = appIconByPackage,
-                shortcutIcons = ui.shortcutIcons,
-                cachedContactPhotos = ui.cachedContactPhotos,
                 initialName = null,
                 editingFolderId = folder.id,
-                initialSelectedAppKeys = folder.appKeys.toSet(),
-                initialSelectedShortcutIds = folder.shortcutIds.toSet(),
-                initialSelectedContactKeys = folder.contactLookupKeys.toSet(),
-                initialSelectedFolderIds = folder.childFolderIds.toSet(),
+                existingFolder = folder,
                 confirmLabel = "Save",
-                autoSelectTokenEvent = ui.pickerAutoSelectToken,
-                onCreateShortcutClick = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
-                onCreateContactClick = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
-                onDismiss = { ui.closeDialog<LauncherDialog.ManageFolderApps>() },
-                onConfirm = { _, selection ->
-                    stateHolder.updateFolderContents(
-                        folderId = folderId,
-                        appKeys = selection.appKeys,
-                        shortcutIds = selection.shortcutIds,
-                        contactLookupKeys = selection.contactLookupKeys,
-                        childFolderIds = selection.folderIds
-                    )
-                    ui.closeDialog<LauncherDialog.ManageFolderApps>()
-                }
-            )
+                onDismiss = { ui.closeDialog<LauncherDialog.ManageFolderApps>() }
+            ) { _, sel ->
+                stateHolder.updateFolderContents(folderId, sel.appKeys, sel.shortcutIds, sel.contactLookupKeys, sel.folderIds)
+                ui.closeDialog<LauncherDialog.ManageFolderApps>()
+            }
         }
     }
 
@@ -268,36 +259,17 @@ internal fun LauncherFolderManagementDialogsHost(
         if (parent == null) {
             LaunchedEffect(parentId) { ui.closeDialog<LauncherDialog.CreateSubfolder>() }
         } else {
-            DrawerItemPickerDialog(
+            RenderFolderItemPicker(
                 title = "New Subfolder in ${parent.name}",
-                launcherState = launcherState,
-                allApps = ui.allApps,
-                appsByKey = appsByKey,
-                appIconByPackage = appIconByPackage,
-                shortcutIcons = ui.shortcutIcons,
-                cachedContactPhotos = ui.cachedContactPhotos,
                 initialName = "",
                 editingFolderId = parentId,
                 confirmLabel = "Create",
-                autoSelectTokenEvent = ui.pickerAutoSelectToken,
-                onCreateShortcutClick = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
-                onCreateContactClick = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
-                onDismiss = { ui.closeDialog<LauncherDialog.CreateSubfolder>() },
-                onConfirm = { name, selection ->
-                    val created = stateHolder.createNestedFolder(
-                        parentFolderId = parentId,
-                        name = name,
-                        appKeys = selection.appKeys,
-                        shortcutIds = selection.shortcutIds,
-                        contactLookupKeys = selection.contactLookupKeys,
-                        childFolderIds = selection.folderIds
-                    )
-                    ui.closeDialog<LauncherDialog.CreateSubfolder>()
-                    if (created != null) {
-                        callbacks.onShowToast("Created '${created.name}' inside ${parent.name}")
-                    }
-                }
-            )
+                onDismiss = { ui.closeDialog<LauncherDialog.CreateSubfolder>() }
+            ) { name, sel ->
+                val created = stateHolder.createNestedFolder(parentId, name, sel.appKeys, sel.shortcutIds, sel.contactLookupKeys, sel.folderIds)
+                ui.closeDialog<LauncherDialog.CreateSubfolder>()
+                if (created != null) callbacks.onShowToast("Created '${created.name}' inside ${parent.name}")
+            }
         }
     }
 

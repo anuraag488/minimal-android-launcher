@@ -156,48 +156,20 @@ private fun rememberNotificationRowScaleMetrics(
     val typography = MaterialTheme.typography
     val density = LocalDensity.current
     return remember(behavior, typography, density) {
-        val headerTextScale = behavior.headerTextScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-        ) / 100f
-        val titleTextScale = behavior.titleTextScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-        ) / 100f
-        val bodyTextScale = behavior.bodyTextScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-        ) / 100f
-        val masterImageScale = behavior.imageScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-        ) / 100f
-        val appIconScale = masterImageScale * (
-            behavior.appIconScalePercent.coerceIn(
-                NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
-                NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT
-            ) / 100f
-            )
-        val thumbScale = masterImageScale * (
-            behavior.thumbScalePercent.coerceIn(
-                NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-                NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-            ) / 100f
-            )
-        val bigPictureScale = masterImageScale * (
-            behavior.bigPictureScalePercent.coerceIn(
-                NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-                NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-            ) / 100f
-            )
-        val controlButtonScale = behavior.controlButtonScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
-        ) / 100f
-        val actionButtonScale = behavior.actionButtonScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
-        ) / 100f
+        fun scalePct(value: Int, min: Int, max: Int): Float = value.coerceIn(min, max) / 100f
+        val minT = NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT
+        val maxT = NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+        val minI = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT
+        val maxI = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+        val headerTextScale = scalePct(behavior.headerTextScalePercent, minT, maxT)
+        val titleTextScale = scalePct(behavior.titleTextScalePercent, minT, maxT)
+        val bodyTextScale = scalePct(behavior.bodyTextScalePercent, minT, maxT)
+        val masterImageScale = scalePct(behavior.imageScalePercent, minI, maxI)
+        val appIconScale = masterImageScale * scalePct(behavior.appIconScalePercent, NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT, NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT)
+        val thumbScale = masterImageScale * scalePct(behavior.thumbScalePercent, minI, maxI)
+        val bigPictureScale = masterImageScale * scalePct(behavior.bigPictureScalePercent, minI, maxI)
+        val controlButtonScale = scalePct(behavior.controlButtonScalePercent, NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT, NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT)
+        val actionButtonScale = scalePct(behavior.actionButtonScalePercent, NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT, NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT)
         val actionPadV = (5f * actionButtonScale).coerceIn(2.5f, 10f).dp
         val actionIconDp = (16f * actionButtonScale).coerceIn(11f, 24f).dp
         val actionLabelStyle = typography.labelSmall.scaledBy(actionButtonScale)

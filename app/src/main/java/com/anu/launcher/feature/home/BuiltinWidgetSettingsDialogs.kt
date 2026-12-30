@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,106 +48,87 @@ import com.anu.launcher.data.setNotificationExcludePackages
 import com.anu.launcher.data.setNotificationIncludePackages
 
 @Composable
-fun WeatherCalendarWidgetSettingsDialog(
-    stateHolder: LauncherStateHolder,
+private fun BuiltinWidgetSettingsSheetShell(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
     onDismiss: () -> Unit,
-    onConfigureWeatherClick: () -> Unit,
-    subtitle: String = "Configure Weather provider, forecast & Calendar events"
+    bottomBar: (@Composable () -> Unit)? = null,
+    bodyContent: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val settings = stateHolder.state.settings
-
-    LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
-    ) {
+    LauncherBottomSheetDialog(onDismiss = onDismiss) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(rememberLauncherIconShape())
-                            .background(palette.primaryContainer),
+                        modifier = Modifier.size(34.dp).clip(rememberLauncherIconShape()).background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_weather),
-                            contentDescription = null,
-                            tint = palette.onPrimaryContainer,
-                            modifier = Modifier.size(19.dp)
-                        )
+                        Icon(painter = painterResource(iconRes), contentDescription = null, tint = palette.onPrimaryContainer, modifier = Modifier.size(19.dp))
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text(
-                            text = "Weather & Calendar Settings",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
+                        Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                        Text(text = subtitle, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
                     }
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.done),
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Icon(painter = painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.done), tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                 }
             }
-
             Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(10.dp))
-
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SharedWeatherCalendarDefaultControls(
-                    settings = settings,
-                    stateHolder = stateHolder,
-                    onConfigureWeatherClick = {
-                        onDismiss()
-                        onConfigureWeatherClick()
-                    },
-                    weatherSubtitle = "Display live temperature, feels-like & rain chance",
-                    calendarSubtitle = "Display your next upcoming calendar events inside the widget"
-                )
-            }
-
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = bodyContent
+            )
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) {
-                    Text(
-                        text = stringResource(R.string.done),
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
-                    )
+                    Text(text = stringResource(R.string.done), fontWeight = FontWeight.SemiBold, color = palette.primary)
                 }
             }
+            if (bottomBar != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                bottomBar()
+            }
         }
+    }
+}
+
+@Composable
+fun WeatherCalendarWidgetSettingsDialog(
+    stateHolder: LauncherStateHolder,
+    onDismiss: () -> Unit,
+    onConfigureWeatherClick: () -> Unit,
+    subtitle: String = "Configure Weather provider, forecast & Calendar events"
+) {
+    val settings = stateHolder.state.settings
+    BuiltinWidgetSettingsSheetShell(
+        iconRes = R.drawable.ic_weather,
+        title = "Weather & Calendar Settings",
+        subtitle = subtitle,
+        onDismiss = onDismiss
+    ) {
+        SharedWeatherCalendarDefaultControls(
+            settings = settings,
+            stateHolder = stateHolder,
+            onConfigureWeatherClick = {
+                onDismiss()
+                onConfigureWeatherClick()
+            },
+            weatherSubtitle = "Display live temperature, feels-like & rain chance",
+            calendarSubtitle = "Display your next upcoming calendar events inside the widget"
+        )
     }
 }
 
@@ -179,74 +161,23 @@ fun NotificationsWidgetSettingsDialog(
             .sortedBy { it.label.lowercase() }
     }
 
-    LauncherBottomSheetDialog(
+    BuiltinWidgetSettingsSheetShell(
+        iconRes = R.drawable.ic_notifications,
+        title = "Notifications Settings",
+        subtitle = if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
+            "Shared swipe, snooze, appearance, history & rules"
+        } else {
+            "Pin, header, grouping, limit & app filters"
+        },
         onDismiss = onDismiss,
+        bottomBar = {
+            WidgetConfigEditorBottomBar(
+                selectedTab = activeTab,
+                onSelectTab = { activeTab = it }
+            )
+        }
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(rememberLauncherIconShape())
-                            .background(palette.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_notifications),
-                            contentDescription = null,
-                            tint = palette.onPrimaryContainer,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Notifications Settings",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
-                                "Shared swipe, snooze, appearance, history & rules"
-                            } else {
-                                "Pin, header, grouping, limit & app filters"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
-                    }
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.done),
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(10.dp))
-
-            if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+        if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
                     Text(
                         text = "Applies across all Notifications widgets (saves immediately)",
                         style = MaterialTheme.typography.labelSmall,
@@ -390,34 +321,8 @@ fun NotificationsWidgetSettingsDialog(
                             stateHolder.setNotificationExcludePackages(emptyList())
                         }
                     )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Spacer(modifier = Modifier.width(1.dp))
-                TextButton(onClick = onDismiss) {
-                    Text(
-                        text = stringResource(R.string.done),
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            WidgetConfigEditorBottomBar(
-                selectedTab = activeTab,
-                onSelectTab = { activeTab = it }
-            )
         }
     }
-
 }
 
 

@@ -152,59 +152,32 @@ fun ItemsWidgetEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Text(
-                        text = "Included sources (combine one or more)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
-                    )
+                    ItemsEditorSectionHeading("Included sources (combine one or more)")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ItemsWidgetSource.entries.forEach { src ->
                             val isSel = src in selectedSources
-                            Box(
-                                modifier = Modifier
-                                    .clip(PillShape)
-                                    .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
-                                    .border(
-                                        width = if (isSel) 1.5.dp else 1.dp,
-                                        color = if (isSel) palette.primary else palette.borderSubtle,
-                                        shape = PillShape
-                                    )
-                                    .clickable {
-                                        val nextSources = if (isSel) {
-                                            if (selectedSources.size > 1) selectedSources - src else selectedSources
-                                        } else {
-                                            selectedSources + src
-                                        }
-                                        selectedSources = nextSources
-                                        if (!isSel && src == ItemsWidgetSource.FOLDER_CONTENTS && selectedSourceFolderIds.isEmpty()) {
-                                            launcherState.folders.values
-                                                .minByOrNull { it.name.lowercase() }
-                                                ?.let { firstFolder -> selectedSourceFolderIds = listOf(firstFolder.id) }
-                                        }
-                                        if (sourceMaxItems.isNotEmpty()) {
-                                            sourceMaxItems = ItemsWidgetDefaults.syncSourceSplitForSources(
-                                                nextSources = nextSources,
-                                                current = sourceMaxItems,
-                                                totalMax = maxItems
-                                            )
-                                        }
-                                        if (sourceSortModes.isNotEmpty()) {
-                                            val nextSet = nextSources.toSet()
-                                            sourceSortModes = sourceSortModes.filterKeys { it in nextSet }
-                                        }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = src.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSel) palette.onPrimaryContainer else palette.textSecondary
-                                )
+                            ItemsEditorSelectablePill(label = src.label, selected = isSel) {
+                                val nextSources = if (isSel) {
+                                    if (selectedSources.size > 1) selectedSources - src else selectedSources
+                                } else {
+                                    selectedSources + src
+                                }
+                                selectedSources = nextSources
+                                if (!isSel && src == ItemsWidgetSource.FOLDER_CONTENTS && selectedSourceFolderIds.isEmpty()) {
+                                    launcherState.folders.values
+                                        .minByOrNull { it.name.lowercase() }
+                                        ?.let { firstFolder -> selectedSourceFolderIds = listOf(firstFolder.id) }
+                                }
+                                if (sourceMaxItems.isNotEmpty()) {
+                                    sourceMaxItems = ItemsWidgetDefaults.syncSourceSplitForSources(nextSources, sourceMaxItems, maxItems)
+                                }
+                                if (sourceSortModes.isNotEmpty()) {
+                                    val nextSet = nextSources.toSet()
+                                    sourceSortModes = sourceSortModes.filterKeys { it in nextSet }
+                                }
                             }
                         }
                     }
@@ -470,54 +443,27 @@ fun ItemsWidgetEditorDialog(
                         )
                     }
 
-                    Text(
-                        text = "Include item types",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
-                    )
+                    ItemsEditorSectionHeading("Include item types")
                     Text(
                         text = "Choose which item types can appear in this widget (applies to Frequent, Folder contents, etc.)",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SettingsFilterChip(
-                            label = "Apps",
-                            iconRes = R.drawable.ic_apps,
-                            selected = includeApps,
-                            onClick = { includeApps = !includeApps },
-                            modifier = Modifier.weight(1f)
+                    listOf(
+                        listOf(
+                            Triple("Apps", R.drawable.ic_apps, includeApps to { includeApps = !includeApps }),
+                            Triple("Shortcuts", R.drawable.ic_shortcut, includeShortcuts to { includeShortcuts = !includeShortcuts })
+                        ),
+                        listOf(
+                            Triple("Contacts", R.drawable.ic_person, includeContacts to { includeContacts = !includeContacts }),
+                            Triple("Folders", R.drawable.ic_folder, includeFolders to { includeFolders = !includeFolders })
                         )
-                        SettingsFilterChip(
-                            label = "Shortcuts",
-                            iconRes = R.drawable.ic_shortcut,
-                            selected = includeShortcuts,
-                            onClick = { includeShortcuts = !includeShortcuts },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SettingsFilterChip(
-                            label = "Contacts",
-                            iconRes = R.drawable.ic_person,
-                            selected = includeContacts,
-                            onClick = { includeContacts = !includeContacts },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SettingsFilterChip(
-                            label = "Folders",
-                            iconRes = R.drawable.ic_folder,
-                            selected = includeFolders,
-                            onClick = { includeFolders = !includeFolders },
-                            modifier = Modifier.weight(1f)
-                        )
+                    ).forEach { pair ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (lbl, icon, stateAndToggle) ->
+                                SettingsFilterChip(lbl, icon, stateAndToggle.first, stateAndToggle.second, Modifier.weight(1f))
+                            }
+                        }
                     }
                     if (!includeApps && !includeShortcuts && !includeContacts && !includeFolders) {
                         Text(
@@ -527,37 +473,13 @@ fun ItemsWidgetEditorDialog(
                         )
                     }
 
-                    Text(
-                        text = "Item sort order",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
-                    )
+                    ItemsEditorSectionHeading("Item sort order")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ItemsWidgetSortMode.entries.forEach { mode ->
-                            val isSel = mode == sortMode
-                            Box(
-                                modifier = Modifier
-                                    .clip(PillShape)
-                                    .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
-                                    .border(
-                                        width = if (isSel) 1.5.dp else 1.dp,
-                                        color = if (isSel) palette.primary else palette.borderSubtle,
-                                        shape = PillShape
-                                    )
-                                    .clickable { sortMode = mode }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSel) palette.onPrimaryContainer else palette.textSecondary
-                                )
-                            }
+                            ItemsEditorSelectablePill(label = mode.label, selected = mode == sortMode) { sortMode = mode }
                         }
                     }
 
@@ -600,12 +522,7 @@ fun ItemsWidgetEditorDialog(
                         otherItemsWidgets = otherItemsWidgets
                     )
 
-                    Text(
-                        text = "Layout style",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
-                    )
+                    ItemsEditorSectionHeading("Layout style")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -703,32 +620,12 @@ fun ItemsWidgetEditorDialog(
                         }
                     }
 
-                    Text(
-                        text = "Horizontal alignment",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
-                    )
-                    ExpressiveConnectedButtonGroup(
-                        options = ItemsWidgetHorizontalAlignment.entries,
-                        selected = horizontalAlignment,
-                        labelOf = { it.label },
-                        onSelect = { horizontalAlignment = it }
-                    )
+                    ItemsEditorSectionHeading("Horizontal alignment")
+                    ExpressiveConnectedButtonGroup(ItemsWidgetHorizontalAlignment.entries, horizontalAlignment, { it.label }) { horizontalAlignment = it }
 
                     if (!(style == ItemsWidgetStyle.GRID && fitToHeight)) {
-                        Text(
-                            text = "Vertical alignment",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primary
-                        )
-                        ExpressiveConnectedButtonGroup(
-                            options = ItemsWidgetVerticalAlignment.entries,
-                            selected = verticalAlignment,
-                            labelOf = { it.label },
-                            onSelect = { verticalAlignment = it }
-                        )
+                        ItemsEditorSectionHeading("Vertical alignment")
+                        ExpressiveConnectedButtonGroup(ItemsWidgetVerticalAlignment.entries, verticalAlignment, { it.label }) { verticalAlignment = it }
                     }
 
                     GridStepperRow(
@@ -881,6 +778,32 @@ fun ItemsWidgetEditorDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ItemsEditorSectionHeading(text: String) {
+    val palette = LocalLauncherPalette.current
+    Text(text = text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.primary)
+}
+
+@Composable
+private fun ItemsEditorSelectablePill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalLauncherPalette.current
+    Box(
+        modifier = Modifier
+            .clip(PillShape)
+            .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) palette.primary else palette.borderSubtle, PillShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) palette.onPrimaryContainer else palette.textSecondary
+        )
     }
 }
 

@@ -806,157 +806,64 @@ private fun LauncherSettingsSectionsList(
             }
         }
 
-        if (isSectionVisible(LauncherSettingsSection.THEME)) {
+        @Composable
+        fun SettingsSectionSlot(
+            id: LauncherSettingsSection,
+            baseSummary: () -> String,
+            content: @Composable (summary: String, expanded: Boolean, onToggle: () -> Unit) -> Unit
+        ) {
+            if (!isSectionVisible(id)) return
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.THEME] = coords.positionInParent().y.roundToInt()
+                    sectionOffsetsY[id] = coords.positionInParent().y.roundToInt()
                 }
             ) {
-                ThemeAndSystemBarsSettingsSection(
-                    stateHolder = stateHolder,
-                    summary = effectiveSummary(LauncherSettingsSection.THEME, summaries.theme),
-                    expanded = isSectionExpanded(LauncherSettingsSection.THEME),
-                    onToggle = { onToggleSection(LauncherSettingsSection.THEME) },
-                    onOpenThemeEditor = onOpenThemeEditor,
-                    onRequestWallpaperBlurPermission = uiCallbacks.onRequestWallpaperBlurPermission,
-                    onShowToast = uiCallbacks.onShowToast
-                )
+                content(effectiveSummary(id, baseSummary()), isSectionExpanded(id)) { onToggleSection(id) }
             }
         }
 
-        if (isSectionVisible(LauncherSettingsSection.ICONS)) {
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.ICONS] = coords.positionInParent().y.roundToInt()
-                }
-            ) {
-                IconsAppearanceSettingsSection(
-                    stateHolder = stateHolder,
-                    summary = effectiveSummary(LauncherSettingsSection.ICONS, summaries.icons),
-                    expanded = isSectionExpanded(LauncherSettingsSection.ICONS),
-                    onToggle = { onToggleSection(LauncherSettingsSection.ICONS) }
-                )
-            }
+        SettingsSectionSlot(LauncherSettingsSection.THEME, { summaries.theme }) { summary, expanded, onToggle ->
+            ThemeAndSystemBarsSettingsSection(
+                stateHolder, summary, expanded, onToggle,
+                onOpenThemeEditor, uiCallbacks.onRequestWallpaperBlurPermission, uiCallbacks.onShowToast
+            )
         }
-
-        if (isSectionVisible(LauncherSettingsSection.HOME)) {
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.HOME] = coords.positionInParent().y.roundToInt()
-                }
-            ) {
-                HomeGridSettingsSection(
-                    stateHolder = stateHolder,
-                    uiCallbacks = uiCallbacks,
-                    summary = effectiveSummary(LauncherSettingsSection.HOME, summaries.home),
-                    expanded = isSectionExpanded(LauncherSettingsSection.HOME),
-                    onToggle = { onToggleSection(LauncherSettingsSection.HOME) }
-                )
-            }
+        SettingsSectionSlot(LauncherSettingsSection.ICONS, { summaries.icons }) { summary, expanded, onToggle ->
+            IconsAppearanceSettingsSection(stateHolder, summary, expanded, onToggle)
         }
-
-        if (isSectionVisible(LauncherSettingsSection.APP_DRAWER)) {
-            val drawerSettings = stateHolder.state.settings
-            val drawerBaseSummary = buildString {
-                append("${drawerSettings.drawerViewType.label} • ${drawerSettings.drawerColumns} cols • ${drawerSettings.drawerKeyboardMode.label}")
-                if (drawerSettings.drawerOneHandedEnabled) {
-                    append(" • One-handed ${drawerSettings.drawerOneHandedHeightPercent}%")
-                }
-            }
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.APP_DRAWER] = coords.positionInParent().y.roundToInt()
-                }
-            ) {
-                AppDrawerSettingsSection(
-                    stateHolder = stateHolder,
-                    summary = effectiveSummary(LauncherSettingsSection.APP_DRAWER, drawerBaseSummary),
-                    expanded = isSectionExpanded(LauncherSettingsSection.APP_DRAWER),
-                    onToggle = { onToggleSection(LauncherSettingsSection.APP_DRAWER) },
-                    onDismiss = onDismiss
-                )
-            }
+        SettingsSectionSlot(LauncherSettingsSection.HOME, { summaries.home }) { summary, expanded, onToggle ->
+            HomeGridSettingsSection(stateHolder, uiCallbacks, summary, expanded, onToggle)
         }
-
-        if (isSectionVisible(LauncherSettingsSection.FOLDERS)) {
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.FOLDERS] = coords.positionInParent().y.roundToInt()
+        SettingsSectionSlot(
+            LauncherSettingsSection.APP_DRAWER,
+            baseSummary = {
+                val ds = stateHolder.state.settings
+                buildString {
+                    append("${ds.drawerViewType.label} • ${ds.drawerColumns} cols • ${ds.drawerKeyboardMode.label}")
+                    if (ds.drawerOneHandedEnabled) append(" • One-handed ${ds.drawerOneHandedHeightPercent}%")
                 }
-            ) {
-                FoldersSettingsSection(
-                    stateHolder = stateHolder,
-                    uiCallbacks = uiCallbacks,
-                    summary = effectiveSummary(LauncherSettingsSection.FOLDERS, summaries.folders),
-                    expanded = isSectionExpanded(LauncherSettingsSection.FOLDERS),
-                    onToggle = { onToggleSection(LauncherSettingsSection.FOLDERS) }
-                )
             }
+        ) { summary, expanded, onToggle ->
+            AppDrawerSettingsSection(stateHolder, summary, expanded, onToggle, onDismiss)
         }
-
-        if (isSectionVisible(LauncherSettingsSection.NOTIFICATIONS)) {
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.NOTIFICATIONS] = coords.positionInParent().y.roundToInt()
-                }
-            ) {
-                NotificationsSettingsSection(
-                    stateHolder = stateHolder,
-                    uiCallbacks = uiCallbacks,
-                    summary = effectiveSummary(LauncherSettingsSection.NOTIFICATIONS, summaries.notifications),
-                    expanded = isSectionExpanded(LauncherSettingsSection.NOTIFICATIONS),
-                    onToggle = { onToggleSection(LauncherSettingsSection.NOTIFICATIONS) },
-                    onDismiss = onDismiss
-                )
-            }
+        SettingsSectionSlot(LauncherSettingsSection.FOLDERS, { summaries.folders }) { summary, expanded, onToggle ->
+            FoldersSettingsSection(stateHolder, uiCallbacks, summary, expanded, onToggle)
         }
-
-        if (isSectionVisible(LauncherSettingsSection.GESTURES)) {
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.GESTURES] = coords.positionInParent().y.roundToInt()
-                }
-            ) {
-                GesturesSettingsSection(
-                    stateHolder = stateHolder,
-                    uiCallbacks = uiCallbacks,
-                    allApps = allApps,
-                    appIconByPackage = appIconByPackage,
-                    shortcutIcons = shortcutIcons,
-                    hasLockAccessibility = hasLockAccessibility,
-                    hasNotificationAccess = hasNotificationAccess,
-                    summary = effectiveSummary(LauncherSettingsSection.GESTURES, summaries.gestures),
-                    expanded = isSectionExpanded(LauncherSettingsSection.GESTURES),
-                    onToggle = { onToggleSection(LauncherSettingsSection.GESTURES) },
-                    onDismiss = onDismiss
-                )
-            }
+        SettingsSectionSlot(LauncherSettingsSection.NOTIFICATIONS, { summaries.notifications }) { summary, expanded, onToggle ->
+            NotificationsSettingsSection(stateHolder, uiCallbacks, summary, expanded, onToggle, onDismiss)
         }
-
-        if (isSectionVisible(LauncherSettingsSection.SYSTEM)) {
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.SYSTEM] = coords.positionInParent().y.roundToInt()
-                }
-            ) {
-                SystemPermissionsSettingsSection(
-                    stateHolder = stateHolder,
-                    uiCallbacks = uiCallbacks,
-                    hasNotificationAccess = hasNotificationAccess,
-                    hasLockAccessibility = hasLockAccessibility,
-                    hasContactsPermission = hasContactsPermission,
-                    hasCallPhonePermission = hasCallPhonePermission,
-                    hasSavedCrashLog = hasSavedCrashLog,
-                    hasSavedErrorLog = hasSavedErrorLog,
-                    hasSavedDebugLog = hasSavedDebugLog,
-                    summary = effectiveSummary(LauncherSettingsSection.SYSTEM, summaries.system),
-                    expanded = isSectionExpanded(LauncherSettingsSection.SYSTEM),
-                    onToggle = { onToggleSection(LauncherSettingsSection.SYSTEM) },
-                    onDismiss = onDismiss,
-                    onClearSavedLogs = onClearSavedLogs,
-                    onRequestResetAllSettings = onRequestResetAllSettings
-                )
-            }
+        SettingsSectionSlot(LauncherSettingsSection.GESTURES, { summaries.gestures }) { summary, expanded, onToggle ->
+            GesturesSettingsSection(
+                stateHolder, uiCallbacks, allApps, appIconByPackage, shortcutIcons,
+                hasLockAccessibility, hasNotificationAccess, summary, expanded, onToggle, onDismiss
+            )
+        }
+        SettingsSectionSlot(LauncherSettingsSection.SYSTEM, { summaries.system }) { summary, expanded, onToggle ->
+            SystemPermissionsSettingsSection(
+                stateHolder, uiCallbacks, hasNotificationAccess, hasLockAccessibility,
+                hasContactsPermission, hasCallPhonePermission, hasSavedCrashLog, hasSavedErrorLog,
+                hasSavedDebugLog, summary, expanded, onToggle, onDismiss, onClearSavedLogs, onRequestResetAllSettings
+            )
         }
     }
 }

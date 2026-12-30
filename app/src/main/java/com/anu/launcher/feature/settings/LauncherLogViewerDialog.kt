@@ -279,108 +279,57 @@ fun LauncherLogViewerDialog(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExpressiveOptionChip(
-                    label = "All (${entries.size})",
-                    selected = selectedLevel == null,
-                    onClick = { selectedLevel = null },
-                    horizontalPadding = 10.dp,
-                    verticalPadding = 5.dp,
-                    compactText = true
-                )
-                val levelOrder = listOf(
-                    LauncherLogLevel.CRASH,
-                    LauncherLogLevel.ERROR,
-                    LauncherLogLevel.WARN,
-                    LauncherLogLevel.INFO,
-                    LauncherLogLevel.DEBUG
-                )
-                levelOrder.forEach { lvl ->
-                    val count = countsByLevel[lvl] ?: 0
-                    if (count > 0 || (lvl != LauncherLogLevel.CRASH && selectedLevel == lvl)) {
-                        ExpressiveOptionChip(
-                            label = "${lvl.label} ($count)",
-                            selected = selectedLevel == lvl,
-                            onClick = { selectedLevel = if (selectedLevel == lvl) null else lvl },
-                            horizontalPadding = 10.dp,
-                            verticalPadding = 5.dp,
-                            compactText = true
-                        )
-                    }
-                }
+            val visibleLevels = listOf(
+                LauncherLogLevel.CRASH,
+                LauncherLogLevel.ERROR,
+                LauncherLogLevel.WARN,
+                LauncherLogLevel.INFO,
+                LauncherLogLevel.DEBUG
+            ).mapNotNull { lvl ->
+                val count = countsByLevel[lvl] ?: 0
+                if (count > 0 || (lvl != LauncherLogLevel.CRASH && selectedLevel == lvl)) lvl to "${lvl.label} ($count)" else null
             }
+            LogFilterChipRow(
+                allLabel = "All (${entries.size})",
+                items = visibleLevels,
+                selected = selectedLevel,
+                horizontalPadding = 10.dp,
+                verticalPadding = 5.dp,
+                onSelect = { selectedLevel = it }
+            )
 
             if (topTags.size > 1) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ExpressiveOptionChip(
-                        label = "All tags",
-                        selected = selectedTag == null,
-                        onClick = { selectedTag = null },
-                        horizontalPadding = 9.dp,
-                        verticalPadding = 4.dp,
-                        compactText = true
-                    )
-                    topTags.forEach { (tag, count) ->
-                        ExpressiveOptionChip(
-                            label = "$tag ($count)",
-                            selected = selectedTag == tag,
-                            onClick = { selectedTag = if (selectedTag == tag) null else tag },
-                            horizontalPadding = 9.dp,
-                            verticalPadding = 4.dp,
-                            compactText = true
-                        )
-                    }
-                }
+                LogFilterChipRow(
+                    allLabel = "All tags",
+                    items = topTags.map { (tag, count) -> tag to "$tag ($count)" },
+                    selected = selectedTag,
+                    horizontalPadding = 9.dp,
+                    verticalPadding = 4.dp,
+                    onSelect = { selectedTag = it }
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (isLoading) {
+            if (isLoading || filteredEntries.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Loading saved logs…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textMuted
-                    )
-                }
-            } else if (filteredEntries.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
+                    modifier = Modifier.fillMaxWidth().height(180.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = if (entries.isEmpty()) {
-                                "No saved logs yet"
-                            } else {
-                                "No logs match the current filter"
+                            text = when {
+                                isLoading -> "Loading saved logs…"
+                                entries.isEmpty() -> "No saved logs yet"
+                                else -> "No logs match the current filter"
                             },
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = if (isLoading) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                             color = palette.textMuted
                         )
-                        if (entries.isEmpty() && !verboseLoggingEnabled) {
+                        if (!isLoading && entries.isEmpty() && !verboseLoggingEnabled) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Enable verbose debug logging in System settings to capture Debug & Info events across restarts.",
@@ -401,22 +350,11 @@ fun LauncherLogViewerDialog(
                     items(filteredEntries, key = { it.id }, contentType = { "log_entry" }) { entry ->
                         val isExpanded = expandedIds[entry.id] == true
                         val hasDetails = entry.details.isNotBlank()
-                        val badgeBg = when (entry.level) {
-                            LauncherLogLevel.CRASH, LauncherLogLevel.ERROR -> palette.errorContainer
-                            LauncherLogLevel.WARN -> palette.warningContainer
-                            LauncherLogLevel.INFO -> palette.primaryContainer
-                            LauncherLogLevel.DEBUG -> palette.cardSurfaceElevated
-                        }
-                        val badgeFg = when (entry.level) {
-                            LauncherLogLevel.CRASH, LauncherLogLevel.ERROR -> palette.onErrorContainer
-                            LauncherLogLevel.WARN -> palette.onWarningContainer
-                            LauncherLogLevel.INFO -> palette.onPrimaryContainer
-                            LauncherLogLevel.DEBUG -> palette.textMuted
-                        }
-                        val rowBorder = when (entry.level) {
-                            LauncherLogLevel.CRASH, LauncherLogLevel.ERROR -> palette.danger.copy(alpha = 0.45f)
-                            LauncherLogLevel.WARN -> palette.warning.copy(alpha = 0.45f)
-                            else -> palette.borderSubtle
+                        val (badgeBg, badgeFg, rowBorder) = when (entry.level) {
+                            LauncherLogLevel.CRASH, LauncherLogLevel.ERROR -> Triple(palette.errorContainer, palette.onErrorContainer, palette.danger.copy(alpha = 0.45f))
+                            LauncherLogLevel.WARN -> Triple(palette.warningContainer, palette.onWarningContainer, palette.warning.copy(alpha = 0.45f))
+                            LauncherLogLevel.INFO -> Triple(palette.primaryContainer, palette.onPrimaryContainer, palette.borderSubtle)
+                            LauncherLogLevel.DEBUG -> Triple(palette.cardSurfaceElevated, palette.textMuted, palette.borderSubtle)
                         }
                         val compactTime = remember(entry.timestamp) {
                             val parts = entry.timestamp.split(' ')
@@ -560,6 +498,27 @@ fun LauncherLogViewerDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun <T> LogFilterChipRow(
+    allLabel: String,
+    items: List<Pair<T, String>>,
+    selected: T?,
+    horizontalPadding: androidx.compose.ui.unit.Dp,
+    verticalPadding: androidx.compose.ui.unit.Dp,
+    onSelect: (T?) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ExpressiveOptionChip(allLabel, selected == null, { onSelect(null) }, horizontalPadding = horizontalPadding, verticalPadding = verticalPadding, compactText = true)
+        items.forEach { (value, label) ->
+            ExpressiveOptionChip(label, selected == value, { onSelect(if (selected == value) null else value) }, horizontalPadding = horizontalPadding, verticalPadding = verticalPadding, compactText = true)
         }
     }
 }

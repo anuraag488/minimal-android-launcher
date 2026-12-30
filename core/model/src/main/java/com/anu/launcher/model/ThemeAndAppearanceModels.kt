@@ -438,15 +438,7 @@ data class LauncherSurfaceColorOverrides(
     val pagesOverview: SurfaceColorOverride = SurfaceColorOverride()
 ) {
     val overrideCount: Int
-        get() = appDrawer.overrideCount +
-            dock.overrideCount +
-            folder.overrideCount +
-            weatherCalendar.overrideCount +
-            notifications.overrideCount +
-            itemsWidget.overrideCount +
-            menusAndSheets.overrideCount +
-            azPad.overrideCount +
-            pagesOverview.overrideCount
+        get() = LauncherSurfaceTarget.entries.sumOf { forTarget(it).overrideCount }
 
     val isEmpty: Boolean get() = overrideCount == 0
 
@@ -463,37 +455,13 @@ data class LauncherSurfaceColorOverrides(
     }
 
     val colorAndOpacityOverrideCount: Int
-        get() = appDrawer.colorAndOpacityOverrideCount +
-            dock.colorAndOpacityOverrideCount +
-            folder.colorAndOpacityOverrideCount +
-            weatherCalendar.colorAndOpacityOverrideCount +
-            notifications.colorAndOpacityOverrideCount +
-            itemsWidget.colorAndOpacityOverrideCount +
-            menusAndSheets.colorAndOpacityOverrideCount +
-            azPad.colorAndOpacityOverrideCount +
-            pagesOverview.colorAndOpacityOverrideCount
+        get() = LauncherSurfaceTarget.entries.sumOf { forTarget(it).colorAndOpacityOverrideCount }
 
     val textScaleOverrideCount: Int
-        get() = (if (appDrawer.hasTextScaleOverride) 1 else 0) +
-            (if (dock.hasTextScaleOverride) 1 else 0) +
-            (if (folder.hasTextScaleOverride) 1 else 0) +
-            (if (weatherCalendar.hasTextScaleOverride) 1 else 0) +
-            (if (notifications.hasTextScaleOverride) 1 else 0) +
-            (if (itemsWidget.hasTextScaleOverride) 1 else 0) +
-            (if (menusAndSheets.hasTextScaleOverride) 1 else 0) +
-            (if (azPad.hasTextScaleOverride) 1 else 0) +
-            (if (pagesOverview.hasTextScaleOverride) 1 else 0)
+        get() = LauncherSurfaceTarget.entries.count { forTarget(it).hasTextScaleOverride }
 
     val cornerRadiusOverrideCount: Int
-        get() = (if (appDrawer.hasCornerRadiusOverride) 1 else 0) +
-            (if (dock.hasCornerRadiusOverride) 1 else 0) +
-            (if (folder.hasCornerRadiusOverride) 1 else 0) +
-            (if (weatherCalendar.hasCornerRadiusOverride) 1 else 0) +
-            (if (notifications.hasCornerRadiusOverride) 1 else 0) +
-            (if (itemsWidget.hasCornerRadiusOverride) 1 else 0) +
-            (if (menusAndSheets.hasCornerRadiusOverride) 1 else 0) +
-            (if (azPad.hasCornerRadiusOverride) 1 else 0) +
-            (if (pagesOverview.hasCornerRadiusOverride) 1 else 0)
+        get() = LauncherSurfaceTarget.entries.count { forTarget(it).hasCornerRadiusOverride }
 
     val sharedMetricsOverrideCount: Int
         get() = textScaleOverrideCount + cornerRadiusOverrideCount
@@ -510,29 +478,22 @@ data class LauncherSurfaceColorOverrides(
         LauncherSurfaceTarget.PAGES_OVERVIEW -> copy(pagesOverview = value)
     }
 
-    fun withoutSharedMetrics(): LauncherSurfaceColorOverrides = copy(
-        appDrawer = appDrawer.withoutSharedMetrics(),
-        dock = dock.withoutSharedMetrics(),
-        folder = folder.withoutSharedMetrics(),
-        weatherCalendar = weatherCalendar.withoutSharedMetrics(),
-        notifications = notifications.withoutSharedMetrics(),
-        itemsWidget = itemsWidget.withoutSharedMetrics(),
-        menusAndSheets = menusAndSheets.withoutSharedMetrics(),
-        azPad = azPad.withoutSharedMetrics(),
-        pagesOverview = pagesOverview.withoutSharedMetrics()
-    )
+    inline fun mapEach(transform: (SurfaceColorOverride) -> SurfaceColorOverride): LauncherSurfaceColorOverrides =
+        LauncherSurfaceColorOverrides(
+            appDrawer = transform(appDrawer),
+            dock = transform(dock),
+            folder = transform(folder),
+            weatherCalendar = transform(weatherCalendar),
+            notifications = transform(notifications),
+            itemsWidget = transform(itemsWidget),
+            menusAndSheets = transform(menusAndSheets),
+            azPad = transform(azPad),
+            pagesOverview = transform(pagesOverview)
+        )
 
-    fun onlySharedMetrics(): LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(
-        appDrawer = appDrawer.onlySharedMetrics(),
-        dock = dock.onlySharedMetrics(),
-        folder = folder.onlySharedMetrics(),
-        weatherCalendar = weatherCalendar.onlySharedMetrics(),
-        notifications = notifications.onlySharedMetrics(),
-        itemsWidget = itemsWidget.onlySharedMetrics(),
-        menusAndSheets = menusAndSheets.onlySharedMetrics(),
-        azPad = azPad.onlySharedMetrics(),
-        pagesOverview = pagesOverview.onlySharedMetrics()
-    )
+    fun withoutSharedMetrics(): LauncherSurfaceColorOverrides = mapEach { it.withoutSharedMetrics() }
+
+    fun onlySharedMetrics(): LauncherSurfaceColorOverrides = mapEach { it.onlySharedMetrics() }
 
     fun mergedWithSharedMetrics(shared: LauncherSurfaceColorOverrides): LauncherSurfaceColorOverrides = copy(
         appDrawer = appDrawer.mergedWithSharedMetrics(shared.appDrawer),
@@ -546,17 +507,7 @@ data class LauncherSurfaceColorOverrides(
         pagesOverview = pagesOverview.mergedWithSharedMetrics(shared.pagesOverview)
     )
 
-    fun invertedTones(): LauncherSurfaceColorOverrides = copy(
-        appDrawer = appDrawer.invertedTones(),
-        dock = dock.invertedTones(),
-        folder = folder.invertedTones(),
-        weatherCalendar = weatherCalendar.invertedTones(),
-        notifications = notifications.invertedTones(),
-        itemsWidget = itemsWidget.invertedTones(),
-        menusAndSheets = menusAndSheets.invertedTones(),
-        azPad = azPad.invertedTones(),
-        pagesOverview = pagesOverview.invertedTones()
-    )
+    fun invertedTones(): LauncherSurfaceColorOverrides = mapEach { it.invertedTones() }
 }
 
 @Immutable

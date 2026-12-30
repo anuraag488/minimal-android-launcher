@@ -255,7 +255,16 @@ fun ThemeEditorScreen(
         }
     }
 
-    val editingPreviewPalette = rememberLauncherHomePaletteForMode(
+    @Composable
+    fun rememberEditorModePalette(
+        surfaceOpacity: Int,
+        overrides: ThemeColorOverrides,
+        primaryTextOpacity: Int? = null,
+        secondaryTextOpacity: Int? = null,
+        homeTextOpacity: Int? = null,
+        homeTextColorMode: HomeTextColorMode = HomeTextColorMode.AUTO,
+        homeTextShadowStrength: Int? = null
+    ) = rememberLauncherHomePaletteForMode(
         isDark = editingDark,
         transparentSurfaces = settings.transparentSurfaces,
         useAmoledInDarkMode = settings.useAmoledInDarkMode,
@@ -265,39 +274,32 @@ fun ThemeEditorScreen(
         wallpaperSwatchIndex = settings.wallpaperSwatchIndex,
         themeContrast = settings.themeContrast,
         themeSurfaceTint = settings.themeSurfaceTint,
-        surfaceOpacityPercent = modeSurfaceOpacity,
+        surfaceOpacityPercent = surfaceOpacity,
         extractedSwatches = activeHomePalette.extractedWallpaperColors,
         wallpaperIsBright = wallpaperIsBright,
-        colorOverrides = keyOverrides,
-        primaryTextOpacityPercent = modePrimaryTextOpacity,
-        secondaryTextOpacityPercent = modeSecondaryTextOpacity,
-        homeTextOpacityPercent = modeHomeTextOpacity,
+        colorOverrides = overrides,
+        primaryTextOpacityPercent = primaryTextOpacity,
+        secondaryTextOpacityPercent = secondaryTextOpacity,
+        homeTextOpacityPercent = homeTextOpacity,
+        homeTextColorMode = homeTextColorMode,
+        homeTextShadowStrengthPercent = homeTextShadowStrength
+    )
+
+    val editingPreviewPalette = rememberEditorModePalette(
+        surfaceOpacity = modeSurfaceOpacity,
+        overrides = keyOverrides,
+        primaryTextOpacity = modePrimaryTextOpacity,
+        secondaryTextOpacity = modeSecondaryTextOpacity,
+        homeTextOpacity = modeHomeTextOpacity,
         homeTextColorMode = modeHomeTextColorMode,
-        homeTextShadowStrengthPercent = modeHomeTextShadowStrength
+        homeTextShadowStrength = modeHomeTextShadowStrength
     )
 
     var isComparingOriginal by remember { mutableStateOf(false) }
 
     // Default unedited palette computed on demand only while Hold-to-Compare is active
     val defaultPreviewPalette = if (isComparingOriginal) {
-        rememberLauncherHomePaletteForMode(
-            isDark = editingDark,
-            transparentSurfaces = settings.transparentSurfaces,
-            useAmoledInDarkMode = settings.useAmoledInDarkMode,
-            themeAccent = settings.themeAccent,
-            themeSchemeStyle = settings.themeSchemeStyle,
-            customAccentColorArgb = settings.customAccentColorArgb,
-            wallpaperSwatchIndex = settings.wallpaperSwatchIndex,
-            themeContrast = settings.themeContrast,
-            themeSurfaceTint = settings.themeSurfaceTint,
-            surfaceOpacityPercent = settings.surfaceOpacityPercent,
-            extractedSwatches = activeHomePalette.extractedWallpaperColors,
-            wallpaperIsBright = wallpaperIsBright,
-            colorOverrides = ThemeColorOverrides(),
-            primaryTextOpacityPercent = null,
-            secondaryTextOpacityPercent = null,
-            homeTextOpacityPercent = null
-        )
+        rememberEditorModePalette(settings.surfaceOpacityPercent, ThemeColorOverrides())
     } else {
         editingPreviewPalette
     }
@@ -656,58 +658,22 @@ fun ThemeEditorScreen(
                                 }
                             }
                         },
-                        onSetModeSurfaceOpacity = { pct, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "modeBgOp:$editingDark" else null)
-                            stateHolder.updateModeSurfaceOpacityPercent(editingDark, pct, debounceSaveMs = debounceMs)
+                        onSetModeSurfaceOpacity = { pct, ms ->
+                            recordUndoPoint(if (ms > 0L) "modeBgOp:$editingDark" else null)
+                            stateHolder.updateModeSurfaceOpacityPercent(editingDark, pct, ms)
                         },
-                        onSetSurfaceBg = { target, ref, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sBg:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceBackgroundTone(editingDark, target, ref, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceText = { target, ref, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sTxt:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceTextTone(editingDark, target, ref, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceSecondaryText = { target, ref, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sSec:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceSecondaryTextTone(editingDark, target, ref, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceAccentText = { target, ref, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sAcc:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceAccentTextTone(editingDark, target, ref, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceBorder = { target, ref, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sBdr:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceBorderTone(editingDark, target, ref, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceTextScale = { target, pct, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sScale:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceTextScalePercent(target, pct, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceCornerRadius = { target, radiusDp, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sRad:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceCornerRadiusDp(target, radiusDp, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceBgOpacity = { target, pct, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sBgOp:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceBackgroundOpacity(editingDark, target, pct, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceTextOpacity = { target, pct, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sTxtOp:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceTextOpacity(editingDark, target, pct, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceSecondaryTextOpacity = { target, pct, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sSecOp:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceSecondaryTextOpacity(editingDark, target, pct, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceAccentTextOpacity = { target, pct, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sAccOp:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceAccentTextOpacity(editingDark, target, pct, debounceSaveMs = debounceMs)
-                        },
-                        onSetSurfaceBorderOpacity = { target, pct, debounceMs ->
-                            recordUndoPoint(if (debounceMs > 0L) "sBdrOp:$editingDark:${target.storageKey}" else null)
-                            stateHolder.updateSurfaceBorderOpacity(editingDark, target, pct, debounceSaveMs = debounceMs)
-                        },
+                        onSetSurfaceBg = { t, r, ms -> recordUndoPoint(if (ms > 0L) "sBg:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceBackgroundTone(editingDark, t, r, ms) },
+                        onSetSurfaceText = { t, r, ms -> recordUndoPoint(if (ms > 0L) "sTxt:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceTextTone(editingDark, t, r, ms) },
+                        onSetSurfaceSecondaryText = { t, r, ms -> recordUndoPoint(if (ms > 0L) "sSec:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceSecondaryTextTone(editingDark, t, r, ms) },
+                        onSetSurfaceAccentText = { t, r, ms -> recordUndoPoint(if (ms > 0L) "sAcc:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceAccentTextTone(editingDark, t, r, ms) },
+                        onSetSurfaceBorder = { t, r, ms -> recordUndoPoint(if (ms > 0L) "sBdr:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceBorderTone(editingDark, t, r, ms) },
+                        onSetSurfaceTextScale = { t, p, ms -> recordUndoPoint(if (ms > 0L) "sScale:${t.storageKey}" else null); stateHolder.updateSurfaceTextScalePercent(t, p, ms) },
+                        onSetSurfaceCornerRadius = { t, d, ms -> recordUndoPoint(if (ms > 0L) "sRad:${t.storageKey}" else null); stateHolder.updateSurfaceCornerRadiusDp(t, d, ms) },
+                        onSetSurfaceBgOpacity = { t, p, ms -> recordUndoPoint(if (ms > 0L) "sBgOp:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceBackgroundOpacity(editingDark, t, p, ms) },
+                        onSetSurfaceTextOpacity = { t, p, ms -> recordUndoPoint(if (ms > 0L) "sTxtOp:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceTextOpacity(editingDark, t, p, ms) },
+                        onSetSurfaceSecondaryTextOpacity = { t, p, ms -> recordUndoPoint(if (ms > 0L) "sSecOp:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceSecondaryTextOpacity(editingDark, t, p, ms) },
+                        onSetSurfaceAccentTextOpacity = { t, p, ms -> recordUndoPoint(if (ms > 0L) "sAccOp:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceAccentTextOpacity(editingDark, t, p, ms) },
+                        onSetSurfaceBorderOpacity = { t, p, ms -> recordUndoPoint(if (ms > 0L) "sBdrOp:$editingDark:${t.storageKey}" else null); stateHolder.updateSurfaceBorderOpacity(editingDark, t, p, ms) },
                         onCopySurfaceStyle = { target ->
                             copyStyleSource = target
                         },

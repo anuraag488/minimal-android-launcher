@@ -223,29 +223,9 @@ internal object ContactDynamicActionsResolver {
             }
         }
 
-        val accountTypesByRawId = loadAccountTypesByRawContactIds(
-            resolver = resolver,
-            rawContactIds = pendingDynamicRows.map { it.rawContactId }
-        )
-        val rawDynamicActions = ArrayList<ContactDynamicAction>(pendingDynamicRows.size)
         val seenDynamicKeys = HashSet<String>()
-        pendingDynamicRows.forEach { row ->
-            val accountType = accountTypesByRawId[row.rawContactId].orEmpty()
-            buildDynamicActionItem(
-                context = context,
-                rowId = row.rowId,
-                mimeType = row.mimeType,
-                accountType = accountType,
-                data1 = row.data1,
-                data3 = row.data3,
-                iconShape = iconShape
-            )?.let { action ->
-                val dedupKey = dynamicActionDedupKey(action)
-                if (seenDynamicKeys.add(dedupKey)) {
-                    rawDynamicActions.add(action)
-                }
-            }
-        }
+        val rawDynamicActions = buildDynamicActionsForRows(context, resolver, pendingDynamicRows, iconShape)
+            .mapNotNull { (_, action) -> action.takeIf { seenDynamicKeys.add(dynamicActionDedupKey(it)) } }
 
         val sortedDynamic = sortDynamicActions(rawDynamicActions)
         ContactActionDetails(
@@ -610,26 +590,7 @@ internal object ContactDynamicActionsResolver {
         }
 
         if (pendingRows.isEmpty()) return emptyMap()
-        val accountTypesByRawId = loadAccountTypesByRawContactIds(
-            resolver = resolver,
-            rawContactIds = pendingRows.map { it.rawContactId }
-        )
-
-        val builtRows = ArrayList<Pair<PendingDynamicRow, ContactDynamicAction>>(pendingRows.size)
-        pendingRows.forEach { row ->
-            val accountType = accountTypesByRawId[row.rawContactId].orEmpty()
-            buildDynamicActionItem(
-                context = context,
-                rowId = row.rowId,
-                mimeType = row.mimeType,
-                accountType = accountType,
-                data1 = row.data1,
-                data3 = row.data3,
-                iconShape = iconShape
-            )?.let { action ->
-                builtRows.add(row to action)
-            }
-        }
+        val builtRows = buildDynamicActionsForRows(context, resolver, pendingRows, iconShape)
 
         val targetIdSet = targetPhoneKeysById.keys
         val grouped = HashMap<Long, MutableList<ContactDynamicAction>>(targetContacts.size)
@@ -662,6 +623,21 @@ internal object ContactDynamicActionsResolver {
         }
 
         return grouped.mapValues { (_, list) -> sortDynamicActions(list) }
+    }
+
+    private fun buildDynamicActionsForRows(
+        context: Context,
+        resolver: ContentResolver,
+        rows: List<PendingDynamicRow>,
+        iconShape: IconShapeOption
+    ): List<Pair<PendingDynamicRow, ContactDynamicAction>> {
+        if (rows.isEmpty()) return emptyList()
+        val accountTypesByRawId = loadAccountTypesByRawContactIds(resolver, rows.map { it.rawContactId })
+        return rows.mapNotNull { row ->
+            val accountType = accountTypesByRawId[row.rawContactId].orEmpty()
+            buildDynamicActionItem(context, row.rowId, row.mimeType, accountType, row.data1, row.data3, iconShape)
+                ?.let { row to it }
+        }
     }
 
     private fun buildDynamicActionItem(

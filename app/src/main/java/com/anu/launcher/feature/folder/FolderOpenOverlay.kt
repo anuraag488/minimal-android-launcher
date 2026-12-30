@@ -590,93 +590,13 @@ fun FolderOpenOverlay(
                                 fontWeight = FontWeight.Medium
                             )
                         } else if (isNotifSmart) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(PillShape)
-                                    .background(overlayPalette.primaryContainer)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_notifications),
-                                    contentDescription = null,
-                                    tint = overlayPalette.onPrimaryContainer,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Live active notifications",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = overlayPalette.onPrimaryContainer
-                                )
-                            }
+                            FolderStatusPill(R.drawable.ic_notifications, "Live active notifications", overlayPalette.primaryContainer, overlayPalette.onPrimaryContainer)
                         } else if (isOtherSmart) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(PillShape)
-                                    .background(overlayPalette.secondaryContainer)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_apps),
-                                    contentDescription = null,
-                                    tint = overlayPalette.onSecondaryContainer,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Uncategorized apps • Not in any folder",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = overlayPalette.onSecondaryContainer
-                                )
-                            }
+                            FolderStatusPill(R.drawable.ic_apps, "Uncategorized apps • Not in any folder", overlayPalette.secondaryContainer, overlayPalette.onSecondaryContainer)
                         } else if (isSmart) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(PillShape)
-                                    .background(overlayPalette.tertiaryContainer)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_star),
-                                    contentDescription = null,
-                                    tint = overlayPalette.onTertiaryContainer,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Frecency • Frequency & recency blend",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = overlayPalette.onTertiaryContainer
-                                )
-                            }
+                            FolderStatusPill(R.drawable.ic_star, "Frecency • Frequency & recency blend", overlayPalette.tertiaryContainer, overlayPalette.onTertiaryContainer)
                         } else if (isLinked) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(PillShape)
-                                    .background(overlayPalette.primaryContainer)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_link),
-                                    contentDescription = null,
-                                    tint = overlayPalette.onPrimaryContainer,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Linked in Home & Drawer",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = overlayPalette.onPrimaryContainer
-                                )
-                            }
+                            FolderStatusPill(R.drawable.ic_link, "Linked in Home & Drawer", overlayPalette.primaryContainer, overlayPalette.onPrimaryContainer)
                         } else if (uninstalledRememberedCount > 0) {
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
@@ -1032,87 +952,39 @@ fun FolderOpenOverlay(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                         if (isSmart) {
+                            @Composable
+                            fun RenderSmartGrid(entries: List<FrequentEntry>) {
+                                SmartFolderEntriesGrid(
+                                    entries, effectiveColumns, folder.id, location, heldFolderTileKey,
+                                    folderIconSize, iconShape, appsByKey, resolvedAppIconByPackage,
+                                    pinnedShortcuts, shortcutIcons, cachedContacts, cachedContactPhotos,
+                                    onDismiss, onLaunchApp, onLaunchPinnedShortcut, onOpenContact,
+                                    launcherState.folders, onOpenSubfolder, onStartFolderDrag,
+                                    onEndFolderDrag, onFirstRowMeasured
+                                )
+                            }
                             if (effectiveShowSections) {
-                                val smartFolders = remember(orderedSmartEntries) {
-                                    orderedSmartEntries.filterIsInstance<FrequentEntry.Folder>()
-                                }
-                                val smartApps = remember(orderedSmartEntries) {
-                                    orderedSmartEntries.filterIsInstance<FrequentEntry.App>()
-                                }
-                                val smartShortcuts = remember(orderedSmartEntries) {
-                                    orderedSmartEntries.filterIsInstance<FrequentEntry.Shortcut>()
-                                }
-                                val smartContacts = remember(orderedSmartEntries) {
-                                    orderedSmartEntries.filterIsInstance<FrequentEntry.Contact>()
-                                }
-                                val sections = buildList<Triple<String, Color, List<FrequentEntry>>> {
-                                    if (smartFolders.isNotEmpty()) add(Triple("Folders", overlayPalette.secondary, smartFolders))
-                                    if (smartApps.isNotEmpty()) add(Triple("Apps", overlayPalette.primary, smartApps))
-                                    if (smartShortcuts.isNotEmpty()) add(Triple("Shortcuts", overlayPalette.tertiary, smartShortcuts))
-                                    if (smartContacts.isNotEmpty()) add(Triple("Contacts", overlayPalette.secondary, smartContacts))
+                                val sections = remember(orderedSmartEntries, overlayPalette) {
+                                    buildList<Triple<String, Color, List<FrequentEntry>>> {
+                                        orderedSmartEntries.filterIsInstance<FrequentEntry.Folder>().takeIf { it.isNotEmpty() }
+                                            ?.let { add(Triple("Folders", overlayPalette.secondary, it)) }
+                                        orderedSmartEntries.filterIsInstance<FrequentEntry.App>().takeIf { it.isNotEmpty() }
+                                            ?.let { add(Triple("Apps", overlayPalette.primary, it)) }
+                                        orderedSmartEntries.filterIsInstance<FrequentEntry.Shortcut>().takeIf { it.isNotEmpty() }
+                                            ?.let { add(Triple("Shortcuts", overlayPalette.tertiary, it)) }
+                                        orderedSmartEntries.filterIsInstance<FrequentEntry.Contact>().takeIf { it.isNotEmpty() }
+                                            ?.let { add(Triple("Contacts", overlayPalette.secondary, it)) }
+                                    }
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     sections.forEachIndexed { idx, (sectionTitle, accentColor, sectionEntries) ->
-                                        if (idx > 0) {
-                                            HorizontalDivider(color = overlayPalette.divider)
-                                        }
-                                        Text(
-                                            text = sectionTitle,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = accentColor,
-                                            modifier = Modifier.padding(start = 2.dp)
-                                        )
-                                        SmartFolderEntriesGrid(
-                                            entries = sectionEntries,
-                                            columns = effectiveColumns,
-                                            folderId = folder.id,
-                                            location = location,
-                                            heldFolderTileKey = heldFolderTileKey,
-                                            folderIconSize = folderIconSize,
-                                            iconShape = iconShape,
-                                            appsByKey = appsByKey,
-                                            appIconByPackage = resolvedAppIconByPackage,
-                                            pinnedShortcuts = pinnedShortcuts,
-                                            shortcutIcons = shortcutIcons,
-                                            cachedContacts = cachedContacts,
-                                            cachedContactPhotos = cachedContactPhotos,
-                                            onDismiss = onDismiss,
-                                            onLaunchApp = onLaunchApp,
-                                            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-                                            onOpenContact = onOpenContact,
-                                            allFolders = launcherState.folders,
-                                            onOpenSubfolder = onOpenSubfolder,
-                                            onStartFolderDrag = onStartFolderDrag,
-                                            onEndFolderDrag = onEndFolderDrag,
-                                            onMeasureFirstRowHeight = onFirstRowMeasured
-                                        )
+                                        if (idx > 0) HorizontalDivider(color = overlayPalette.divider)
+                                        Text(sectionTitle, style = MaterialTheme.typography.labelMedium, color = accentColor, modifier = Modifier.padding(start = 2.dp))
+                                        RenderSmartGrid(sectionEntries)
                                     }
                                 }
                             } else {
-                                SmartFolderEntriesGrid(
-                                    entries = orderedSmartEntries,
-                                    columns = effectiveColumns,
-                                    folderId = folder.id,
-                                    location = location,
-                                    heldFolderTileKey = heldFolderTileKey,
-                                    folderIconSize = folderIconSize,
-                                    iconShape = iconShape,
-                                    appsByKey = appsByKey,
-                                    appIconByPackage = resolvedAppIconByPackage,
-                                    pinnedShortcuts = pinnedShortcuts,
-                                    shortcutIcons = shortcutIcons,
-                                    cachedContacts = cachedContacts,
-                                    cachedContactPhotos = cachedContactPhotos,
-                                    onDismiss = onDismiss,
-                                    onLaunchApp = onLaunchApp,
-                                    onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-                                    onOpenContact = onOpenContact,
-                                    allFolders = launcherState.folders,
-                                    onOpenSubfolder = onOpenSubfolder,
-                                    onStartFolderDrag = onStartFolderDrag,
-                                    onEndFolderDrag = onEndFolderDrag,
-                                            onMeasureFirstRowHeight = onFirstRowMeasured
-                                )
+                                RenderSmartGrid(orderedSmartEntries)
                             }
                         } else {
                             // Live widgets inside this folder
@@ -1184,77 +1056,23 @@ fun FolderOpenOverlay(
                                     }
                                 }
 
-                                if (effectiveShowSections && !isReordering) {
-                                    val tileSections = buildList<Triple<String, Color, List<RegularFolderTile>>> {
-                                        if (sortedSubfolders.isNotEmpty()) {
-                                            add(Triple("Folders", overlayPalette.primary, sortedSubfolders))
-                                        }
-                                        if (sortedApps.isNotEmpty()) {
-                                            add(Triple("Apps", overlayPalette.primary, sortedApps))
-                                        }
-                                        if (sortedShortcuts.isNotEmpty()) {
-                                            add(Triple("Shortcuts", overlayPalette.tertiary, sortedShortcuts))
-                                        }
-                                        if (sortedContacts.isNotEmpty()) {
-                                            add(Triple("Contacts", overlayPalette.secondary, sortedContacts))
-                                        }
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        tileSections.forEachIndexed { idx, (sectionTitle, accentColor, sectionTiles) ->
-                                            if (idx > 0) {
-                                                HorizontalDivider(color = overlayPalette.divider)
-                                            }
-                                            Text(
-                                                text = sectionTitle,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = accentColor,
-                                                modifier = Modifier.padding(start = 2.dp)
-                                            )
-                                            RegularFolderTilesGrid(
-                                                tiles = sectionTiles,
-                                                columns = effectiveColumns,
-                                                folderId = folder.id,
-                                                launcherState = launcherState,
-                                                location = location,
-                                                heldFolderTileKey = heldFolderTileKey,
-                                                isReordering = false,
-                                                selectedReorderToken = null,
-                                                onReorderTileTap = {},
-                                                canDirectDragReorder = canDirectDragReorder,
-                                                folderPopupBoundsProvider = { folderPopupBoundsHolder.rect },
-                                                activeInFolderDragToken = inFolderDragToken,
-                                                onInFolderDragTokenChange = { inFolderDragToken = it },
-                                                onDirectReorderSwap = swapOrMoveTokens,
-                                                folderIconSize = folderIconSize,
-                                                iconShape = iconShape,
-                                                appsByKey = appsByKey,
-                                                appIconByPackage = resolvedAppIconByPackage,
-                                                pinnedShortcuts = pinnedShortcuts,
-                                                shortcutIcons = shortcutIcons,
-                                                cachedContacts = cachedContacts,
-                                                cachedContactPhotos = cachedContactPhotos,
-                                                onDismiss = onDismiss,
-                                                onLaunchApp = onLaunchApp,
-                                                onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-                                                onOpenContact = onOpenContact,
-                                                onOpenSubfolder = onOpenSubfolder,
-                                                onStartFolderDrag = onStartFolderDrag,
-                                                onEndFolderDrag = onEndFolderDrag,
-                                                onMeasureFirstRowHeight = onFirstRowMeasured
-                                            )
-                                        }
-                                    }
-                                } else {
+                                @Composable
+                                fun RenderRegularGrid(
+                                    tiles: List<RegularFolderTile>,
+                                    reordering: Boolean,
+                                    selectedToken: String?,
+                                    onTapReorder: (String) -> Unit
+                                ) {
                                     RegularFolderTilesGrid(
-                                        tiles = sortedUnifiedTiles,
+                                        tiles = tiles,
                                         columns = effectiveColumns,
                                         folderId = folder.id,
                                         launcherState = launcherState,
                                         location = location,
                                         heldFolderTileKey = heldFolderTileKey,
-                                        isReordering = isReordering,
-                                        selectedReorderToken = selectedReorderToken,
-                                        onReorderTileTap = handleTileTapInReorder,
+                                        isReordering = reordering,
+                                        selectedReorderToken = selectedToken,
+                                        onReorderTileTap = onTapReorder,
                                         canDirectDragReorder = canDirectDragReorder,
                                         folderPopupBoundsProvider = { folderPopupBoundsHolder.rect },
                                         activeInFolderDragToken = inFolderDragToken,
@@ -1278,6 +1096,23 @@ fun FolderOpenOverlay(
                                         onMeasureFirstRowHeight = onFirstRowMeasured
                                     )
                                 }
+                                if (effectiveShowSections && !isReordering) {
+                                    val tileSections = buildList<Triple<String, Color, List<RegularFolderTile>>> {
+                                        if (sortedSubfolders.isNotEmpty()) add(Triple("Folders", overlayPalette.primary, sortedSubfolders))
+                                        if (sortedApps.isNotEmpty()) add(Triple("Apps", overlayPalette.primary, sortedApps))
+                                        if (sortedShortcuts.isNotEmpty()) add(Triple("Shortcuts", overlayPalette.tertiary, sortedShortcuts))
+                                        if (sortedContacts.isNotEmpty()) add(Triple("Contacts", overlayPalette.secondary, sortedContacts))
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        tileSections.forEachIndexed { idx, (sectionTitle, accentColor, sectionTiles) ->
+                                            if (idx > 0) HorizontalDivider(color = overlayPalette.divider)
+                                            Text(sectionTitle, style = MaterialTheme.typography.labelMedium, color = accentColor, modifier = Modifier.padding(start = 2.dp))
+                                            RenderRegularGrid(sectionTiles, reordering = false, selectedToken = null, onTapReorder = {})
+                                        }
+                                    }
+                                } else {
+                                    RenderRegularGrid(sortedUnifiedTiles, isReordering, selectedReorderToken, handleTileTapInReorder)
+                                }
                             }
                         }
                         }
@@ -1288,5 +1123,18 @@ fun FolderOpenOverlay(
             }
             }
         }
+    }
+}
+
+@Composable
+private fun FolderStatusPill(iconRes: Int, text: String, containerColor: Color, contentColor: Color) {
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clip(PillShape).background(containerColor).padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Icon(painter = painterResource(iconRes), contentDescription = null, tint = contentColor, modifier = Modifier.size(13.dp))
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(text = text, style = MaterialTheme.typography.labelSmall, color = contentColor)
     }
 }

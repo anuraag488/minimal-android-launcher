@@ -341,30 +341,10 @@ private fun LauncherAppMenuOverlay(
         onOpenInStore = { callbacks.onOpenInStore(target.app) },
         onUninstall = { callbacks.onUninstallApp(target.app) },
         isPinnedInDrawer = launcherState.isAppPinnedInDrawer(target.app.key),
-        onTogglePinInDrawer = {
-            val pinned = stateHolder.togglePinAppInDrawer(target.app.key)
-            callbacks.onShowToast(
-                if (pinned) "Added '${target.app.label}' to Favourites"
-                else "Removed '${target.app.label}' from Favourites"
-            )
-        },
-        onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
-            { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) }
-        } else {
-            null
-        },
+        onTogglePinInDrawer = { toggleFavouriteWithToast(target.app.label, callbacks) { stateHolder.togglePinAppInDrawer(target.app.key) } },
+        onReorderPinnedItems = reorderPinnedDrawerAction(launcherState, ui),
         isHiddenInDrawer = launcherState.isAppHiddenInDrawer(target.app.key),
-        onToggleHideInDrawer = if (target.isInDrawer) {
-            {
-                val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forApp(target.app.key))
-                callbacks.onShowToast(
-                    if (hidden) "Hidden '${target.app.label}' from App Drawer"
-                    else "Unhidden '${target.app.label}' in App Drawer"
-                )
-            }
-        } else {
-            null
-        },
+        onToggleHideInDrawer = toggleHideDrawerAction(target.isInDrawer, DrawerHiddenItemKeys.forApp(target.app.key), target.app.label, stateHolder, callbacks),
         isLockedApp = launcherState.isAppLocked(target.app.key),
         onToggleLockApp = {
             val app = target.app
@@ -383,17 +363,7 @@ private fun LauncherAppMenuOverlay(
                 callbacks.onShowToast("Locked '${app.label}'")
             }
         },
-        onResetUsage = run {
-            val appKey = target.app.key
-            if (launcherState.hasActiveUsage(appKey)) {
-                {
-                    stateHolder.resetItemUsage(appKey)
-                    callbacks.onShowToast("Reset usage for '${target.app.label}'")
-                }
-            } else {
-                null
-            }
-        },
+        onResetUsage = resetUsageAction(launcherState.hasActiveUsage(target.app.key), target.app.key, target.app.label, stateHolder, callbacks),
         isEditLocked = launcherState.settings.lockLayoutEditing
     )
 }
@@ -738,42 +708,14 @@ private fun LauncherContactMenuOverlay(
             null
         },
         isPinnedInDrawer = launcherState.isContactPinnedInDrawer(contact.lookupKey),
-        onTogglePinInDrawer = {
-            val pinned = stateHolder.togglePinContactInDrawer(contact)
-            callbacks.onShowToast(
-                if (pinned) "Added '${contact.displayName}' to Favourites"
-                else "Removed '${contact.displayName}' from Favourites"
-            )
-        },
-        onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
-            { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) }
-        } else {
-            null
-        },
+        onTogglePinInDrawer = { toggleFavouriteWithToast(contact.displayName, callbacks) { stateHolder.togglePinContactInDrawer(contact) } },
+        onReorderPinnedItems = reorderPinnedDrawerAction(launcherState, ui),
         isHiddenInDrawer = launcherState.isContactHiddenInDrawer(contact.lookupKey),
-        onToggleHideInDrawer = if (
-            target.homeItemId == null &&
-            target.folderId == null &&
-            launcherState.isContactInDrawer(contact.lookupKey)
-        ) {
-            {
-                val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forContact(contact.lookupKey))
-                callbacks.onShowToast(
-                    if (hidden) "Hidden '${contact.displayName}' from App Drawer"
-                    else "Unhidden '${contact.displayName}' in App Drawer"
-                )
-            }
-        } else {
-            null
-        },
-        onResetUsage = if (isTransientFrequent || !isInFrequent) {
-            null
-        } else {
-            {
-                stateHolder.resetItemUsage(usageKey)
-                callbacks.onShowToast("Reset usage for '${contact.displayName}'")
-            }
-        },
+        onToggleHideInDrawer = toggleHideDrawerAction(
+            target.homeItemId == null && target.folderId == null && launcherState.isContactInDrawer(contact.lookupKey),
+            DrawerHiddenItemKeys.forContact(contact.lookupKey), contact.displayName, stateHolder, callbacks
+        ),
+        onResetUsage = resetUsageAction(!isTransientFrequent && isInFrequent, usageKey, contact.displayName, stateHolder, callbacks),
         isEditLocked = launcherState.settings.lockLayoutEditing
     )
 }
@@ -929,59 +871,57 @@ private fun LauncherShortcutMenuOverlay(
                 ui.openDialog(LauncherDialog.DeleteShortcutConfirm(sc.id))
             },
             isPinnedInDrawer = launcherState.isShortcutPinnedInDrawer(sc.id),
-            onTogglePinInDrawer = {
-                val pinned = stateHolder.togglePinShortcutInDrawer(sc.id)
-                callbacks.onShowToast(
-                    if (pinned) "Added '${sc.label}' to Favourites"
-                    else "Removed '${sc.label}' from Favourites"
-                )
-            },
-            onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
-                { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) }
-            } else {
-                null
-            },
+            onTogglePinInDrawer = { toggleFavouriteWithToast(sc.label, callbacks) { stateHolder.togglePinShortcutInDrawer(sc.id) } },
+            onReorderPinnedItems = reorderPinnedDrawerAction(launcherState, ui),
             isHiddenInDrawer = launcherState.isShortcutHiddenInDrawer(sc.id),
-            onToggleHideInDrawer = if (
-                target.isInDrawer &&
-                launcherState.isShortcutInDrawer(sc.id)
-            ) {
-                {
-                    val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forShortcut(sc.id))
-                    callbacks.onShowToast(
-                        if (hidden) "Hidden '${sc.label}' from App Drawer"
-                        else "Unhidden '${sc.label}' in App Drawer"
-                    )
-                }
-            } else {
-                null
-            },
-            onResetUsage = if (target.isFrequentOnly && target.homeItemId == null && target.folderId == null && !target.isInDrawer) {
-                null
-            } else {
+            onToggleHideInDrawer = toggleHideDrawerAction(
+                target.isInDrawer && launcherState.isShortcutInDrawer(sc.id),
+                DrawerHiddenItemKeys.forShortcut(sc.id), sc.label, stateHolder, callbacks
+            ),
+            onResetUsage = run {
+                val allowReset = !(target.isFrequentOnly && target.homeItemId == null && target.folderId == null && !target.isInDrawer)
                 val scUsageKey = UsageKeys.forShortcut(sc.id)
-                if (launcherState.hasActiveUsage(scUsageKey)) {
-                    {
-                        stateHolder.resetItemUsage(scUsageKey)
-                        callbacks.onShowToast("Reset usage for '${sc.label}'")
-                    }
-                } else {
-                    null
-                }
+                resetUsageAction(allowReset && launcherState.hasActiveUsage(scUsageKey), scUsageKey, sc.label, stateHolder, callbacks)
             },
-            onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) {
-                callbacks.onOpenAccessibilitySettings
-            } else {
-                null
-            },
-            onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsNotificationAccess == true && !hasNotificationAccess) {
-                callbacks.onOpenNotificationAccessSettings
-            } else {
-                null
-            },
+            onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) callbacks.onOpenAccessibilitySettings else null,
+            onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsNotificationAccess == true && !hasNotificationAccess) callbacks.onOpenNotificationAccessSettings else null,
             isEditLocked = launcherState.settings.lockLayoutEditing
         )
     }
 }
+
+private inline fun toggleFavouriteWithToast(label: String, callbacks: LauncherActivityCallbacks, toggle: () -> Boolean) {
+    val pinned = toggle()
+    callbacks.onShowToast(if (pinned) "Added '$label' to Favourites" else "Removed '$label' from Favourites")
+}
+
+private fun reorderPinnedDrawerAction(launcherState: com.anu.launcher.model.LauncherState, ui: LauncherUiState): (() -> Unit)? =
+    if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) ({ ui.openDialog(LauncherDialog.ReorderPinnedDrawer) }) else null
+
+private fun toggleHideDrawerAction(
+    enabled: Boolean,
+    hiddenKey: String,
+    label: String,
+    stateHolder: LauncherStateHolder,
+    callbacks: LauncherActivityCallbacks
+): (() -> Unit)? = if (enabled) {
+    {
+        val hidden = stateHolder.toggleHideDrawerItem(hiddenKey)
+        callbacks.onShowToast(if (hidden) "Hidden '$label' from App Drawer" else "Unhidden '$label' in App Drawer")
+    }
+} else null
+
+private fun resetUsageAction(
+    enabled: Boolean,
+    usageKey: String,
+    label: String,
+    stateHolder: LauncherStateHolder,
+    callbacks: LauncherActivityCallbacks
+): (() -> Unit)? = if (enabled) {
+    {
+        stateHolder.resetItemUsage(usageKey)
+        callbacks.onShowToast("Reset usage for '$label'")
+    }
+} else null
 
 

@@ -374,35 +374,20 @@ internal fun MessagingConversationSection(
                         !msg.senderName.equals(conversationTitle, ignoreCase = true)
                 }
 
-                if (msg.isFromSelf) {
-                    OutgoingMessageBubbleRow(
-                        msg = msg,
-                        showSenderHeader = showSenderHeader,
-                        isContinuation = isContinuation,
-                        timestampText = timestampText,
-                        mainBubbleRadius = mainBubbleRadius,
-                        contBubbleRadius = contBubbleRadius,
-                        tailBubbleRadius = tailBubbleRadius,
-                        attachmentCornerRadius = attachmentCornerRadius,
-                        headerScale = headerScale,
-                        palette = palette
-                    )
-                } else {
-                    IncomingMessageBubbleRow(
-                        msg = msg,
-                        isGroupConversation = isGroupConversation,
-                        showSenderHeader = showSenderHeader,
-                        isContinuation = isContinuation,
-                        timestampText = timestampText,
-                        mainBubbleRadius = mainBubbleRadius,
-                        contBubbleRadius = contBubbleRadius,
-                        tailBubbleRadius = tailBubbleRadius,
-                        attachmentCornerRadius = attachmentCornerRadius,
-                        headerScale = headerScale,
-                        senderAvatarDp = senderAvatarDp,
-                        palette = palette
-                    )
-                }
+                ConversationMessageBubbleRow(
+                    msg = msg,
+                    isGroupConversation = isGroupConversation,
+                    showSenderHeader = showSenderHeader,
+                    isContinuation = isContinuation,
+                    timestampText = timestampText,
+                    mainBubbleRadius = mainBubbleRadius,
+                    contBubbleRadius = contBubbleRadius,
+                    tailBubbleRadius = tailBubbleRadius,
+                    attachmentCornerRadius = attachmentCornerRadius,
+                    headerScale = headerScale,
+                    senderAvatarDp = senderAvatarDp,
+                    palette = palette
+                )
             }
         }
     }
@@ -438,62 +423,7 @@ private fun ConversationExpandToggleChip(
 }
 
 @Composable
-private fun OutgoingMessageBubbleRow(
-    msg: NotificationMessageItem,
-    showSenderHeader: Boolean,
-    isContinuation: Boolean,
-    timestampText: String?,
-    mainBubbleRadius: Dp,
-    contBubbleRadius: Dp,
-    tailBubbleRadius: Dp,
-    attachmentCornerRadius: Dp,
-    headerScale: Float,
-    palette: LauncherPalette
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp),
-        horizontalArrangement = Arrangement.End
-    ) {
-        val outShape = remember(mainBubbleRadius, contBubbleRadius, tailBubbleRadius, isContinuation) {
-            RoundedCornerShape(
-                topStart = mainBubbleRadius,
-                topEnd = if (isContinuation) contBubbleRadius else mainBubbleRadius,
-                bottomStart = mainBubbleRadius,
-                bottomEnd = tailBubbleRadius
-            )
-        }
-        Column(
-            modifier = Modifier
-                .clip(outShape)
-                .background(palette.outgoingBubbleSurface)
-                .border(0.75.dp, palette.outgoingBubbleBorder, outShape)
-                .padding(horizontal = 9.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.End
-        ) {
-            if (showSenderHeader) {
-                Text(
-                    text = "You",
-                    style = MaterialTheme.typography.labelSmall.scaledBy(headerScale),
-                    color = palette.onPrimaryContainer,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(1.dp))
-            }
-            MessageBubbleBody(
-                message = msg,
-                timestampText = timestampText,
-                alignEnd = true,
-                textColor = palette.onPrimaryContainer,
-                attachmentCornerRadius = attachmentCornerRadius
-            )
-        }
-    }
-}
-
-@Composable
-private fun IncomingMessageBubbleRow(
+private fun ConversationMessageBubbleRow(
     msg: NotificationMessageItem,
     isGroupConversation: Boolean,
     showSenderHeader: Boolean,
@@ -507,64 +437,55 @@ private fun IncomingMessageBubbleRow(
     senderAvatarDp: Dp,
     palette: LauncherPalette
 ) {
-    val effectiveBubbleBg = remember(palette.cardSurfaceSubtle, palette.dialogSurface) {
-        ColorMath.compositeOver(palette.cardSurfaceSubtle, palette.dialogSurface.copy(alpha = 1f))
-    }
-    val bubbleIsDark = remember(effectiveBubbleBg) {
-        ColorMath.wcagLuminance(effectiveBubbleBg) < 0.42f
-    }
-    val accent = remember(msg.senderName, bubbleIsDark, effectiveBubbleBg, palette.contrastLevel) {
-        val base = senderAccentColor(msg.senderName, bubbleIsDark)
-        val minRatio = when (palette.contrastLevel) {
-            ThemeContrastOption.STANDARD -> 4.5f
-            ThemeContrastOption.MEDIUM -> 5.6f
-            ThemeContrastOption.HIGH -> 7.0f
+    val isSelf = msg.isFromSelf
+    val incomingAccent = if (isSelf) {
+        palette.onPrimaryContainer
+    } else {
+        val effectiveBubbleBg = remember(palette.cardSurfaceSubtle, palette.dialogSurface) {
+            ColorMath.compositeOver(palette.cardSurfaceSubtle, palette.dialogSurface.copy(alpha = 1f))
         }
-        ColorMath.ensureContrast(
-            foreground = base,
-            background = effectiveBubbleBg,
-            minRatio = minRatio,
-            preferLighter = bubbleIsDark
-        )
+        val bubbleIsDark = remember(effectiveBubbleBg) { ColorMath.wcagLuminance(effectiveBubbleBg) < 0.42f }
+        remember(msg.senderName, bubbleIsDark, effectiveBubbleBg, palette.contrastLevel) {
+            val minRatio = when (palette.contrastLevel) {
+                ThemeContrastOption.STANDARD -> 4.5f
+                ThemeContrastOption.MEDIUM -> 5.6f
+                ThemeContrastOption.HIGH -> 7.0f
+            }
+            ColorMath.ensureContrast(senderAccentColor(msg.senderName, bubbleIsDark), effectiveBubbleBg, minRatio, bubbleIsDark)
+        }
     }
-    val bubbleShape = remember(mainBubbleRadius, contBubbleRadius, tailBubbleRadius, isContinuation) {
-        RoundedCornerShape(
-            topStart = if (isContinuation) contBubbleRadius else tailBubbleRadius,
-            topEnd = mainBubbleRadius,
-            bottomStart = mainBubbleRadius,
-            bottomEnd = mainBubbleRadius
-        )
+    val bubbleShape = remember(isSelf, mainBubbleRadius, contBubbleRadius, tailBubbleRadius, isContinuation) {
+        if (isSelf) {
+            RoundedCornerShape(mainBubbleRadius, if (isContinuation) contBubbleRadius else mainBubbleRadius, tailBubbleRadius, mainBubbleRadius)
+        } else {
+            RoundedCornerShape(if (isContinuation) contBubbleRadius else tailBubbleRadius, mainBubbleRadius, mainBubbleRadius, mainBubbleRadius)
+        }
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(end = 14.dp),
+            .padding(start = if (isSelf) 24.dp else 0.dp, end = if (isSelf) 0.dp else 14.dp),
+        horizontalArrangement = if (isSelf) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Top
     ) {
-        if (isGroupConversation) {
-            GroupMessageSenderAvatar(
-                msg = msg,
-                isContinuation = isContinuation,
-                senderAvatarDp = senderAvatarDp,
-                accent = accent,
-                headerScale = headerScale
-            )
+        if (!isSelf && isGroupConversation) {
+            GroupMessageSenderAvatar(msg, isContinuation, senderAvatarDp, incomingAccent, headerScale)
             Spacer(modifier = Modifier.width(6.dp))
         }
-
         Column(
             modifier = Modifier
                 .clip(bubbleShape)
-                .background(palette.cardSurfaceSubtle)
-                .border(0.75.dp, palette.borderSubtle, bubbleShape)
-                .padding(horizontal = 9.dp, vertical = 6.dp)
+                .background(if (isSelf) palette.outgoingBubbleSurface else palette.cardSurfaceSubtle)
+                .border(0.75.dp, if (isSelf) palette.outgoingBubbleBorder else palette.borderSubtle, bubbleShape)
+                .padding(horizontal = 9.dp, vertical = 6.dp),
+            horizontalAlignment = if (isSelf) Alignment.End else Alignment.Start
         ) {
             if (showSenderHeader) {
                 Text(
-                    text = msg.senderName,
+                    text = if (isSelf) "You" else msg.senderName,
                     style = MaterialTheme.typography.labelSmall.scaledBy(headerScale),
-                    color = accent,
+                    color = incomingAccent,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -574,8 +495,8 @@ private fun IncomingMessageBubbleRow(
             MessageBubbleBody(
                 message = msg,
                 timestampText = timestampText,
-                alignEnd = false,
-                textColor = palette.textPrimary,
+                alignEnd = isSelf,
+                textColor = if (isSelf) palette.onPrimaryContainer else palette.textPrimary,
                 attachmentCornerRadius = attachmentCornerRadius
             )
         }

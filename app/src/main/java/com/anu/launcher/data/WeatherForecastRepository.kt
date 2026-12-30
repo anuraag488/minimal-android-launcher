@@ -126,79 +126,27 @@ private data class ForecastOpenMeteoResponse(
     val daily: ForecastOpenMeteoDailyDto? = null
 )
 
-@Serializable
-private data class ForecastGoogleErrorEnvelope(val error: ForecastGoogleErrorDetail? = null)
-
-@Serializable
-private data class ForecastGoogleErrorDetail(val message: String? = null)
-
-@Serializable
-private data class ForecastGoogleIntervalDto(val startTime: String? = null)
-
-@Serializable
-private data class ForecastGoogleDateDto(
-    val year: Int? = null,
-    val month: Int? = null,
-    val day: Int? = null
-)
-
-@Serializable
-private data class ForecastGoogleDegreesDto(val degrees: Double? = null)
-
-@Serializable
-private data class ForecastGoogleDescDto(val text: String? = null)
-
-@Serializable
-private data class ForecastGoogleConditionDto(
-    val description: ForecastGoogleDescDto? = null,
-    val type: String? = null
-)
-
-@Serializable
-private data class ForecastGoogleProbDto(val percent: Int? = null)
-
-@Serializable
-private data class ForecastGoogleQpfDto(val quantity: Double? = null, val unit: String? = null)
-
-@Serializable
-private data class ForecastGooglePrecipDto(
-    val probability: ForecastGoogleProbDto? = null,
-    val qpf: ForecastGoogleQpfDto? = null
-)
-
-@Serializable
-private data class ForecastGoogleWindSpeedDto(val value: Double? = null, val unit: String? = null)
-
-@Serializable
-private data class ForecastGoogleWindDirDto(val degrees: Int? = null)
-
-@Serializable
-private data class ForecastGoogleWindDto(
-    val speed: ForecastGoogleWindSpeedDto? = null,
-    val gust: ForecastGoogleWindSpeedDto? = null,
-    val direction: ForecastGoogleWindDirDto? = null
-)
-
-@Serializable
-private data class ForecastGooglePressureDto(val meanSeaLevelMillibars: Double? = null)
-
-@Serializable
-private data class ForecastGoogleVisibilityDto(val distance: Double? = null, val unit: String? = null)
-
-@Serializable
-private data class ForecastGoogleSunEventsDto(
-    val sunriseTime: String? = null,
-    val sunsetTime: String? = null
-)
+@Serializable private data class ForecastGoogleIntervalDto(val startTime: String? = null)
+@Serializable private data class ForecastGoogleDateDto(val year: Int? = null, val month: Int? = null, val day: Int? = null)
+@Serializable private data class ForecastGoogleQpfDto(val quantity: Double? = null, val unit: String? = null)
+@Serializable private data class ForecastGooglePrecipDto(val probability: GoogleWeatherProbDto? = null, val qpf: ForecastGoogleQpfDto? = null)
+@Serializable private data class ForecastGoogleWindDirDto(val degrees: Int? = null)
+@Serializable private data class ForecastGoogleWindDto(val speed: GoogleWeatherWindSpeedDto? = null, val gust: GoogleWeatherWindSpeedDto? = null, val direction: ForecastGoogleWindDirDto? = null)
+@Serializable private data class ForecastGooglePressureDto(val meanSeaLevelMillibars: Double? = null)
+@Serializable private data class ForecastGoogleVisibilityDto(val distance: Double? = null, val unit: String? = null)
+@Serializable private data class ForecastGoogleHoursResponse(val forecastHours: List<ForecastGoogleHourDto> = emptyList())
+@Serializable private data class ForecastGoogleDaysResponse(val forecastDays: List<ForecastGoogleDayDto> = emptyList())
+@Serializable private data class ForecastOwmHourlyResponse(val data: List<ForecastOwmHourItemDto> = emptyList())
+@Serializable private data class ForecastOwmDailyResponse(val data: List<ForecastOwmDayItemDto> = emptyList())
 
 @Serializable
 private data class ForecastGoogleHourDto(
     val interval: ForecastGoogleIntervalDto? = null,
     val isDaytime: Boolean? = null,
-    val weatherCondition: ForecastGoogleConditionDto? = null,
-    val temperature: ForecastGoogleDegreesDto? = null,
-    val feelsLikeTemperature: ForecastGoogleDegreesDto? = null,
-    val dewPoint: ForecastGoogleDegreesDto? = null,
+    val weatherCondition: GoogleWeatherConditionDto? = null,
+    val temperature: GoogleWeatherDegreesDto? = null,
+    val feelsLikeTemperature: GoogleWeatherDegreesDto? = null,
+    val dewPoint: GoogleWeatherDegreesDto? = null,
     val relativeHumidity: Int? = null,
     val uvIndex: Int? = null,
     val cloudCover: Int? = null,
@@ -209,13 +157,8 @@ private data class ForecastGoogleHourDto(
 )
 
 @Serializable
-private data class ForecastGoogleHoursResponse(
-    val forecastHours: List<ForecastGoogleHourDto> = emptyList()
-)
-
-@Serializable
 private data class ForecastGoogleDayPartDto(
-    val weatherCondition: ForecastGoogleConditionDto? = null,
+    val weatherCondition: GoogleWeatherConditionDto? = null,
     val precipitation: ForecastGooglePrecipDto? = null,
     val wind: ForecastGoogleWindDto? = null,
     val uvIndex: Int? = null
@@ -225,27 +168,11 @@ private data class ForecastGoogleDayPartDto(
 private data class ForecastGoogleDayDto(
     val interval: ForecastGoogleIntervalDto? = null,
     val displayDate: ForecastGoogleDateDto? = null,
-    val sunEvents: ForecastGoogleSunEventsDto? = null,
+    val sunEvents: GoogleSunEventsDto? = null,
     val daytimeForecast: ForecastGoogleDayPartDto? = null,
     val nighttimeForecast: ForecastGoogleDayPartDto? = null,
-    val maxTemperature: ForecastGoogleDegreesDto? = null,
-    val minTemperature: ForecastGoogleDegreesDto? = null
-)
-
-@Serializable
-private data class ForecastGoogleDaysResponse(
-    val forecastDays: List<ForecastGoogleDayDto> = emptyList()
-)
-
-@Serializable
-private data class ForecastOwmErrorEnvelope(val message: String? = null)
-
-@Serializable
-private data class ForecastOwmWeatherDto(
-    val id: Int? = null,
-    val main: String? = null,
-    val description: String? = null,
-    val icon: String? = null
+    val maxTemperature: GoogleWeatherDegreesDto? = null,
+    val minTemperature: GoogleWeatherDegreesDto? = null
 )
 
 @Serializable
@@ -263,18 +190,7 @@ private data class ForecastOwmHourItemDto(
     val wind_deg: Double? = null,
     val wind_gust: Double? = null,
     val pop: Double? = null,
-    val weather: List<ForecastOwmWeatherDto> = emptyList()
-)
-
-@Serializable
-private data class ForecastOwmHourlyResponse(
-    val data: List<ForecastOwmHourItemDto> = emptyList()
-)
-
-@Serializable
-private data class ForecastOwmDailyTempDto(
-    val min: Double? = null,
-    val max: Double? = null
+    val weather: List<OwmWeatherConditionDto> = emptyList()
 )
 
 @Serializable
@@ -282,17 +198,12 @@ private data class ForecastOwmDayItemDto(
     val dt: Long? = null,
     val sunrise: Long? = null,
     val sunset: Long? = null,
-    val temp: ForecastOwmDailyTempDto? = null,
+    val temp: OwmDailyTempDto? = null,
     val wind_speed: Double? = null,
     val uvi: Double? = null,
     val pop: Double? = null,
     val rain: Double? = null,
-    val weather: List<ForecastOwmWeatherDto> = emptyList()
-)
-
-@Serializable
-private data class ForecastOwmDailyResponse(
-    val data: List<ForecastOwmDayItemDto> = emptyList()
+    val weather: List<OwmWeatherConditionDto> = emptyList()
 )
 
 object WeatherForecastRepository {
@@ -354,14 +265,28 @@ object WeatherForecastRepository {
 
     private fun formatVisibilityMeters(meters: Double?, useImperial: Boolean): String? {
         val m = meters?.takeIf { it.isFinite() && it > 0.0 } ?: return null
-        return if (useImperial) {
-            val miles = m / 1609.344
-            if (miles >= 10.0) "${miles.roundToInt()} mi" else String.format(Locale.US, "%.1f mi", miles)
-        } else {
-            val km = m / 1000.0
-            if (km >= 10.0) "${km.roundToInt()} km" else String.format(Locale.US, "%.1f km", km)
-        }
+        val v = if (useImperial) m / 1609.344 else m / 1000.0
+        val unit = if (useImperial) "mi" else "km"
+        return if (v >= 10.0) "${v.roundToInt()} $unit" else String.format(Locale.US, "%.1f %s", v, unit)
     }
+
+    private fun httpGetQuietly(urlStr: String, timeoutMs: Int = 9_000): HttpResponse? = try {
+        WeatherRepository.httpGet(urlStr, connectTimeoutMs = timeoutMs, readTimeoutMs = timeoutMs)
+    } catch (t: Throwable) {
+        if (t is CancellationException) throw t
+        null
+    }
+
+    private fun loadedForecast(
+        provider: WeatherProviderOption,
+        unitSymbol: String,
+        extras: CurrentForecastExtras,
+        hourly: List<HourlyForecastPoint>,
+        daily: List<DailyForecastPoint>,
+        fetchedAtMillis: Long = System.currentTimeMillis()
+    ): WeatherForecastUiState.Loaded = WeatherForecastUiState.Loaded(
+        WeatherExtendedForecast(provider.label, unitSymbol, extras, hourly.take(24), daily.take(7), fetchedAtMillis)
+    )
 
     suspend fun fetchExtendedForecast(
         provider: WeatherProviderOption,
@@ -577,16 +502,7 @@ object WeatherForecastRepository {
             sunsetEpochMillis = today?.sunsetEpochMillis
         )
 
-        return WeatherForecastUiState.Loaded(
-            WeatherExtendedForecast(
-                providerLabel = WeatherProviderOption.OPEN_METEO.label,
-                unitSymbol = unitSymbol,
-                currentExtras = extras,
-                hourly = hourly,
-                daily = daily,
-                fetchedAtMillis = nowMs
-            )
-        )
+        return loadedForecast(WeatherProviderOption.OPEN_METEO, unitSymbol, extras, hourly, daily, nowMs)
     }
 
     private suspend fun fetchGoogleForecast(
@@ -626,27 +542,13 @@ object WeatherForecastRepository {
             .build()
             .toString()
 
-        val hoursDeferred = async(Dispatchers.IO) {
-            try {
-                WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000)
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                null
-            }
-        }
-        val daysDeferred = async(Dispatchers.IO) {
-            try {
-                WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000)
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                null
-            }
-        }
+        val hoursDeferred = async(Dispatchers.IO) { httpGetQuietly(hoursUrl) }
+        val daysDeferred = async(Dispatchers.IO) { httpGetQuietly(daysUrl) }
 
         val hoursRes = hoursDeferred.await()
         val daysRes = daysDeferred.await()
 
-        fun formatGoogleCondition(cond: ForecastGoogleConditionDto?): Pair<String, String?> {
+        fun formatGoogleCondition(cond: GoogleWeatherConditionDto?): Pair<String, String?> {
             val text = cond?.description?.text?.trim().orEmpty().ifEmpty {
                 cond?.type?.replace('_', ' ')?.lowercase()?.replaceFirstChar { it.uppercase() }.orEmpty()
             }.ifEmpty { "Forecast" }
@@ -654,7 +556,7 @@ object WeatherForecastRepository {
             return text to type
         }
 
-        fun formatGoogleWind(ws: ForecastGoogleWindSpeedDto?): String? {
+        fun formatGoogleWind(ws: GoogleWeatherWindSpeedDto?): String? {
             val v = ws?.value?.takeIf { it.isFinite() } ?: return null
             val u = if (ws.unit == "MILES_PER_HOUR") "mph" else "km/h"
             return "${v.roundToInt()} $u"
@@ -735,7 +637,7 @@ object WeatherForecastRepository {
             val errResp = listOfNotNull(hoursRes, daysRes).firstOrNull { it.code !in 200..299 }
             val apiMsg = errResp?.let { resp ->
                 WeatherRepository.sanitizeErrorMessage(
-                    runCatching { LauncherJson.decodeFromString<ForecastGoogleErrorEnvelope>(resp.body).error?.message }.getOrNull(),
+                    runCatching { LauncherJson.decodeFromString<GoogleWeatherErrorEnvelope>(resp.body).error?.message }.getOrNull(),
                     apiKey
                 ) ?: "Google Weather forecast error (HTTP ${resp.code})"
             }
@@ -761,16 +663,7 @@ object WeatherForecastRepository {
             sunsetEpochMillis = today?.sunsetEpochMillis
         )
 
-        WeatherForecastUiState.Loaded(
-            WeatherExtendedForecast(
-                providerLabel = WeatherProviderOption.GOOGLE.label,
-                unitSymbol = unitSymbol,
-                currentExtras = extras,
-                hourly = hourly.take(24),
-                daily = daily.take(7),
-                fetchedAtMillis = System.currentTimeMillis()
-            )
-        )
+        loadedForecast(WeatherProviderOption.GOOGLE, unitSymbol, extras, hourly, daily)
     }
 
     private suspend fun fetchOpenWeatherForecast(
@@ -808,22 +701,8 @@ object WeatherForecastRepository {
             .build()
             .toString()
 
-        val hoursDeferred = async(Dispatchers.IO) {
-            try {
-                WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000)
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                null
-            }
-        }
-        val daysDeferred = async(Dispatchers.IO) {
-            try {
-                WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000)
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                null
-            }
-        }
+        val hoursDeferred = async(Dispatchers.IO) { httpGetQuietly(hoursUrl) }
+        val daysDeferred = async(Dispatchers.IO) { httpGetQuietly(daysUrl) }
 
         val hoursRes = hoursDeferred.await()
         val daysRes = daysDeferred.await()
@@ -915,7 +794,7 @@ object WeatherForecastRepository {
             val errResp = listOfNotNull(hoursRes, daysRes).firstOrNull { it.code !in 200..299 }
             val apiMsg = errResp?.let { resp ->
                 WeatherRepository.sanitizeErrorMessage(
-                    runCatching { LauncherJson.decodeFromString<ForecastOwmErrorEnvelope>(resp.body).message }.getOrNull(),
+                    runCatching { LauncherJson.decodeFromString<OwmErrorEnvelope>(resp.body).message }.getOrNull(),
                     apiKey
                 ) ?: "OpenWeather forecast error (HTTP ${resp.code})"
             }
@@ -937,15 +816,6 @@ object WeatherForecastRepository {
             sunsetEpochMillis = today?.sunsetEpochMillis
         )
 
-        WeatherForecastUiState.Loaded(
-            WeatherExtendedForecast(
-                providerLabel = WeatherProviderOption.OPEN_WEATHER_MAP.label,
-                unitSymbol = unitSymbol,
-                currentExtras = extras,
-                hourly = hourly.take(24),
-                daily = daily.take(7),
-                fetchedAtMillis = System.currentTimeMillis()
-            )
-        )
+        loadedForecast(WeatherProviderOption.OPEN_WEATHER_MAP, unitSymbol, extras, hourly, daily)
     }
 }

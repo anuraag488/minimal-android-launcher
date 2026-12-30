@@ -441,29 +441,17 @@ internal fun SavedThemePreset.sanitized(): SavedThemePreset = copy(
     config = config.sanitized()
 )
 
+private fun Int?.coerceTextOpacity(): Int? =
+    this?.coerceIn(ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT)
+
 private fun ThemeModeAdjustments.sanitized(): ThemeModeAdjustments = copy(
     colorOverrides = colorOverrides.sanitized(),
     surfaceColorOverrides = surfaceColorOverrides.withoutSharedMetrics().sanitized(),
-    surfaceOpacityPercent = surfaceOpacityPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-    ),
-    primaryTextOpacityPercent = primaryTextOpacityPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
-    ),
-    secondaryTextOpacityPercent = secondaryTextOpacityPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
-    ),
-    homeTextOpacityPercent = homeTextOpacityPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
-    ),
-    homeTextShadowStrengthPercent = homeTextShadowStrengthPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_HOME_TEXT_SHADOW_PERCENT,
-        ThemeAppearanceConfig.MAX_HOME_TEXT_SHADOW_PERCENT
-    )
+    surfaceOpacityPercent = surfaceOpacityPercent?.coerceIn(ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT),
+    primaryTextOpacityPercent = primaryTextOpacityPercent.coerceTextOpacity(),
+    secondaryTextOpacityPercent = secondaryTextOpacityPercent.coerceTextOpacity(),
+    homeTextOpacityPercent = homeTextOpacityPercent.coerceTextOpacity(),
+    homeTextShadowStrengthPercent = homeTextShadowStrengthPercent?.coerceIn(ThemeAppearanceConfig.MIN_HOME_TEXT_SHADOW_PERCENT, ThemeAppearanceConfig.MAX_HOME_TEXT_SHADOW_PERCENT)
 )
 
 private fun KeyColorToneRef.sanitized(): KeyColorToneRef =
@@ -476,48 +464,18 @@ private fun SurfaceColorOverride.sanitized(): SurfaceColorOverride = copy(
     accentText = accentText?.sanitized(),
     border = border?.sanitized(),
     textScalePercent = textScalePercent
-        ?.coerceIn(
-            ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
-            ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
-        )
+        ?.coerceIn(ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT)
         ?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT },
-    cornerRadiusDp = cornerRadiusDp?.coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    ),
-    backgroundOpacityPercent = backgroundOpacityPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT
-    ),
-    textOpacityPercent = textOpacityPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
-    ),
-    secondaryTextOpacityPercent = secondaryTextOpacityPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
-    ),
-    accentTextOpacityPercent = accentTextOpacityPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
-    ),
-    borderOpacityPercent = borderOpacityPercent?.coerceIn(
-        ThemeAppearanceConfig.MIN_BORDER_OPACITY_PERCENT,
-        ThemeAppearanceConfig.MAX_BORDER_OPACITY_PERCENT
-    )
+    cornerRadiusDp = cornerRadiusDp?.coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
+    backgroundOpacityPercent = backgroundOpacityPercent?.coerceIn(ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT),
+    textOpacityPercent = textOpacityPercent.coerceTextOpacity(),
+    secondaryTextOpacityPercent = secondaryTextOpacityPercent.coerceTextOpacity(),
+    accentTextOpacityPercent = accentTextOpacityPercent.coerceTextOpacity(),
+    borderOpacityPercent = borderOpacityPercent?.coerceIn(ThemeAppearanceConfig.MIN_BORDER_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_BORDER_OPACITY_PERCENT)
 )
 
-private fun LauncherSurfaceColorOverrides.sanitized(): LauncherSurfaceColorOverrides = copy(
-    appDrawer = appDrawer.sanitized(),
-    dock = dock.sanitized(),
-    folder = folder.sanitized(),
-    weatherCalendar = weatherCalendar.sanitized(),
-    notifications = notifications.sanitized(),
-    itemsWidget = itemsWidget.sanitized(),
-    menusAndSheets = menusAndSheets.sanitized(),
-    azPad = azPad.sanitized(),
-    pagesOverview = pagesOverview.sanitized()
-)
+private fun LauncherSurfaceColorOverrides.sanitized(): LauncherSurfaceColorOverrides =
+    mapEach { it.sanitized() }
 
 private fun ItemsWidgetConfig.sanitized(fallbackId: String): ItemsWidgetConfig {
     val cleanId = id.ifBlank { fallbackId }
@@ -682,65 +640,30 @@ private fun LauncherState.sanitized(): LauncherState {
             } else {
                 cleanSettings.subRows
             }
+            val maxIconCol = (subCols - iconSpan).coerceAtLeast(0)
+            val maxIconRow = (maxSubRows - iconSpan).coerceAtLeast(0)
             val cleanItems = page.items.mapNotNull { item ->
                 val cleanId = item.id.ifBlank { UUID.randomUUID().toString() }
                 when (item) {
-                    is HomeItem.AppShortcut -> if (item.appKey.isBlank()) null else item.copy(
-                        id = cleanId,
-                        col = item.col.coerceIn(0, (subCols - iconSpan).coerceAtLeast(0)),
-                        row = item.row.coerceIn(0, (maxSubRows - iconSpan).coerceAtLeast(0))
-                    )
+                    is HomeItem.AppShortcut -> if (item.appKey.isBlank()) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
+                    is HomeItem.PinnedShortcutRef -> if (item.shortcutId !in shortcutsMap) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
+                    is HomeItem.ContactRef -> if (item.lookupKey !in contactsMap) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
                     is HomeItem.FolderRef -> if (item.folderId !in foldersMap && !SmartFolders.isSmartFolder(item.folderId)) null else {
                         val cSpan = item.colSpan.coerceIn(iconSpan, subCols)
                         val rSpan = item.rowSpan.coerceIn(iconSpan, maxSubRows)
-                        item.copy(
-                            id = cleanId,
-                            col = item.col.coerceIn(0, subCols - cSpan),
-                            row = item.row.coerceIn(0, maxSubRows - rSpan),
-                            colSpan = cSpan,
-                            rowSpan = rSpan
-                        )
+                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
                     }
                     is HomeItem.Widget -> if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && item.providerComponent.isNullOrBlank()) null else {
                         val cSpan = item.colSpan.coerceIn(1, subCols)
                         val rSpan = item.rowSpan.coerceIn(1, maxSubRows)
-                        item.copy(
-                            id = cleanId,
-                            col = item.col.coerceIn(0, subCols - cSpan),
-                            row = item.row.coerceIn(0, maxSubRows - rSpan),
-                            colSpan = cSpan,
-                            rowSpan = rSpan
-                        )
+                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
                     }
                     is HomeItem.BuiltinWidget -> {
-                        val minC = item.type.minHomeColSpan(subCols)
-                        val minR = item.type.minHomeRowSpan(maxSubRows)
-                        val cSpan = item.colSpan.coerceIn(minC, subCols)
-                        val rSpan = item.rowSpan.coerceIn(minR, maxSubRows)
-                        val cfg = if (item.type == BuiltinWidgetType.ITEMS) {
-                            (item.itemsConfig ?: defaultItemsWidgetConfig(cleanId)).sanitized(cleanId)
-                        } else {
-                            null
-                        }
-                        item.copy(
-                            id = cleanId,
-                            col = item.col.coerceIn(0, subCols - cSpan),
-                            row = item.row.coerceIn(0, maxSubRows - rSpan),
-                            colSpan = cSpan,
-                            rowSpan = rSpan,
-                            itemsConfig = cfg
-                        )
+                        val cSpan = item.colSpan.coerceIn(item.type.minHomeColSpan(subCols), subCols)
+                        val rSpan = item.rowSpan.coerceIn(item.type.minHomeRowSpan(maxSubRows), maxSubRows)
+                        val cfg = if (item.type == BuiltinWidgetType.ITEMS) (item.itemsConfig ?: defaultItemsWidgetConfig(cleanId)).sanitized(cleanId) else null
+                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan, itemsConfig = cfg)
                     }
-                    is HomeItem.PinnedShortcutRef -> if (item.shortcutId !in shortcutsMap) null else item.copy(
-                        id = cleanId,
-                        col = item.col.coerceIn(0, (subCols - iconSpan).coerceAtLeast(0)),
-                        row = item.row.coerceIn(0, (maxSubRows - iconSpan).coerceAtLeast(0))
-                    )
-                    is HomeItem.ContactRef -> if (item.lookupKey !in contactsMap) null else item.copy(
-                        id = cleanId,
-                        col = item.col.coerceIn(0, (subCols - iconSpan).coerceAtLeast(0)),
-                        row = item.row.coerceIn(0, (maxSubRows - iconSpan).coerceAtLeast(0))
-                    )
                 }
             }
             page.copy(

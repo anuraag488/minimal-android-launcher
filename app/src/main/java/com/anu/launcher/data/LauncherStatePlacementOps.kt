@@ -429,13 +429,7 @@ fun LauncherStateHolder.dropPinnedShortcutIntoFolder(
     update(pruneEmptyPages = draggedHomeItemId != null) { current ->
         val folder = current.folders[folderId] ?: return@update current
         val nextIds = if (shortcutId in folder.shortcutIds) folder.shortcutIds else folder.shortcutIds + shortcutId
-        val nextPages = if (draggedHomeItemId != null) {
-            current.pages.map { page ->
-                page.copy(items = page.items.filterNot { it.id == draggedHomeItemId })
-            }
-        } else {
-            current.pages
-        }
+        val nextPages = removeHomeItemIdFromPages(current.pages, draggedHomeItemId)
         val nextDrawer = if (removeFromDrawer) {
             current.drawerShortcutIds.filterNot { it == shortcutId }
         } else {
@@ -922,61 +916,25 @@ fun LauncherStateHolder.removeShortcutFromFolder(folderId: String, shortcutId: S
     }
 }
 
+private fun removeHomeItemIdFromPages(pages: List<HomePage>, itemId: String?): List<HomePage> =
+    if (itemId == null) pages else pages.map { page -> page.copy(items = page.items.filterNot { it.id == itemId }) }
+
 fun LauncherStateHolder.removeHomeItem(itemId: String) {
     val target = state.pages.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == itemId }
         ?: return
-    when (target) {
-        is HomeItem.FolderRef -> unlinkFolderFromHome(target.folderId)
-        is HomeItem.Widget -> {
-            safeDeleteWidgetId(target.appWidgetId)
-            update(pruneEmptyPages = true) { current ->
-                val nextPages = current.pages.map { page ->
-                    page.copy(items = page.items.filterNot { it.id == itemId })
-                }
-                current.copy(pages = nextPages)
-            }
-        }
-        is HomeItem.BuiltinWidget -> {
-            update(pruneEmptyPages = true) { current ->
-                val nextPages = current.pages.map { page ->
-                    page.copy(items = page.items.filterNot { it.id == itemId })
-                }
-                current.copy(pages = nextPages)
-            }
-        }
-        is HomeItem.AppShortcut -> {
-            update(pruneEmptyPages = true) { current ->
-                val nextPages = current.pages.map { page ->
-                    page.copy(items = page.items.filterNot { it.id == itemId })
-                }
-                current.copy(pages = nextPages)
-            }
-        }
-        is HomeItem.ContactRef -> {
-            update(pruneEmptyPages = true) { current ->
-                val nextPages = current.pages.map { page ->
-                    page.copy(items = page.items.filterNot { it.id == itemId })
-                }
-                val next = current.copy(pages = nextPages)
-                if (isContactPinnedAnywhere(next, target.lookupKey)) {
-                    next
-                } else {
-                    next.copy(usageStats = next.usageStats - UsageKeys.forContact(target.lookupKey))
-                }
-            }
-        }
-        is HomeItem.PinnedShortcutRef -> {
-            update(pruneEmptyPages = true) { current ->
-                val nextPages = current.pages.map { page ->
-                    page.copy(items = page.items.filterNot { it.id == itemId })
-                }
-                val next = current.copy(pages = nextPages)
-                if (isShortcutPinnedAnywhere(next, target.shortcutId)) {
-                    next
-                } else {
-                    next.copy(usageStats = next.usageStats - UsageKeys.forShortcut(target.shortcutId))
-                }
-            }
+    if (target is HomeItem.FolderRef) {
+        unlinkFolderFromHome(target.folderId)
+        return
+    }
+    if (target is HomeItem.Widget) {
+        safeDeleteWidgetId(target.appWidgetId)
+    }
+    update(pruneEmptyPages = true) { current ->
+        val next = current.copy(pages = removeHomeItemIdFromPages(current.pages, itemId))
+        when (target) {
+            is HomeItem.ContactRef -> if (isContactPinnedAnywhere(next, target.lookupKey)) next else next.copy(usageStats = next.usageStats - UsageKeys.forContact(target.lookupKey))
+            is HomeItem.PinnedShortcutRef -> if (isShortcutPinnedAnywhere(next, target.shortcutId)) next else next.copy(usageStats = next.usageStats - UsageKeys.forShortcut(target.shortcutId))
+            else -> next
         }
     }
 }

@@ -137,61 +137,24 @@ internal fun HomeGridSettingsSection(
         )
 
         if (homePages.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Vertical scroll per page",
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.textPrimary
+            PerPageToggleListSection(
+                title = "Vertical scroll per page",
+                subtitle = "Allow individual Home pages to scroll vertically for extra rows of apps & widgets",
+                homePages = homePages,
+                primaryPageIndex = primaryPageIndex,
+                isChecked = { it.verticalScrollEnabled },
+                statusLabel = { if (it) "Scrolls vertically" else "Fixed single screen" },
+                onToggle = { idx, enabled -> stateHolder.setPageVerticalScrollEnabled(idx, enabled) }
             )
-            Text(
-                text = "Allow individual Home pages to scroll vertically for extra rows of apps & widgets",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
+            PerPageToggleListSection(
+                title = "Remove padding per page",
+                subtitle = "Set 0dp page margins & widget padding on individual Home pages (individual widgets can still override)",
+                homePages = homePages,
+                primaryPageIndex = primaryPageIndex,
+                isChecked = { it.removePadding },
+                statusLabel = { if (it) "Edge-to-edge (0dp margins & widgets)" else "Uses global margins & widget padding" },
+                onToggle = { idx, enabled -> stateHolder.setPageRemovePadding(idx, enabled) }
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                homePages.forEachIndexed { idx, page ->
-                    key(page.id) {
-                    val mainTag = if (idx == primaryPageIndex && homePages.size > 1) " (Main)" else ""
-                    SettingToggleRow(
-                        title = "Page ${idx + 1}$mainTag",
-                        subtitle = if (page.verticalScrollEnabled) "Scrolls vertically" else "Fixed single screen",
-                        checked = page.verticalScrollEnabled,
-                        onCheckedChange = { enabled -> stateHolder.setPageVerticalScrollEnabled(idx, enabled) }
-                    )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Remove padding per page",
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.textPrimary
-            )
-            Text(
-                text = "Set 0dp page margins & widget padding on individual Home pages (individual widgets can still override)",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                homePages.forEachIndexed { idx, page ->
-                    key(page.id) {
-                    val mainTag = if (idx == primaryPageIndex && homePages.size > 1) " (Main)" else ""
-                    SettingToggleRow(
-                        title = "Page ${idx + 1}$mainTag",
-                        subtitle = if (page.removePadding) "Edge-to-edge (0dp margins & widgets)" else "Uses global margins & widget padding",
-                        checked = page.removePadding,
-                        onCheckedChange = { enabled -> stateHolder.setPageRemovePadding(idx, enabled) }
-                    )
-                    }
-                }
-            }
         }
 
         SettingsGroupSubheader("Margins & Padding")
@@ -505,6 +468,34 @@ internal fun FoldersSettingsSection(
         ) {
             stateHolder.clearUsageHistory()
             uiCallbacks.onShowToast("Frequent history cleared")
+        }
+    }
+}
+
+@Composable
+private fun PerPageToggleListSection(
+    title: String,
+    subtitle: String,
+    homePages: List<com.anu.launcher.model.HomePage>,
+    primaryPageIndex: Int,
+    isChecked: (com.anu.launcher.model.HomePage) -> Boolean,
+    statusLabel: (Boolean) -> String,
+    onToggle: (Int, Boolean) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Spacer(modifier = Modifier.height(10.dp))
+    HorizontalDivider(color = palette.divider)
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(text = title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+    Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+    Spacer(modifier = Modifier.height(6.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        homePages.forEachIndexed { idx, page ->
+            key(page.id) {
+                val checked = isChecked(page)
+                val mainTag = if (idx == primaryPageIndex && homePages.size > 1) " (Main)" else ""
+                SettingToggleRow("Page ${idx + 1}$mainTag", statusLabel(checked), checked) { onToggle(idx, it) }
+            }
         }
     }
 }

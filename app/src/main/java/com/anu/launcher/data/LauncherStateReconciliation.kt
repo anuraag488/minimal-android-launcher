@@ -186,43 +186,11 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         else -> true
     }
 
-    var itemWidgetsChanged = false
-    val nextPages = current.pages.map { page ->
-        var pageChanged = false
-        val nextItems = page.items.map { item ->
-            val cfg = (item as? HomeItem.BuiltinWidget)?.takeIf { it.type == BuiltinWidgetType.ITEMS }?.itemsConfig
-            if (cfg == null) {
-                item
-            } else {
-                val nextManual = cfg.manualItemTokens.filter(::isValidItemToken)
-                val nextOrder = cfg.customItemOrder.filter(::isValidItemToken)
-                val nextExcluded = cfg.excludedItemTokens.filter(::isValidItemToken)
-                val nextSourceFolders = cfg.sourceFolderIds.filter { fid ->
-                    SmartFolders.isSmartFolder(fid) || fid in current.folders
-                }
-                if (
-                    nextManual.size == cfg.manualItemTokens.size &&
-                    nextOrder.size == cfg.customItemOrder.size &&
-                    nextExcluded.size == cfg.excludedItemTokens.size &&
-                    nextSourceFolders.size == cfg.sourceFolderIds.size
-                ) {
-                    item
-                } else {
-                    pageChanged = true
-                    itemWidgetsChanged = true
-                    item.copy(
-                        itemsConfig = cfg.copy(
-                            manualItemTokens = nextManual,
-                            customItemOrder = nextOrder,
-                            excludedItemTokens = nextExcluded,
-                            sourceFolderIds = nextSourceFolders
-                        )
-                    )
-                }
-            }
-        }
-        if (pageChanged) page.copy(items = nextItems) else page
-    }
+    val (nextPages, itemWidgetsChanged) = filterItemsWidgetConfigsOnPages(
+        pages = current.pages,
+        keepToken = ::isValidItemToken,
+        keepSourceFolder = { fid -> SmartFolders.isSmartFolder(fid) || fid in current.folders }
+    )
 
     val cleanedDockTokens = current.settings.dockTokens.filter(::isValidItemToken)
     val dockChanged = cleanedDockTokens.size != current.settings.dockTokens.size
@@ -304,50 +272,75 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
     )
 }
 
-internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String): Boolean {
-    if (shortcutId in current.drawerShortcutIds) return true
-    if (shortcutId in current.pinnedDrawerShortcutIds) return true
-    if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
-    val manualToken = "shortcut:$shortcutId"
+private fun isManualTokenReferencedInDockOrWidgets(current: LauncherState, manualToken: String): Boolean {
     if (manualToken in current.settings.dockTokens) return true
-    if (current.pages.any { page ->
-            page.items.any { item ->
-                item is HomeItem.BuiltinWidget &&
-                    item.type == BuiltinWidgetType.ITEMS &&
-                    item.itemsConfig?.manualItemTokens?.contains(manualToken) == true
+    return current.pages.any { page ->
+        page.items.any { item ->
+            item is HomeItem.BuiltinWidget &&
+                item.type == BuiltinWidgetType.ITEMS &&
+                item.itemsConfig?.manualItemTokens?.contains(manualToken) == true
+        }
+    }
+}
+
+private fun filterItemsWidgetConfigsOnPages(
+    pages: List<HomePage>,
+    keepToken: (String) -> Boolean,
+    keepSourceFolder: (String) -> Boolean
+): Pair<List<HomePage>, Boolean> {
+    var anyChanged = false
+    val nextPages = pages.map { page ->
+        var pageChanged = false
+        val nextItems = page.items.map { item ->
+            val cfg = (item as? HomeItem.BuiltinWidget)?.takeIf { it.type == BuiltinWidgetType.ITEMS }?.itemsConfig
+                ?: return@map item
+            val nextManual = cfg.manualItemTokens.filter(keepToken)
+            val nextOrder = cfg.customItemOrder.filter(keepToken)
+            val nextExcluded = cfg.excludedItemTokens.filter(keepToken)
+            val nextSourceFolders = cfg.sourceFolderIds.filter(keepSourceFolder)
+            if (
+                nextManual.size == cfg.manualItemTokens.size &&
+                nextOrder.size == cfg.customItemOrder.size &&
+                nextExcluded.size == cfg.excludedItemTokens.size &&
+                nextSourceFolders.size == cfg.sourceFolderIds.size
+            ) {
+                item
+            } else {
+                pageChanged = true
+                anyChanged = true
+                item.copy(
+                    itemsConfig = cfg.copy(
+                        manualItemTokens = nextManual,
+                        customItemOrder = nextOrder,
+                        excludedItemTokens = nextExcluded,
+                        sourceFolderIds = nextSourceFolders
+                    )
+                )
             }
         }
-    ) return true
+        if (pageChanged) page.copy(items = nextItems) else page
+    }
+    return nextPages to anyChanged
+}
+
+internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String): Boolean {
+    if (shortcutId in current.drawerShortcutIds || shortcutId in current.pinnedDrawerShortcutIds) return true
+    if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
+    if (isManualTokenReferencedInDockOrWidgets(current, "shortcut:$shortcutId")) return true
     val gs = current.settings
     if (
         (gs.doubleTapHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.doubleTapHomeTarget == shortcutId) ||
         (gs.swipeUpHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.swipeUpHomeTarget == shortcutId) ||
         (gs.swipeDownHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.swipeDownHomeTarget == shortcutId)
-    ) {
-        return true
-    }
-    return current.pages.any { page ->
-        page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId }
-    }
+    ) return true
+    return current.pages.any { page -> page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId } }
 }
 
 internal fun isContactPinnedAnywhere(current: LauncherState, lookupKey: String): Boolean {
-    if (lookupKey in current.drawerContactLookupKeys) return true
-    if (lookupKey in current.pinnedDrawerContactLookupKeys) return true
+    if (lookupKey in current.drawerContactLookupKeys || lookupKey in current.pinnedDrawerContactLookupKeys) return true
     if (current.folders.values.any { lookupKey in it.contactLookupKeys }) return true
-    val manualToken = "contact:$lookupKey"
-    if (manualToken in current.settings.dockTokens) return true
-    if (current.pages.any { page ->
-            page.items.any { item ->
-                item is HomeItem.BuiltinWidget &&
-                    item.type == BuiltinWidgetType.ITEMS &&
-                    item.itemsConfig?.manualItemTokens?.contains(manualToken) == true
-            }
-        }
-    ) return true
-    return current.pages.any { page ->
-        page.items.any { it is HomeItem.ContactRef && it.lookupKey == lookupKey }
-    }
+    if (isManualTokenReferencedInDockOrWidgets(current, "contact:$lookupKey")) return true
+    return current.pages.any { page -> page.items.any { it is HomeItem.ContactRef && it.lookupKey == lookupKey } }
 }
 
 internal fun pruneDeletedTokensFromWidgets(
@@ -356,53 +349,17 @@ internal fun pruneDeletedTokensFromWidgets(
     deletedShortcutIds: Set<String> = emptySet(),
     deletedContactKeys: Set<String> = emptySet()
 ): LauncherState {
-    if (deletedFolderIds.isEmpty() && deletedShortcutIds.isEmpty() && deletedContactKeys.isEmpty()) {
-        return current
-    }
+    if (deletedFolderIds.isEmpty() && deletedShortcutIds.isEmpty() && deletedContactKeys.isEmpty()) return current
     val removedTokens = buildSet {
         deletedFolderIds.forEach { add("folder:$it") }
         deletedShortcutIds.forEach { add("shortcut:$it") }
         deletedContactKeys.forEach { add("contact:$it") }
     }
-    var itemsWidgetsChanged = false
-    val nextPages = current.pages.map { page ->
-        var pageChanged = false
-        val nextItems = page.items.map { item ->
-            val cfg = (item as? HomeItem.BuiltinWidget)?.takeIf { it.type == BuiltinWidgetType.ITEMS }?.itemsConfig
-            if (cfg == null) {
-                item
-            } else {
-                val nextManual = cfg.manualItemTokens.filterNot { it in removedTokens }
-                val nextOrder = cfg.customItemOrder.filterNot { it in removedTokens }
-                val nextExcluded = cfg.excludedItemTokens.filterNot { it in removedTokens }
-                val nextSourceFolders = if (deletedFolderIds.isNotEmpty()) {
-                    cfg.sourceFolderIds.filterNot { it in deletedFolderIds }
-                } else {
-                    cfg.sourceFolderIds
-                }
-                if (
-                    nextManual.size != cfg.manualItemTokens.size ||
-                    nextOrder.size != cfg.customItemOrder.size ||
-                    nextExcluded.size != cfg.excludedItemTokens.size ||
-                    nextSourceFolders.size != cfg.sourceFolderIds.size
-                ) {
-                    pageChanged = true
-                    itemsWidgetsChanged = true
-                    item.copy(
-                        itemsConfig = cfg.copy(
-                            manualItemTokens = nextManual,
-                            customItemOrder = nextOrder,
-                            excludedItemTokens = nextExcluded,
-                            sourceFolderIds = nextSourceFolders
-                        )
-                    )
-                } else {
-                    item
-                }
-            }
-        }
-        if (pageChanged) page.copy(items = nextItems) else page
-    }
+    val (nextPages, itemsWidgetsChanged) = filterItemsWidgetConfigsOnPages(
+        pages = current.pages,
+        keepToken = { it !in removedTokens },
+        keepSourceFolder = { deletedFolderIds.isEmpty() || it !in deletedFolderIds }
+    )
     val nextDockTokens = current.settings.dockTokens.filterNot { it in removedTokens }
     val dockChanged = nextDockTokens.size != current.settings.dockTokens.size
     if (!itemsWidgetsChanged && !dockChanged) return current

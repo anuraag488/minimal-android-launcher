@@ -300,30 +300,16 @@ internal fun LauncherBottomDockRow(
                 }
 
                 DockTokens.appKeyFrom(token) != null -> {
-                    val appKey = DockTokens.appKeyFrom(token)!!
-                    val app = widgetBridge.appsByKey[appKey]
+                    val app = widgetBridge.appsByKey[DockTokens.appKeyFrom(token)!!]
                     if (app != null) {
-                        val itemBounds = remember(token) { DockItemBoundsHolder() }
-                        Box(
-                            modifier = Modifier
-                                .size(btnSize)
-                                .clip(btnShape)
-                                .onGloballyPositioned { itemBounds.rect = it.boundsInRoot() }
-                                .combinedClickable(
-                                    onClick = { widgetBridge.onLaunchApp(app) },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        widgetBridge.longPressTile(ItemsWidgetTile.AppTile(app, false), itemBounds.rect)
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
+                        DockPlacedItemSlot(
+                            token = token,
+                            btnSize = btnSize,
+                            btnShape = btnShape,
+                            onClick = { widgetBridge.onLaunchApp(app) },
+                            onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.AppTile(app, false), rect) }
                         ) {
-                            AppIconImage(
-                                app = app,
-                                size = itemIconSize,
-                                iconShape = iconShape,
-                                showNotificationBadge = true
-                            )
+                            AppIconImage(app, itemIconSize, iconShape, showNotificationBadge = true)
                         }
                     }
                 }
@@ -335,26 +321,14 @@ internal fun LauncherBottomDockRow(
                     } else {
                         widgetBridge.appsByKey.keys
                     }
-                    val folder = state.resolveFolder(
-                        folderId = folderId,
-                        availableAppKeys = effectiveKeys,
-                        notifiedAppKeys = widgetBridge.notifiedAppKeys
-                    )
+                    val folder = state.resolveFolder(folderId, effectiveKeys, notifiedAppKeys = widgetBridge.notifiedAppKeys)
                     if (folder != null) {
-                        val itemBounds = remember(token) { DockItemBoundsHolder() }
-                        Box(
-                            modifier = Modifier
-                                .size(btnSize)
-                                .clip(btnShape)
-                                .onGloballyPositioned { itemBounds.rect = it.boundsInRoot() }
-                                .combinedClickable(
-                                    onClick = { widgetBridge.onOpenFolder(folder, itemBounds.rect) },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        widgetBridge.longPressTile(ItemsWidgetTile.FolderTile(folder, state.isFolderLinked(folder.id)), itemBounds.rect)
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
+                        DockPlacedItemSlot(
+                            token = token,
+                            btnSize = btnSize,
+                            btnShape = btnShape,
+                            onClick = { rect -> widgetBridge.onOpenFolder(folder, rect) },
+                            onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.FolderTile(folder, state.isFolderLinked(folder.id)), rect) }
                         ) {
                             FolderPreviewIcon(
                                 folder = folder,
@@ -373,61 +347,31 @@ internal fun LauncherBottomDockRow(
                 }
 
                 DockTokens.shortcutIdFrom(token) != null -> {
-                    val scId = DockTokens.shortcutIdFrom(token)!!
-                    val sc = state.pinnedShortcuts[scId]
+                    val sc = state.pinnedShortcuts[DockTokens.shortcutIdFrom(token)!!]
                     if (sc != null) {
-                        val itemBounds = remember(token) { DockItemBoundsHolder() }
-                        Box(
-                            modifier = Modifier
-                                .size(btnSize)
-                                .clip(btnShape)
-                                .onGloballyPositioned { itemBounds.rect = it.boundsInRoot() }
-                                .combinedClickable(
-                                    onClick = { widgetBridge.onLaunchShortcut(sc) },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        widgetBridge.longPressTile(ItemsWidgetTile.ShortcutTile(sc, false), itemBounds.rect)
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
+                        DockPlacedItemSlot(
+                            token = token,
+                            btnSize = btnSize,
+                            btnShape = btnShape,
+                            onClick = { widgetBridge.onLaunchShortcut(sc) },
+                            onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.ShortcutTile(sc, false), rect) }
                         ) {
-                            PinnedShortcutIcon(
-                                shortcut = sc,
-                                icon = widgetBridge.shortcutIcons[sc.id],
-                                parentAppIcon = widgetBridge.appIconByPackage[sc.packageName],
-                                size = itemIconSize,
-                                iconShape = iconShape
-                            )
+                            PinnedShortcutIcon(sc, widgetBridge.shortcutIcons[sc.id], widgetBridge.appIconByPackage[sc.packageName], itemIconSize, iconShape)
                         }
                     }
                 }
 
                 DockTokens.contactLookupKeyFrom(token) != null -> {
-                    val lk = DockTokens.contactLookupKeyFrom(token)!!
-                    val contact = state.cachedContacts[lk]
+                    val contact = state.cachedContacts[DockTokens.contactLookupKeyFrom(token)!!]
                     if (contact != null) {
-                        val itemBounds = remember(token) { DockItemBoundsHolder() }
-                        Box(
-                            modifier = Modifier
-                                .size(btnSize)
-                                .clip(btnShape)
-                                .onGloballyPositioned { itemBounds.rect = it.boundsInRoot() }
-                                .combinedClickable(
-                                    onClick = { widgetBridge.onOpenContact(contact) },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        widgetBridge.longPressTile(ItemsWidgetTile.ContactTile(contact), itemBounds.rect)
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
+                        DockPlacedItemSlot(
+                            token = token,
+                            btnSize = btnSize,
+                            btnShape = btnShape,
+                            onClick = { widgetBridge.onOpenContact(contact) },
+                            onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.ContactTile(contact), rect) }
                         ) {
-                            ContactAvatarIcon(
-                                displayName = contact.displayName,
-                                photo = widgetBridge.cachedContactPhotos[contact.lookupKey],
-                                size = itemIconSize,
-                                iconShape = iconShape,
-                                contactLookupKey = contact.lookupKey
-                            )
+                            ContactAvatarIcon(contact.displayName, widgetBridge.cachedContactPhotos[contact.lookupKey], itemIconSize, iconShape, contactLookupKey = contact.lookupKey)
                         }
                     }
                 }
@@ -435,6 +379,36 @@ internal fun LauncherBottomDockRow(
             }
         }
     }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DockPlacedItemSlot(
+    token: String,
+    btnSize: Dp,
+    btnShape: Shape,
+    onClick: (Rect?) -> Unit,
+    onLongClick: (Rect?) -> Unit,
+    content: @Composable () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val itemBounds = remember(token) { DockItemBoundsHolder() }
+    Box(
+        modifier = Modifier
+            .size(btnSize)
+            .clip(btnShape)
+            .onGloballyPositioned { itemBounds.rect = it.boundsInRoot() }
+            .combinedClickable(
+                onClick = { onClick(itemBounds.rect) },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick(itemBounds.rect)
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 

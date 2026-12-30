@@ -497,7 +497,9 @@ fun LauncherPalette.withSurfaceOverride(
                 cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = scaledAlpha(0.88f)),
                 cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(0.95f))
             )
-            LauncherSurfaceTarget.DOCK -> out.copy(
+            LauncherSurfaceTarget.DOCK,
+            LauncherSurfaceTarget.WEATHER_CALENDAR,
+            LauncherSurfaceTarget.ITEMS_WIDGET -> out.copy(
                 cardSurface = baseCardRgb.copy(alpha = bgAlpha),
                 cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = bgAlpha),
                 cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(1.06f))
@@ -507,12 +509,6 @@ fun LauncherPalette.withSurfaceOverride(
                 folderIconSurface = out.folderIconSurface.copy(alpha = bgAlpha),
                 cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = scaledAlpha(0.88f)),
                 cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(0.95f))
-            )
-            LauncherSurfaceTarget.WEATHER_CALENDAR,
-            LauncherSurfaceTarget.ITEMS_WIDGET -> out.copy(
-                cardSurface = baseCardRgb.copy(alpha = bgAlpha),
-                cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = bgAlpha),
-                cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(1.06f))
             )
             LauncherSurfaceTarget.NOTIFICATIONS -> out.copy(
                 cardSurface = baseCardRgb.copy(alpha = bgAlpha),
@@ -529,38 +525,27 @@ fun LauncherPalette.withSurfaceOverride(
             )
         }
     }
+    fun Int.toTextOpacityAlpha(): Float =
+        coerceIn(ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT) / 100f
+    fun LauncherPalette.withSecondaryTextAlpha(a: Float): LauncherPalette = copy(
+        textSecondary = textSecondary.copy(alpha = a),
+        textMuted = textMuted.copy(alpha = a),
+        textHint = textHint.copy(alpha = a)
+    )
     override.textOpacityPercent?.let { pct ->
-        val a = pct.coerceIn(
-            ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-            ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
-        ) / 100f
+        val a = pct.toTextOpacityAlpha()
+        val withPrimary = out.copy(textPrimary = out.textPrimary.copy(alpha = a))
         out = if (override.secondaryText == null && override.secondaryTextOpacityPercent == null) {
-            out.copy(
-                textPrimary = out.textPrimary.copy(alpha = a),
-                textSecondary = out.textSecondary.copy(alpha = a),
-                textMuted = out.textMuted.copy(alpha = a),
-                textHint = out.textHint.copy(alpha = a)
-            )
+            withPrimary.withSecondaryTextAlpha(a)
         } else {
-            out.copy(textPrimary = out.textPrimary.copy(alpha = a))
+            withPrimary
         }
     }
     override.secondaryTextOpacityPercent?.let { pct ->
-        val a = pct.coerceIn(
-            ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-            ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
-        ) / 100f
-        out = out.copy(
-            textSecondary = out.textSecondary.copy(alpha = a),
-            textMuted = out.textMuted.copy(alpha = a),
-            textHint = out.textHint.copy(alpha = a)
-        )
+        out = out.withSecondaryTextAlpha(pct.toTextOpacityAlpha())
     }
     override.accentTextOpacityPercent?.let { pct ->
-        val a = pct.coerceIn(
-            ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-            ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
-        ) / 100f
+        val a = pct.toTextOpacityAlpha()
         out = when (target) {
             LauncherSurfaceTarget.WEATHER_CALENDAR,
             LauncherSurfaceTarget.FOLDER,

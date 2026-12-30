@@ -346,39 +346,39 @@ internal object WeatherGeocoder {
         }
     }
 
-    private suspend fun forwardGeocode(context: Context, query: String): Address? {
+    private suspend fun runDeviceGeocode(
+        context: Context,
+        locale: Locale,
+        timeoutMs: Long,
+        api33Call: (Geocoder, Geocoder.GeocodeListener) -> Unit,
+        legacyCall: (Geocoder) -> Address?
+    ): Address? {
         if (!Geocoder.isPresent()) return null
-        val geocoder = Geocoder(context.applicationContext, Locale.getDefault())
+        val geocoder = Geocoder(context.applicationContext, locale)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            withTimeoutOrNull(5_000L) {
+            withTimeoutOrNull(timeoutMs) {
                 suspendCancellableCoroutine { cont ->
                     try {
-                        geocoder.getFromLocationName(
-                            query,
-                            1,
-                            object : Geocoder.GeocodeListener {
-                                override fun onGeocode(addresses: MutableList<Address>) {
-                                    if (cont.isActive) cont.resume(addresses.firstOrNull())
-                                }
-
-                                override fun onError(errorMessage: String?) {
-                                    if (cont.isActive) cont.resume(null)
-                                }
-                            }
-                        )
+                        api33Call(geocoder, object : Geocoder.GeocodeListener {
+                            override fun onGeocode(addresses: MutableList<Address>) { if (cont.isActive) cont.resume(addresses.firstOrNull()) }
+                            override fun onError(errorMessage: String?) { if (cont.isActive) cont.resume(null) }
+                        })
                     } catch (t: Throwable) {
-                        if (t is kotlin.coroutines.cancellation.CancellationException) throw t
+                        if (t is CancellationException) throw t
                         if (cont.isActive) cont.resume(null)
                     }
                 }
             }
         } else {
-            runLegacyGeocodeWithTimeout(5_000L) {
-                @Suppress("DEPRECATION")
-                geocoder.getFromLocationName(query, 1)?.firstOrNull()
-            }
+            runLegacyGeocodeWithTimeout(timeoutMs) { legacyCall(geocoder) }
         }
     }
+
+    private suspend fun forwardGeocode(context: Context, query: String): Address? =
+        runDeviceGeocode(context, Locale.getDefault(), 5_000L,
+            api33Call = { g, l -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) g.getFromLocationName(query, 1, l) },
+            legacyCall = { g -> @Suppress("DEPRECATION") g.getFromLocationName(query, 1)?.firstOrNull() }
+        )
 
     private suspend fun forwardGeocodeLocation(
         context: Context,
@@ -505,42 +505,10 @@ internal object WeatherGeocoder {
         val cacheKey = "${String.format(Locale.US, "%.2f,%.2f", latitude, longitude)}|${locale.toLanguageTag()}"
         reverseGeocodeCache.get(cacheKey)?.let { return it }
 
-        val deviceName = if (Geocoder.isPresent()) {
-            val geocoder = Geocoder(context.applicationContext, locale)
-            val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                withTimeoutOrNull(4_000L) {
-                    suspendCancellableCoroutine<Address?> { cont ->
-                        try {
-                            geocoder.getFromLocation(
-                                latitude,
-                                longitude,
-                                1,
-                                object : Geocoder.GeocodeListener {
-                                    override fun onGeocode(addresses: MutableList<Address>) {
-                                        if (cont.isActive) cont.resume(addresses.firstOrNull())
-                                    }
-
-                                    override fun onError(errorMessage: String?) {
-                                        if (cont.isActive) cont.resume(null)
-                                    }
-                                }
-                            )
-                        } catch (t: Throwable) {
-                            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
-                            if (cont.isActive) cont.resume(null)
-                        }
-                    }
-                }
-            } else {
-                runLegacyGeocodeWithTimeout(4_000L) {
-                    @Suppress("DEPRECATION")
-                    geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
-                }
-            }
-            addr?.let(::formatAddressName)
-        } else {
-            null
-        }
+        val deviceName = runDeviceGeocode(context, locale, 4_000L,
+            api33Call = { g, l -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) g.getFromLocation(latitude, longitude, 1, l) },
+            legacyCall = { g -> @Suppress("DEPRECATION") g.getFromLocation(latitude, longitude, 1)?.firstOrNull() }
+        )?.let(::formatAddressName)
 
         val resolvedName = deviceName ?: reverseGeocodeViaNominatim(latitude, longitude, locale)
         return resolvedName?.also { name ->

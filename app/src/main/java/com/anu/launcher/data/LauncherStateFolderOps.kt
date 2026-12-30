@@ -163,6 +163,32 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
     return true
 }
 
+private fun LauncherState.buildSanitizedFolder(
+    name: String,
+    appKeys: List<String>,
+    shortcutIds: List<String>,
+    contactLookupKeys: List<String>,
+    childFolderIds: List<String>,
+    parentFolderId: String? = null
+): LauncherFolder {
+    val newId = UUID.randomUUID().toString()
+    val validChildren = childFolderIds.distinct().filter { cid ->
+        cid != newId &&
+            cid != parentFolderId &&
+            !SmartFolders.isSmartFolder(cid) &&
+            cid in folders &&
+            (parentFolderId == null || !isDescendantFolder(cid, parentFolderId))
+    }
+    return LauncherFolder(
+        id = newId,
+        name = name.trim().ifEmpty { "Folder" },
+        appKeys = appKeys.distinct(),
+        shortcutIds = shortcutIds.distinct().filter { it in pinnedShortcuts },
+        contactLookupKeys = contactLookupKeys.distinct().filter { it in cachedContacts },
+        childFolderIds = validChildren
+    )
+}
+
 fun LauncherStateHolder.createDrawerFolder(
     name: String,
     appKeys: List<String>,
@@ -170,18 +196,7 @@ fun LauncherStateHolder.createDrawerFolder(
     contactLookupKeys: List<String> = emptyList(),
     childFolderIds: List<String> = emptyList()
 ): LauncherFolder {
-    val newId = UUID.randomUUID().toString()
-    val validChildren = childFolderIds
-        .distinct()
-        .filter { cid -> cid != newId && !SmartFolders.isSmartFolder(cid) && cid in state.folders }
-    val folder = LauncherFolder(
-        id = newId,
-        name = name.trim().ifEmpty { "Folder" },
-        appKeys = appKeys.distinct(),
-        shortcutIds = shortcutIds.distinct().filter { it in state.pinnedShortcuts },
-        contactLookupKeys = contactLookupKeys.distinct().filter { it in state.cachedContacts },
-        childFolderIds = validChildren
-    )
+    val folder = state.buildSanitizedFolder(name, appKeys, shortcutIds, contactLookupKeys, childFolderIds)
     update { current ->
         current.copy(
             folders = current.folders + (folder.id to folder),
@@ -200,18 +215,7 @@ fun LauncherStateHolder.createHomeFolder(
     contactLookupKeys: List<String> = emptyList(),
     childFolderIds: List<String> = emptyList()
 ): LauncherFolder {
-    val newId = UUID.randomUUID().toString()
-    val validChildren = childFolderIds
-        .distinct()
-        .filter { cid -> cid != newId && !SmartFolders.isSmartFolder(cid) && cid in state.folders }
-    val folder = LauncherFolder(
-        id = newId,
-        name = name.trim().ifEmpty { "Folder" },
-        appKeys = appKeys.distinct(),
-        shortcutIds = shortcutIds.distinct().filter { it in state.pinnedShortcuts },
-        contactLookupKeys = contactLookupKeys.distinct().filter { it in state.cachedContacts },
-        childFolderIds = validChildren
-    )
+    val folder = state.buildSanitizedFolder(name, appKeys, shortcutIds, contactLookupKeys, childFolderIds)
     val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
         val withFolder = current.copy(
@@ -488,98 +492,33 @@ fun LauncherStateHolder.addItemsToHomePage(
     val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
         var next = current
+        fun placeSingleIcon(buildItem: (GridRect) -> HomeItem) {
+            next = placeItemWithOverflowPage(next, pageIndex, iconSpan, iconSpan, null, buildItem)
+            addedCount++
+        }
+        fun isAlreadyOnTargetPage(predicate: (HomeItem) -> Boolean): Boolean =
+            next.pages[safePageIndex(next, pageIndex)].items.any(predicate)
+
         distinctFolders.forEach { fid ->
             if ((fid in next.folders || SmartFolders.isSmartFolder(fid)) && !next.isFolderOnHome(fid)) {
-                next = placeItemWithOverflowPage(
-                    current = next,
-                    targetPageIndex = pageIndex,
-                    colSpan = iconSpan,
-                    rowSpan = iconSpan,
-                    preferred = null
-                ) { rect ->
-                    HomeItem.FolderRef(
-                        id = UUID.randomUUID().toString(),
-                        folderId = fid,
-                        col = rect.col,
-                        row = rect.row
-                    )
-                }
-                addedCount++
+                placeSingleIcon { rect -> HomeItem.FolderRef(UUID.randomUUID().toString(), fid, rect.col, rect.row) }
             }
         }
         distinctApps.forEach { key ->
-            val targetIdx = safePageIndex(next, pageIndex)
-            val alreadyOnPage = next.pages[targetIdx].items.any {
-                it is HomeItem.AppShortcut && it.appKey == key
-            }
-            if (!alreadyOnPage) {
-                next = placeItemWithOverflowPage(
-                    current = next,
-                    targetPageIndex = pageIndex,
-                    colSpan = iconSpan,
-                    rowSpan = iconSpan,
-                    preferred = null
-                ) { rect ->
-                    HomeItem.AppShortcut(
-                        id = UUID.randomUUID().toString(),
-                        appKey = key,
-                        col = rect.col,
-                        row = rect.row
-                    )
-                }
-                addedCount++
+            if (!isAlreadyOnTargetPage { it is HomeItem.AppShortcut && it.appKey == key }) {
+                placeSingleIcon { rect -> HomeItem.AppShortcut(UUID.randomUUID().toString(), key, rect.col, rect.row) }
             }
         }
         distinctShortcuts.forEach { sid ->
-            if (sid in next.pinnedShortcuts) {
-                val targetIdx = safePageIndex(next, pageIndex)
-                val alreadyOnPage = next.pages[targetIdx].items.any {
-                    it is HomeItem.PinnedShortcutRef && it.shortcutId == sid
-                }
-                if (!alreadyOnPage) {
-                    next = placeItemWithOverflowPage(
-                        current = next,
-                        targetPageIndex = pageIndex,
-                        colSpan = iconSpan,
-                        rowSpan = iconSpan,
-                        preferred = null
-                    ) { rect ->
-                        HomeItem.PinnedShortcutRef(
-                            id = UUID.randomUUID().toString(),
-                            shortcutId = sid,
-                            col = rect.col,
-                            row = rect.row
-                        )
-                    }
-                    addedCount++
-                }
+            if (sid in next.pinnedShortcuts && !isAlreadyOnTargetPage { it is HomeItem.PinnedShortcutRef && it.shortcutId == sid }) {
+                placeSingleIcon { rect -> HomeItem.PinnedShortcutRef(UUID.randomUUID().toString(), sid, rect.col, rect.row) }
             }
         }
         distinctContacts.forEach { lk ->
-            val contact = next.cachedContacts[lk]
-            if (contact != null) {
-                val canonicalKey = findExistingContactLookupKey(next, contact) ?: lk
-                val targetIdx = safePageIndex(next, pageIndex)
-                val alreadyOnPage = next.pages[targetIdx].items.any {
-                    it is HomeItem.ContactRef && it.lookupKey == canonicalKey
-                }
-                if (!alreadyOnPage) {
-                    next = placeItemWithOverflowPage(
-                        current = next,
-                        targetPageIndex = pageIndex,
-                        colSpan = iconSpan,
-                        rowSpan = iconSpan,
-                        preferred = null
-                    ) { rect ->
-                        HomeItem.ContactRef(
-                            id = UUID.randomUUID().toString(),
-                            lookupKey = canonicalKey,
-                            col = rect.col,
-                            row = rect.row
-                        )
-                    }
-                    addedCount++
-                }
+            val contact = next.cachedContacts[lk] ?: return@forEach
+            val canonicalKey = findExistingContactLookupKey(next, contact) ?: lk
+            if (!isAlreadyOnTargetPage { it is HomeItem.ContactRef && it.lookupKey == canonicalKey }) {
+                placeSingleIcon { rect -> HomeItem.ContactRef(UUID.randomUUID().toString(), canonicalKey, rect.col, rect.row) }
             }
         }
         next
@@ -687,24 +626,7 @@ fun LauncherStateHolder.createNestedFolder(
 ): LauncherFolder? {
     if (SmartFolders.isSmartFolder(parentFolderId)) return null
     if (parentFolderId !in state.folders) return null
-    val newId = UUID.randomUUID().toString()
-    val validChildren = childFolderIds
-        .distinct()
-        .filter { cid ->
-            cid != newId &&
-                cid != parentFolderId &&
-                !SmartFolders.isSmartFolder(cid) &&
-                cid in state.folders &&
-                !state.isDescendantFolder(cid, parentFolderId)
-        }
-    val child = LauncherFolder(
-        id = newId,
-        name = name.trim().ifEmpty { "Folder" },
-        appKeys = appKeys.distinct(),
-        shortcutIds = shortcutIds.distinct().filter { it in state.pinnedShortcuts },
-        contactLookupKeys = contactLookupKeys.distinct().filter { it in state.cachedContacts },
-        childFolderIds = validChildren
-    )
+    val child = state.buildSanitizedFolder(name, appKeys, shortcutIds, contactLookupKeys, childFolderIds, parentFolderId)
     update { current ->
         val parent = current.folders[parentFolderId] ?: return@update current
         val nextChildren = if (child.id in parent.childFolderIds) parent.childFolderIds else parent.childFolderIds + child.id
@@ -838,22 +760,10 @@ fun LauncherStateHolder.removeChildFolderFromParent(parentFolderId: String, chil
             current.isFolderOnHome(childFolderId) ||
             childFolderId in current.drawerFolderIds
         if (!referencedElsewhere && toDelete.isNotEmpty()) {
-            nextFolders = (nextFolders - toDelete).mapValues { (_, f) ->
-                if (f.childFolderIds.any { it in toDelete }) {
-                    f.copy(
-                        childFolderIds = f.childFolderIds.filterNot { it in toDelete },
-                        customItemOrder = f.customItemOrder.filterNot { token ->
-                            toDelete.any { delId -> token == FolderItemOrderKeys.forFolder(delId) }
-                        }
-                    )
-                } else {
-                    f
-                }
-            }
             removeDeletedFoldersFromState(
                 state = current,
                 toDelete = toDelete,
-                folders = nextFolders
+                folders = pruneDeletedChildRefs(nextFolders, toDelete)
             )
         } else {
             current.copy(folders = nextFolders)
@@ -1037,25 +947,30 @@ fun LauncherStateHolder.deleteFolderEverywhere(folderId: String) {
         val nextPages = current.pages.map { page ->
             page.copy(items = page.items.filterNot { it is HomeItem.FolderRef && it.folderId in toDelete })
         }
-        val cleanedFolders = (current.folders - toDelete).mapValues { (_, f) ->
-            if (f.childFolderIds.any { it in toDelete }) {
-                f.copy(
-                    childFolderIds = f.childFolderIds.filterNot { it in toDelete },
-                    customItemOrder = f.customItemOrder.filterNot { token ->
-                        toDelete.any { delId -> token == FolderItemOrderKeys.forFolder(delId) }
-                    }
-                )
-            } else {
-                f
-            }
-        }
         removeDeletedFoldersFromState(
             state = current,
             toDelete = toDelete,
-            folders = cleanedFolders,
+            folders = pruneDeletedChildRefs(current.folders, toDelete),
             pages = nextPages,
             drawerFolderIds = current.drawerFolderIds.filterNot { it in toDelete }
         )
+    }
+}
+
+private fun pruneDeletedChildRefs(
+    folders: Map<String, LauncherFolder>,
+    toDelete: Set<String>
+): Map<String, LauncherFolder> {
+    val deletedOrderTokens = toDelete.mapTo(HashSet()) { FolderItemOrderKeys.forFolder(it) }
+    return (folders - toDelete).mapValues { (_, f) ->
+        if (f.childFolderIds.any { it in toDelete }) {
+            f.copy(
+                childFolderIds = f.childFolderIds.filterNot { it in toDelete },
+                customItemOrder = f.customItemOrder.filterNot { it in deletedOrderTokens }
+            )
+        } else {
+            f
+        }
     }
 }
 

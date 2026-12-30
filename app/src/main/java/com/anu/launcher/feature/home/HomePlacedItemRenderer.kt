@@ -132,6 +132,13 @@ internal fun HomePlacedItem(
         val isBeingDragged = itemDrag.isBeingDragged
         val anyWidgetResizing = itemDrag.anyWidgetResizing
         val pageRemovePadding = state.pages.getOrNull(pageIndex)?.removePadding == true
+        fun dispatchOrFinishResize(cmd: LauncherCommand) =
+            dispatch(if (anyWidgetResizing) LauncherCommand.FinishResizeWidget else cmd)
+        fun resolveWidgetPaddingDp(removePadding: Boolean?): Int = when (removePadding) {
+            true -> 0
+            false -> state.settings.widgetPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
+            null -> if (pageRemovePadding) 0 else state.settings.widgetPaddingDp
+        }
         when (item) {
             is HomeItem.Widget -> {
                 val isWidgetResizing = itemDrag.isResizing
@@ -147,11 +154,7 @@ internal fun HomePlacedItem(
                         appWidgetManager = appWidgetManager,
                         isResizing = isWidgetResizing,
                         showOutlineHighlight = showOtherWidgetGuides && !isWidgetResizing && !isBeingDragged,
-                        paddingDp = when (item.removePadding) {
-                            true -> 0
-                            false -> state.settings.widgetPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
-                            null -> if (pageRemovePadding) 0 else state.settings.widgetPaddingDp
-                        },
+                        paddingDp = resolveWidgetPaddingDp(item.removePadding),
                         maxSubColumns = state.subColumns,
                         maxSubRows = canvasSubRows,
                         subCellWidthPx = subCellWidthPx,
@@ -201,11 +204,7 @@ internal fun HomePlacedItem(
                         showCloseButton = state.settings.showNotificationCloseButton,
                         closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                         cornerRadiusDp = state.settings.cardCornerRadiusDp,
-                        outerPaddingDp = when (item.removePadding) {
-                            true -> 0
-                            false -> state.settings.widgetPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
-                            null -> if (pageRemovePadding) 0 else state.settings.widgetPaddingDp
-                        },
+                        outerPaddingDp = resolveWidgetPaddingDp(item.removePadding),
                         maxSubColumns = state.subColumns,
                         maxSubRows = canvasSubRows,
                         subCellWidthPx = subCellWidthPx,
@@ -236,13 +235,7 @@ internal fun HomePlacedItem(
                             isBeingDragged = isBeingDragged,
                             isMergeHighlighted = isHighlighted,
                             tilePadding = tilePadding,
-                            onClick = {
-                                if (anyWidgetResizing) {
-                                    dispatch(LauncherCommand.FinishResizeWidget)
-                                } else {
-                                    dispatch(LauncherCommand.LaunchApp(app))
-                                }
-                            },
+                            onClick = { dispatchOrFinishResize(LauncherCommand.LaunchApp(app)) },
                             onStartDrag = onStartHomeDrag,
                             onEndDrag = onEndHomeDrag
                         ) {
@@ -289,13 +282,7 @@ internal fun HomePlacedItem(
                             colSpan = item.colSpan,
                             rowSpan = item.rowSpan
                         )
-                        val onHomeFolderTap = {
-                            if (anyWidgetResizing) {
-                                dispatch(LauncherCommand.FinishResizeWidget)
-                            } else {
-                                dispatch(LauncherCommand.OpenHomeFolder(folder))
-                            }
-                        }
+                        val onHomeFolderTap = { dispatchOrFinishResize(LauncherCommand.OpenHomeFolder(folder)) }
                         if (isEnlargedCard) {
                             val enlargedHighlightShape = remember(iconShape) {
                                 when (iconShape) {
@@ -327,6 +314,10 @@ internal fun HomePlacedItem(
                                         .fillMaxWidth(),
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    fun triggerFolderItemMenuDrag(payload: DragPayload, rect: androidx.compose.ui.geometry.Rect?) {
+                                        onStartHomeDrag(payload, rect?.center ?: Offset.Zero)
+                                        onEndHomeDrag(true)
+                                    }
                                     AppLibraryFolderCard(
                                         folder = folder,
                                         appsByKey = appsByKey,
@@ -340,91 +331,22 @@ internal fun HomePlacedItem(
                                         cachedContacts = state.cachedContacts,
                                         cachedContactPhotos = cachedContactPhotos,
                                         showNotificationBadge = true,
-                                        onOpenFolder = {
-                                            if (anyWidgetResizing) {
-                                                dispatch(LauncherCommand.FinishResizeWidget)
-                                            } else {
-                                                dispatch(LauncherCommand.OpenHomeFolder(folder))
-                                            }
-                                        },
-                                        onLaunchApp = { app ->
-                                            if (anyWidgetResizing) {
-                                                dispatch(LauncherCommand.FinishResizeWidget)
-                                            } else {
-                                                dispatch(LauncherCommand.LaunchApp(app))
-                                            }
-                                        },
-                                        onLaunchShortcut = { sc ->
-                                            if (anyWidgetResizing) {
-                                                dispatch(LauncherCommand.FinishResizeWidget)
-                                            } else {
-                                                dispatch(LauncherCommand.LaunchPinnedShortcut(sc))
-                                            }
-                                        },
-                                        onOpenContact = { c ->
-                                            if (anyWidgetResizing) {
-                                                dispatch(LauncherCommand.FinishResizeWidget)
-                                            } else {
-                                                dispatch(LauncherCommand.OpenContact(c))
-                                            }
-                                        },
-                                        onOpenSubfolder = { child ->
-                                            if (anyWidgetResizing) {
-                                                dispatch(LauncherCommand.FinishResizeWidget)
-                                            } else {
-                                                dispatch(LauncherCommand.OpenHomeFolder(child))
-                                            }
-                                        },
+                                        onOpenFolder = onHomeFolderTap,
+                                        onLaunchApp = { app -> dispatchOrFinishResize(LauncherCommand.LaunchApp(app)) },
+                                        onLaunchShortcut = { sc -> dispatchOrFinishResize(LauncherCommand.LaunchPinnedShortcut(sc)) },
+                                        onOpenContact = { c -> dispatchOrFinishResize(LauncherCommand.OpenContact(c)) },
+                                        onOpenSubfolder = { child -> dispatchOrFinishResize(LauncherCommand.OpenHomeFolder(child)) },
                                         onLongPressApp = { app, rect ->
-                                            val center = rect?.center ?: Offset.Zero
-                                            onStartHomeDrag(
-                                                DragPayload.FolderApp(
-                                                    folderId = folder.id,
-                                                    appKey = app.key,
-                                                    fromLocation = FolderLocation.HOME,
-                                                    isSmartFolder = isSmartFolder
-                                                ),
-                                                center
-                                            )
-                                            onEndHomeDrag(true)
+                                            triggerFolderItemMenuDrag(DragPayload.FolderApp(folder.id, app.key, FolderLocation.HOME, isSmartFolder), rect)
                                         },
                                         onLongPressShortcut = { sc, rect ->
-                                            val center = rect?.center ?: Offset.Zero
-                                            onStartHomeDrag(
-                                                DragPayload.FolderShortcut(
-                                                    folderId = folder.id,
-                                                    shortcutId = sc.id,
-                                                    fromLocation = FolderLocation.HOME,
-                                                    isSmartFolder = isSmartFolder
-                                                ),
-                                                center
-                                            )
-                                            onEndHomeDrag(true)
+                                            triggerFolderItemMenuDrag(DragPayload.FolderShortcut(folder.id, sc.id, FolderLocation.HOME, isSmartFolder), rect)
                                         },
                                         onLongPressContact = { c, rect ->
-                                            val center = rect?.center ?: Offset.Zero
-                                            onStartHomeDrag(
-                                                DragPayload.FolderContact(
-                                                    folderId = folder.id,
-                                                    lookupKey = c.lookupKey,
-                                                    fromLocation = FolderLocation.HOME,
-                                                    isSmartFolder = isSmartFolder
-                                                ),
-                                                center
-                                            )
-                                            onEndHomeDrag(true)
+                                            triggerFolderItemMenuDrag(DragPayload.FolderContact(folder.id, c.lookupKey, FolderLocation.HOME, isSmartFolder), rect)
                                         },
                                         onLongPressSubfolder = { child, rect ->
-                                            val center = rect?.center ?: Offset.Zero
-                                            onStartHomeDrag(
-                                                DragPayload.FolderSubfolder(
-                                                    parentFolderId = folder.id,
-                                                    childFolderId = child.id,
-                                                    fromLocation = FolderLocation.HOME
-                                                ),
-                                                center
-                                            )
-                                            onEndHomeDrag(true)
+                                            triggerFolderItemMenuDrag(DragPayload.FolderSubfolder(folder.id, child.id, FolderLocation.HOME), rect)
                                         },
                                         folderSurfaceModifier = Modifier.homeTileClickAndDrag(
                                             dragKey = "${item.id}:card",
@@ -530,13 +452,7 @@ internal fun HomePlacedItem(
                             isBeingDragged = isBeingDragged,
                             isMergeHighlighted = false,
                             tilePadding = tilePadding,
-                            onClick = {
-                                if (anyWidgetResizing) {
-                                    dispatch(LauncherCommand.FinishResizeWidget)
-                                } else {
-                                    dispatch(LauncherCommand.LaunchPinnedShortcut(sc))
-                                }
-                            },
+                            onClick = { dispatchOrFinishResize(LauncherCommand.LaunchPinnedShortcut(sc)) },
                             onStartDrag = onStartHomeDrag,
                             onEndDrag = onEndHomeDrag
                         ) {
@@ -571,13 +487,7 @@ internal fun HomePlacedItem(
                             isBeingDragged = isBeingDragged,
                             isMergeHighlighted = false,
                             tilePadding = tilePadding,
-                            onClick = {
-                                if (anyWidgetResizing) {
-                                    dispatch(LauncherCommand.FinishResizeWidget)
-                                } else {
-                                    dispatch(LauncherCommand.OpenContact(contact))
-                                }
-                            },
+                            onClick = { dispatchOrFinishResize(LauncherCommand.OpenContact(contact)) },
                             onStartDrag = onStartHomeDrag,
                             onEndDrag = onEndHomeDrag
                         ) {

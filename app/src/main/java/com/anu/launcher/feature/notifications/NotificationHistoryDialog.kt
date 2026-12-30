@@ -311,22 +311,7 @@ fun NotificationHistoryDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (appIcon != null) {
-                                    Image(
-                                        bitmap = appIcon,
-                                        contentDescription = entry.appName,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(rememberLauncherIconShape())
-                                    )
-                                } else {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_notifications),
-                                        contentDescription = null,
-                                        tint = palette.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                                NotificationEntryAppIcon(appIcon, entry.appName, R.drawable.ic_notifications, 20.dp, 18.dp)
                                 Spacer(modifier = Modifier.width(7.dp))
                                 Text(
                                     text = entry.appName,
@@ -377,49 +362,14 @@ fun NotificationHistoryDialog(
                             }
                             if (!entry.matchedRuleName.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.height(5.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .clip(MaterialTheme.shapes.small)
-                                        .background(palette.primaryContainer.copy(alpha = 0.6f))
-                                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_rule),
-                                        contentDescription = null,
-                                        tint = palette.onPrimaryContainer,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    val ruleTag = if (!entry.matchedRuleActions.isNullOrBlank()) {
-                                        "${entry.matchedRuleName} • ${entry.matchedRuleActions}"
-                                    } else {
-                                        entry.matchedRuleName
-                                    }
-                                    Text(
-                                        text = ruleTag,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.onPrimaryContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                NotificationMatchedRuleBadge(entry.matchedRuleName, entry.matchedRuleActions, compact = true)
                             }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.done), fontWeight = FontWeight.SemiBold, color = palette.primary)
-                }
-            }
+            NotificationSheetDoneFooter(onDismiss)
         }
     }
 
@@ -494,59 +444,13 @@ private fun NotificationHistoryEntryOptionsDialog(
         channelId = entry.channelId,
         channelName = entry.channelName,
         primaryOpenLabel = "Open app",
-        headerIcon = {
-            if (appIcon != null) {
-                Image(
-                    bitmap = appIcon,
-                    contentDescription = entry.appName,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(rememberLauncherIconShape())
-                )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_notifications),
-                    contentDescription = null,
-                    tint = palette.primary,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        },
+        headerIcon = { NotificationEntryAppIcon(appIcon, entry.appName, R.drawable.ic_notifications, 36.dp, 28.dp) },
         extraBadge = if (!entry.matchedRuleName.isNullOrBlank()) {
             {
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.small)
-                        .background(palette.primaryContainer.copy(alpha = 0.6f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_rule),
-                        contentDescription = null,
-                        tint = palette.onPrimaryContainer,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    val ruleTag = if (!entry.matchedRuleActions.isNullOrBlank()) {
-                        "${entry.matchedRuleName} • ${entry.matchedRuleActions}"
-                    } else {
-                        entry.matchedRuleName
-                    }
-                    Text(
-                        text = ruleTag,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.onPrimaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                NotificationMatchedRuleBadge(entry.matchedRuleName, entry.matchedRuleActions, compact = false)
             }
-        } else {
-            null
-        },
+        } else null,
         onDismiss = onDismiss,
         onPrimaryOpen = onOpenApp,
         onCreateRule = onCreateRule,
@@ -844,22 +748,7 @@ fun SnoozedNotificationsSheetDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (icon != null) {
-                                    Image(
-                                        bitmap = icon,
-                                        contentDescription = entry.appName,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(rememberLauncherIconShape())
-                                    )
-                                } else {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_snooze),
-                                        contentDescription = null,
-                                        tint = palette.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                                NotificationEntryAppIcon(icon, entry.appName, R.drawable.ic_snooze, 20.dp, 18.dp)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = entry.appName,
@@ -950,15 +839,51 @@ fun SnoozedNotificationsSheetDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.done), fontWeight = FontWeight.SemiBold, color = palette.primary)
-                }
-            }
+            NotificationSheetDoneFooter(onDismiss)
+        }
+    }
+}
+
+@Composable
+private fun NotificationEntryAppIcon(
+    bitmap: ImageBitmap?,
+    appName: String,
+    fallbackRes: Int,
+    imageSize: androidx.compose.ui.unit.Dp,
+    fallbackSize: androidx.compose.ui.unit.Dp
+) {
+    val palette = LocalLauncherPalette.current
+    if (bitmap != null) {
+        Image(bitmap = bitmap, contentDescription = appName, modifier = Modifier.size(imageSize).clip(rememberLauncherIconShape()))
+    } else {
+        Icon(painter = painterResource(fallbackRes), contentDescription = null, tint = palette.primary, modifier = Modifier.size(fallbackSize))
+    }
+}
+
+@Composable
+private fun NotificationMatchedRuleBadge(ruleName: String, ruleActions: String?, compact: Boolean) {
+    val palette = LocalLauncherPalette.current
+    val ruleTag = if (!ruleActions.isNullOrBlank()) "$ruleName • $ruleActions" else ruleName
+    Row(
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(palette.primaryContainer.copy(alpha = 0.6f))
+            .padding(horizontal = if (compact) 7.dp else 8.dp, vertical = if (compact) 3.dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(painter = painterResource(R.drawable.ic_rule), contentDescription = null, tint = palette.onPrimaryContainer, modifier = Modifier.size(if (compact) 12.dp else 13.dp))
+        Spacer(modifier = Modifier.width(if (compact) 4.dp else 5.dp))
+        Text(text = ruleTag, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = palette.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun NotificationSheetDoneFooter(onDismiss: () -> Unit) {
+    val palette = LocalLauncherPalette.current
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = onDismiss) {
+            Text(text = stringResource(R.string.done), fontWeight = FontWeight.SemiBold, color = palette.primary)
         }
     }
 }

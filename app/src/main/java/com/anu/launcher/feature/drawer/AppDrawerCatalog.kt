@@ -760,19 +760,16 @@ internal fun rememberAppDrawerCatalog(
         if (isSearching || (sortMode == DrawerSortMode.SMART && !isWorkTabBrowsing)) {
             emptyList()
         } else {
-            when (sortMode) {
-                DrawerSortMode.SMART, DrawerSortMode.NAME -> browseAllTiles
-                DrawerSortMode.RECENTLY_INSTALLED -> browseAllTiles.sortedWith(
-                    compareByDescending<DrawerTile> { tile ->
-                        if (tile is DrawerTile.AppTile) tile.app.firstInstallTime else -1L
-                    }.thenBy { it.sortLabel.lowercase() }
-                )
-                DrawerSortMode.RECENTLY_UPDATED -> browseAllTiles.sortedWith(
-                    compareByDescending<DrawerTile> { tile ->
-                        if (tile is DrawerTile.AppTile) tile.app.lastUpdateTime else -1L
-                    }.thenBy { it.sortLabel.lowercase() }
-                )
+            val timestampOf: ((AppInfo) -> Long)? = when (sortMode) {
+                DrawerSortMode.RECENTLY_INSTALLED -> AppInfo::firstInstallTime
+                DrawerSortMode.RECENTLY_UPDATED -> AppInfo::lastUpdateTime
+                DrawerSortMode.SMART, DrawerSortMode.NAME -> null
             }
+            if (timestampOf == null) browseAllTiles
+            else browseAllTiles.sortedWith(
+                compareByDescending<DrawerTile> { if (it is DrawerTile.AppTile) timestampOf(it.app) else -1L }
+                    .thenBy { it.sortLabel.lowercase() }
+            )
         }
     }
 
@@ -820,33 +817,34 @@ internal fun rememberAppDrawerCatalog(
     )
 }
 
-private fun filterDrawerFolders(source: List<LauncherFolder>, query: String): List<LauncherFolder> {
+private inline fun <T> filterAndSortByRank(
+    source: List<T>,
+    query: String,
+    rankOf: (T, String) -> Int,
+    crossinline labelOf: (T) -> String
+): List<T> {
     val q = query.trim()
     if (q.isEmpty()) return source
     return source
-        .mapNotNull { f ->
-            val rank = AppSearchMatcher.labelOrPackageMatchRank(f.name, "", q)
-            if (rank >= 0) f to rank else null
-        }
-        .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+        .mapNotNull { item -> rankOf(item, q).takeIf { it >= 0 }?.let { item to it } }
+        .sortedWith(compareBy<Pair<T, Int>> { it.second }.thenBy { labelOf(it.first).lowercase() })
         .map { it.first }
 }
 
-private fun filterDrawerTiles(source: List<DrawerTile>, query: String): List<DrawerTile> {
-    val q = query.trim()
-    if (q.isEmpty()) return source
-    return source
-        .mapNotNull { tile ->
-            val rank = when (tile) {
-                is DrawerTile.AppTile ->
-                    AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q)
-                is DrawerTile.ShortcutTile ->
-                    AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q)
+private fun filterDrawerFolders(source: List<LauncherFolder>, query: String): List<LauncherFolder> =
+    filterAndSortByRank(source, query, { f, q -> AppSearchMatcher.labelOrPackageMatchRank(f.name, "", q) }, LauncherFolder::name)
+
+private fun filterDrawerTiles(source: List<DrawerTile>, query: String): List<DrawerTile> =
+    filterAndSortByRank(
+        source = source,
+        query = query,
+        rankOf = { tile, q ->
+            when (tile) {
+                is DrawerTile.AppTile -> AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q)
+                is DrawerTile.ShortcutTile -> AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q)
                 is DrawerTile.ContactTile -> ContactsRepository.matchRank(tile.contact, q)
                 is DrawerTile.FolderTile -> AppSearchMatcher.labelOrPackageMatchRank(tile.folder.name, "", q)
             }
-            if (rank >= 0) tile to rank else null
-        }
-        .sortedWith(compareBy<Pair<DrawerTile, Int>> { it.second }.thenBy { it.first.sortLabel.lowercase() })
-        .map { it.first }
-}
+        },
+        labelOf = DrawerTile::sortLabel
+    )

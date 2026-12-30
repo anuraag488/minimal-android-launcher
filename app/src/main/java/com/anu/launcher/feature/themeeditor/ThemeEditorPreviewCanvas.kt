@@ -149,11 +149,19 @@ internal fun ThemeEditorHomePreviewCanvas(
     }
 
     fun Modifier.focusRing(target: LauncherSurfaceTarget, shape: RoundedCornerShape): Modifier =
-        if (!isComparing && focusedSurface == target) {
-            this.border(1.75.dp, homePalette.primary, shape)
-        } else {
-            this
-        }
+        if (!isComparing && focusedSurface == target) this.border(1.75.dp, homePalette.primary, shape) else this
+
+    fun Modifier.previewSurfaceCard(
+        target: LauncherSurfaceTarget,
+        palette: LauncherPalette,
+        shape: RoundedCornerShape,
+        surfaceColor: Color,
+        defaultBorderDp: Float,
+        elevatedSheen: Boolean = false
+    ): Modifier = this
+        .frostedGlassSurface(palette, shape, surfaceColor, previewBorderWidthFor(target, defaultBorderDp), elevatedSheen)
+        .focusRing(target, shape)
+        .clickable { onTapSurface(target) }
 
     CompositionLocalProvider(
         LocalLauncherPalette provides homePalette,
@@ -296,15 +304,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .frostedGlassSurface(
-                                        palette = wcPal,
-                                        shape = wcShape,
-                                        surfaceColor = wcPal.cardSurfaceSubtle,
-                                        borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.WEATHER_CALENDAR, if (showWidgetBorders) 0.75f else 0f),
-                                        elevatedSheen = false
-                                    )
-                                    .focusRing(LauncherSurfaceTarget.WEATHER_CALENDAR, wcShape)
-                                    .clickable { onTapSurface(LauncherSurfaceTarget.WEATHER_CALENDAR) }
+                                    .previewSurfaceCard(LauncherSurfaceTarget.WEATHER_CALENDAR, wcPal, wcShape, wcPal.cardSurfaceSubtle, if (showWidgetBorders) 0.75f else 0f)
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -338,15 +338,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                         ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {
                             Row(
                                 modifier = Modifier
-                                    .frostedGlassSurface(
-                                        palette = folderPal,
-                                        shape = folderShape,
-                                        surfaceColor = folderPal.dialogSurface,
-                                        borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.FOLDER, 0.75f),
-                                        elevatedSheen = true
-                                    )
-                                    .focusRing(LauncherSurfaceTarget.FOLDER, folderShape)
-                                    .clickable { onTapSurface(LauncherSurfaceTarget.FOLDER) }
+                                    .previewSurfaceCard(LauncherSurfaceTarget.FOLDER, folderPal, folderShape, folderPal.dialogSurface, 0.75f, elevatedSheen = true)
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -390,15 +382,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .frostedGlassSurface(
-                                    palette = notifPal,
-                                    shape = notifShape,
-                                    surfaceColor = outerNotifBg,
-                                    borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.NOTIFICATIONS, if (showWidgetBorders) 1f else 0f),
-                                    elevatedSheen = false
-                                )
-                                .focusRing(LauncherSurfaceTarget.NOTIFICATIONS, notifShape)
-                                .clickable { onTapSurface(LauncherSurfaceTarget.NOTIFICATIONS) }
+                                .previewSurfaceCard(LauncherSurfaceTarget.NOTIFICATIONS, notifPal, notifShape, outerNotifBg, if (showWidgetBorders) 1f else 0f)
                                 .padding(7.dp)
                         ) {
                             Row(
@@ -468,15 +452,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .frostedGlassSurface(
-                                        palette = itemsPal,
-                                        shape = itemsShape,
-                                        surfaceColor = itemsPal.cardSurfaceSubtle,
-                                        borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.ITEMS_WIDGET, if (showWidgetBorders) 0.75f else 0f),
-                                        elevatedSheen = false
-                                    )
-                                    .focusRing(LauncherSurfaceTarget.ITEMS_WIDGET, itemsShape)
-                                    .clickable { onTapSurface(LauncherSurfaceTarget.ITEMS_WIDGET) }
+                                    .previewSurfaceCard(LauncherSurfaceTarget.ITEMS_WIDGET, itemsPal, itemsShape, itemsPal.cardSurfaceSubtle, if (showWidgetBorders) 0.75f else 0f)
                                     .padding(horizontal = 9.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -550,15 +526,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .frostedGlassSurface(
-                                        palette = drawerPal,
-                                        shape = drawerShape,
-                                        surfaceColor = drawerPal.drawerBackground,
-                                        borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.APP_DRAWER, 0.75f),
-                                        elevatedSheen = false
-                                    )
-                                    .focusRing(LauncherSurfaceTarget.APP_DRAWER, drawerShape)
-                                    .clickable { onTapSurface(LauncherSurfaceTarget.APP_DRAWER) }
+                                    .previewSurfaceCard(LauncherSurfaceTarget.APP_DRAWER, drawerPal, drawerShape, drawerPal.drawerBackground, 0.75f)
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -599,15 +567,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                             }
                             Row(
                                 modifier = Modifier
-                                    .frostedGlassSurface(
-                                        palette = dockPal,
-                                        shape = dockShape,
-                                        surfaceColor = dockBg,
-                                        borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.DOCK, if (showWidgetBorders) 1f else 0f),
-                                        elevatedSheen = false
-                                    )
-                                    .focusRing(LauncherSurfaceTarget.DOCK, dockShape)
-                                    .clickable { onTapSurface(LauncherSurfaceTarget.DOCK) }
+                                    .previewSurfaceCard(LauncherSurfaceTarget.DOCK, dockPal, dockShape, dockBg, if (showWidgetBorders) 1f else 0f)
                                     .padding(horizontal = 8.dp, vertical = 5.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -644,15 +604,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .frostedGlassSurface(
-                                        palette = menuPal,
-                                        shape = menuShape,
-                                        surfaceColor = menuPal.dialogSurface,
-                                        borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.MENUS_AND_SHEETS, 0.75f),
-                                        elevatedSheen = true
-                                    )
-                                    .focusRing(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuShape)
-                                    .clickable { onTapSurface(LauncherSurfaceTarget.MENUS_AND_SHEETS) }
+                                    .previewSurfaceCard(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuPal, menuShape, menuPal.dialogSurface, 0.75f, elevatedSheen = true)
                                     .padding(horizontal = 9.dp, vertical = 7.dp),
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
@@ -688,15 +640,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                         ProvideSurfaceTextScale(LauncherSurfaceTarget.AZ_PAD) {
                             Column(
                                 modifier = Modifier
-                                    .frostedGlassSurface(
-                                        palette = azPal,
-                                        shape = azShape,
-                                        surfaceColor = azPal.dialogSurface,
-                                        borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.AZ_PAD, 0.75f),
-                                        elevatedSheen = true
-                                    )
-                                    .focusRing(LauncherSurfaceTarget.AZ_PAD, azShape)
-                                    .clickable { onTapSurface(LauncherSurfaceTarget.AZ_PAD) }
+                                    .previewSurfaceCard(LauncherSurfaceTarget.AZ_PAD, azPal, azShape, azPal.dialogSurface, 0.75f, elevatedSheen = true)
                                     .padding(horizontal = 9.dp, vertical = 7.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -722,15 +666,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .frostedGlassSurface(
-                                    palette = pagesPal,
-                                    shape = pagesShape,
-                                    surfaceColor = pagesPal.dialogSurface,
-                                    borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.PAGES_OVERVIEW, 0.75f),
-                                    elevatedSheen = true
-                                )
-                                .focusRing(LauncherSurfaceTarget.PAGES_OVERVIEW, pagesShape)
-                                .clickable { onTapSurface(LauncherSurfaceTarget.PAGES_OVERVIEW) }
+                                .previewSurfaceCard(LauncherSurfaceTarget.PAGES_OVERVIEW, pagesPal, pagesShape, pagesPal.dialogSurface, 0.75f, elevatedSheen = true)
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween

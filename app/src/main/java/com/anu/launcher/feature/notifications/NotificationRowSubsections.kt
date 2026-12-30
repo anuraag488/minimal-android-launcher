@@ -102,26 +102,22 @@ internal fun NotificationRowHeader(
     onSnooze: (Int) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    @Composable
+    fun RenderDismissBtn() = NotificationDismissIconButton(metrics.controlBtnSizeDp, metrics.controlBtnIconDp, onDismiss)
+    @Composable
+    fun RenderSnoozeBtn() = NotificationSnoozeIconButton(
+        snoozeMenuExpanded, defaultSnoozeMinutes, metrics.controlBtnSizeDp,
+        metrics.controlBtnIconDp, onSnoozeExpandedChange, onSnooze
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showCloseButton && notification.isClearable && closeButtonOnLeft) {
-            NotificationDismissIconButton(
-                buttonSize = metrics.controlBtnSizeDp,
-                iconSize = metrics.controlBtnIconDp,
-                onClick = onDismiss
-            )
+            RenderDismissBtn()
             if (canSnooze && metrics.showSnoozeIconButton) {
                 Spacer(modifier = Modifier.width(metrics.controlBtnGapDp))
-                NotificationSnoozeIconButton(
-                    expanded = snoozeMenuExpanded,
-                    defaultMinutes = defaultSnoozeMinutes,
-                    buttonSize = metrics.controlBtnSizeDp,
-                    iconSize = metrics.controlBtnIconDp,
-                    onExpandedChange = onSnoozeExpandedChange,
-                    onSelectMinutes = onSnooze
-                )
+                RenderSnoozeBtn()
             }
             Spacer(modifier = Modifier.width(metrics.controlBtnGapDp))
         }
@@ -192,161 +188,98 @@ internal fun NotificationRowHeader(
             RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
         }
         if (notification.profileType != AppProfileType.PERSONAL) {
-            val profileIconRes = when (notification.profileType) {
-                AppProfileType.WORK -> R.drawable.ic_cat_work
-                AppProfileType.PRIVATE -> R.drawable.ic_cat_shield
-                AppProfileType.CLONE, AppProfileType.PERSONAL -> R.drawable.ic_apps
+            val (profileIconRes, profileLabel) = when (notification.profileType) {
+                AppProfileType.WORK -> R.drawable.ic_cat_work to "Work"
+                AppProfileType.PRIVATE -> R.drawable.ic_cat_shield to "Private"
+                AppProfileType.CLONE, AppProfileType.PERSONAL -> R.drawable.ic_apps to "Clone"
             }
-            val profileLabel = when (notification.profileType) {
-                AppProfileType.WORK -> "Work"
-                AppProfileType.PRIVATE -> "Private"
-                AppProfileType.CLONE -> "Clone"
-                AppProfileType.PERSONAL -> ""
-            }
-            Row(
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .clip(badgeShape)
-                    .background(palette.primaryContainer)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(profileIconRes),
-                    contentDescription = profileLabel,
-                    tint = palette.onPrimaryContainer,
-                    modifier = Modifier.size(10.dp)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = profileLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.onPrimaryContainer,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
+            NotificationHeaderBadge(
+                label = profileLabel,
+                badgeShape = badgeShape,
+                containerColor = palette.primaryContainer,
+                contentColor = palette.onPrimaryContainer,
+                textStyle = MaterialTheme.typography.labelSmall,
+                iconRes = profileIconRes,
+                fontWeight = FontWeight.Medium,
+                horizontalPadding = 5.dp
+            )
         }
         if (notification.isRulePinned) {
-            Row(
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .clip(badgeShape)
-                    .background(palette.warningContainer)
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_pin),
-                    contentDescription = "Pinned",
-                    tint = palette.onWarningContainer,
-                    modifier = Modifier.size(10.dp)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = "Pinned",
-                    style = metrics.headerLabelStyle,
-                    color = palette.onWarningContainer,
-                    maxLines = 1
-                )
-            }
+            NotificationHeaderBadge(
+                label = "Pinned",
+                badgeShape = badgeShape,
+                containerColor = palette.warningContainer,
+                contentColor = palette.onWarningContainer,
+                textStyle = metrics.headerLabelStyle,
+                iconRes = R.drawable.ic_pin
+            )
         }
 
         if (notification.callInfo != null) {
-            Row(
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .clip(badgeShape)
-                    .background(palette.successContainer)
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_call),
-                    contentDescription = "Call",
-                    tint = palette.onSuccessContainer,
-                    modifier = Modifier.size(10.dp)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = if (notification.callInfo.isVideo) "Video" else "Call",
-                    style = metrics.headerLabelStyle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.onSuccessContainer
-                )
-            }
+            NotificationHeaderBadge(
+                label = if (notification.callInfo.isVideo) "Video" else "Call",
+                badgeShape = badgeShape,
+                containerColor = palette.successContainer,
+                contentColor = palette.onSuccessContainer,
+                textStyle = metrics.headerLabelStyle,
+                iconRes = R.drawable.ic_call,
+                fontWeight = FontWeight.SemiBold
+            )
         } else if (notification.isMedia) {
-            Box(
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .clip(badgeShape)
-                    .background(palette.primaryContainer)
-                    .padding(horizontal = 6.dp, vertical = 1.dp)
-            ) {
-                Text(
-                    text = "Media",
-                    style = metrics.headerLabelStyle,
-                    color = palette.onPrimaryContainer
-                )
-            }
+            NotificationHeaderBadge("Media", badgeShape, palette.primaryContainer, palette.onPrimaryContainer, metrics.headerLabelStyle)
         } else if (notification.messages.isNotEmpty()) {
             val countBadge = when {
-                notification.isGroupConversation && notification.messages.size > 1 ->
-                    "Group • ${notification.messages.size}"
+                notification.isGroupConversation && notification.messages.size > 1 -> "Group • ${notification.messages.size}"
                 notification.isGroupConversation -> "Group"
                 notification.messages.size > 1 -> "${notification.messages.size} msgs"
                 else -> null
             }
             if (countBadge != null) {
-                Box(
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .clip(badgeShape)
-                        .background(palette.primaryContainer)
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                ) {
-                    Text(
-                        text = countBadge,
-                        style = metrics.headerLabelStyle,
-                        color = palette.onPrimaryContainer
-                    )
-                }
+                NotificationHeaderBadge(countBadge, badgeShape, palette.primaryContainer, palette.onPrimaryContainer, metrics.headerLabelStyle)
             }
         }
 
         if (notification.chronometer != null) {
-            LiveChronometerBadge(
-                chronometer = notification.chronometer,
-                badgeShape = badgeShape,
-                textStyle = metrics.headerLabelStyle
-            )
+            LiveChronometerBadge(notification.chronometer, badgeShape, metrics.headerLabelStyle)
         } else {
-            Text(
-                text = timeLabel,
-                style = metrics.headerLabelStyle,
-                color = palette.textHint
-            )
+            Text(text = timeLabel, style = metrics.headerLabelStyle, color = palette.textHint)
         }
 
         if (showCloseButton && notification.isClearable && !closeButtonOnLeft) {
             Spacer(modifier = Modifier.width(metrics.controlBtnGapDp))
             if (canSnooze && metrics.showSnoozeIconButton) {
-                NotificationSnoozeIconButton(
-                    expanded = snoozeMenuExpanded,
-                    defaultMinutes = defaultSnoozeMinutes,
-                    buttonSize = metrics.controlBtnSizeDp,
-                    iconSize = metrics.controlBtnIconDp,
-                    onExpandedChange = onSnoozeExpandedChange,
-                    onSelectMinutes = onSnooze
-                )
+                RenderSnoozeBtn()
                 Spacer(modifier = Modifier.width(metrics.controlBtnGapDp))
             }
-            NotificationDismissIconButton(
-                buttonSize = metrics.controlBtnSizeDp,
-                iconSize = metrics.controlBtnIconDp,
-                onClick = onDismiss
-            )
+            RenderDismissBtn()
         }
+    }
+}
+
+@Composable
+private fun NotificationHeaderBadge(
+    label: String,
+    badgeShape: RoundedCornerShape,
+    containerColor: Color,
+    contentColor: Color,
+    textStyle: androidx.compose.ui.text.TextStyle,
+    iconRes: Int? = null,
+    fontWeight: FontWeight? = null,
+    horizontalPadding: Dp = 6.dp
+) {
+    Row(
+        modifier = Modifier
+            .padding(end = 6.dp)
+            .clip(badgeShape)
+            .background(containerColor)
+            .padding(horizontal = horizontalPadding, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (iconRes != null) {
+            Icon(painter = painterResource(iconRes), contentDescription = label, tint = contentColor, modifier = Modifier.size(10.dp))
+            Spacer(modifier = Modifier.width(3.dp))
+        }
+        Text(text = label, style = textStyle, fontWeight = fontWeight, color = contentColor, maxLines = 1)
     }
 }
 

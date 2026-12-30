@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -487,49 +488,14 @@ private fun rememberDrawerPickerEntries(
 
         // 1. Folders (Smart folders when adding to Home, plus all eligible user folders)
         if (allowSmartFolders) {
-            launcherState.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys)?.let { smart ->
-                val placed = smart.id in alreadyPlacedFolderIds
-                entries.add(
-                    DrawerPickerEntry.FolderEntry(
-                        folder = smart,
-                        subtitle = "Smart folder",
-                        isHiddenInDrawer = false,
-                        isAlreadyPlaced = placed,
-                        alreadyPlacedLabel = if (placed) "On Home" else null
-                    )
-                )
+            fun addSmartFolderEntry(folder: LauncherFolder?, subtitle: String = "Smart folder") {
+                if (folder == null) return
+                val placed = folder.id in alreadyPlacedFolderIds
+                entries.add(DrawerPickerEntry.FolderEntry(folder, subtitle, isHiddenInDrawer = false, isAlreadyPlaced = placed, alreadyPlacedLabel = if (placed) "On Home" else null))
             }
-            launcherState.resolveFolder(
-                folderId = SmartFolders.NOTIFICATIONS_ID,
-                availableAppKeys = appsByKey.keys,
-                notifiedAppKeys = notifiedAppKeys
-            )?.let { notifSmart ->
-                val placed = notifSmart.id in alreadyPlacedFolderIds
-                entries.add(
-                    DrawerPickerEntry.FolderEntry(
-                        folder = notifSmart,
-                        subtitle = "Smart folder",
-                        isHiddenInDrawer = false,
-                        isAlreadyPlaced = placed,
-                        alreadyPlacedLabel = if (placed) "On Home" else null
-                    )
-                )
-            }
-            launcherState.resolveFolder(
-                folderId = SmartFolders.OTHER_APPS_ID,
-                availableAppKeys = SmartFolders.personalAndCloneAppKeys(appsByKey)
-            )?.let { otherSmart ->
-                val placed = otherSmart.id in alreadyPlacedFolderIds
-                entries.add(
-                    DrawerPickerEntry.FolderEntry(
-                        folder = otherSmart,
-                        subtitle = "Smart folder • Uncategorized apps",
-                        isHiddenInDrawer = false,
-                        isAlreadyPlaced = placed,
-                        alreadyPlacedLabel = if (placed) "On Home" else null
-                    )
-                )
-            }
+            addSmartFolderEntry(launcherState.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys))
+            addSmartFolderEntry(launcherState.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, notifiedAppKeys = notifiedAppKeys))
+            addSmartFolderEntry(launcherState.resolveFolder(SmartFolders.OTHER_APPS_ID, SmartFolders.personalAndCloneAppKeys(appsByKey)), "Smart folder • Uncategorized apps")
         }
 
         launcherState.folders.values
@@ -927,82 +893,65 @@ private fun DrawerPickerEntryRow(
 }
 
 @Composable
-private fun PickerActionChip(
+private fun PickerChipShell(
     label: String,
     iconRes: Int,
-    onClick: () -> Unit
+    containerColor: androidx.compose.ui.graphics.Color,
+    borderColor: androidx.compose.ui.graphics.Color,
+    borderWidth: androidx.compose.ui.unit.Dp,
+    contentColor: androidx.compose.ui.graphics.Color,
+    fontWeight: FontWeight,
+    onClick: () -> Unit,
+    leadingExtra: (@Composable RowScope.() -> Unit)? = null
 ) {
-    val palette = LocalLauncherPalette.current
     val shape = MaterialTheme.shapes.small
     Row(
         modifier = Modifier
             .clip(shape)
-            .background(palette.cardSurfaceSubtle)
-            .border(1.dp, palette.primary.copy(alpha = 0.5f), shape)
+            .background(containerColor)
+            .border(borderWidth, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_add),
-            contentDescription = null,
-            tint = palette.primary,
-            modifier = Modifier.size(13.dp)
-        )
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = palette.primary,
-            modifier = Modifier.size(14.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = palette.primary,
-            maxLines = 1
-        )
+        leadingExtra?.invoke(this)
+        Icon(painter = painterResource(iconRes), contentDescription = null, tint = contentColor, modifier = Modifier.size(14.dp))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, fontWeight = fontWeight, color = contentColor, maxLines = 1)
     }
 }
 
 @Composable
-private fun PickerToggleChip(
-    label: String,
-    iconRes: Int,
-    checked: Boolean,
-    onClick: () -> Unit
-) {
+private fun PickerActionChip(label: String, iconRes: Int, onClick: () -> Unit) {
     val palette = LocalLauncherPalette.current
-    val shape = MaterialTheme.shapes.small
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(if (checked) palette.primaryContainer else palette.cardSurfaceSubtle)
-            .border(
-                width = if (checked) 1.5.dp else 1.dp,
-                color = if (checked) palette.primary else palette.borderSubtle,
-                shape = shape
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = if (checked) palette.onPrimaryContainer else palette.textSecondary,
-            modifier = Modifier.size(14.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (checked) palette.onPrimaryContainer else palette.textSecondary,
-            maxLines = 1
-        )
-    }
+    PickerChipShell(
+        label = label,
+        iconRes = iconRes,
+        containerColor = palette.cardSurfaceSubtle,
+        borderColor = palette.primary.copy(alpha = 0.5f),
+        borderWidth = 1.dp,
+        contentColor = palette.primary,
+        fontWeight = FontWeight.Medium,
+        onClick = onClick,
+        leadingExtra = {
+            Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null, tint = palette.primary, modifier = Modifier.size(13.dp))
+        }
+    )
+}
+
+@Composable
+private fun PickerToggleChip(label: String, iconRes: Int, checked: Boolean, onClick: () -> Unit) {
+    val palette = LocalLauncherPalette.current
+    PickerChipShell(
+        label = label,
+        iconRes = iconRes,
+        containerColor = if (checked) palette.primaryContainer else palette.cardSurfaceSubtle,
+        borderColor = if (checked) palette.primary else palette.borderSubtle,
+        borderWidth = if (checked) 1.5.dp else 1.dp,
+        contentColor = if (checked) palette.onPrimaryContainer else palette.textSecondary,
+        fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+        onClick = onClick
+    )
 }
 
 

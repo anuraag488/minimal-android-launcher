@@ -2,6 +2,7 @@ package com.anu.launcher.feature.themeeditor
 import com.anu.launcher.core.ui.ActionMenuRow
 import com.anu.launcher.core.ui.CollapsibleSettingsSection
 import com.anu.launcher.core.ui.ExpressiveConnectedButtonGroup
+import com.anu.launcher.core.ui.BoundSettingSliderRow
 import com.anu.launcher.core.ui.SettingSliderRow
 import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.core.ui.rememberLauncherIconShape
@@ -237,73 +238,36 @@ internal fun ThemeAndSystemBarsSettingsSection(
             } else {
                 maxTranslucentOpacity
             }
-            if (showLightSlider) {
-                val lightVal = lightSurfaceOpacity.coerceIn(
-                    ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                    sliderMax
-                )
+            @Composable
+            fun ModeSurfaceOpacitySlider(isDarkMode: Boolean, rawOpacity: Int) {
+                val modeName = if (isDarkMode) "Dark" else "Light"
                 SettingSliderRow(
-                    title = if (isFrost) "Light glass frost density" else "Light surface opacity",
-                    subtitle = if (isFrost) {
-                        "Frosted glass tint in Light mode (0% = ultra clear)"
-                    } else {
-                        "Surface opacity in Light mode (0% = clear)"
-                    },
-                    value = lightVal,
+                    title = if (isFrost) "$modeName glass frost density" else "$modeName surface opacity",
+                    subtitle = if (isFrost) "Frosted glass tint in $modeName mode (0% = ultra clear)" else "Surface opacity in $modeName mode (0% = clear)",
+                    value = rawOpacity.coerceIn(ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, sliderMax),
                     min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
                     max = sliderMax,
                     step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
                     valueSuffix = "%",
                     onValueChange = { next ->
                         surfaceStyleState.recordTranslucentOpacity(next)
-                        stateHolder.updateModeSurfaceOpacityPercent(
-                            isDark = false,
-                            opacityPercent = next,
-                            debounceSaveMs = LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS
-                        )
+                        stateHolder.updateModeSurfaceOpacityPercent(isDarkMode, next, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
                     }
                 )
             }
-            if (showDarkSlider) {
-                val darkVal = darkSurfaceOpacity.coerceIn(
-                    ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                    sliderMax
-                )
-                SettingSliderRow(
-                    title = if (isFrost) "Dark glass frost density" else "Dark surface opacity",
-                    subtitle = if (isFrost) {
-                        "Frosted glass tint in Dark mode (0% = ultra clear)"
-                    } else {
-                        "Surface opacity in Dark mode (0% = clear)"
-                    },
-                    value = darkVal,
-                    min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                    max = sliderMax,
-                    step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
-                    valueSuffix = "%",
-                    onValueChange = { next ->
-                        surfaceStyleState.recordTranslucentOpacity(next)
-                        stateHolder.updateModeSurfaceOpacityPercent(
-                            isDark = true,
-                            opacityPercent = next,
-                            debounceSaveMs = LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS
-                        )
-                    }
-                )
-            }
+            if (showLightSlider) ModeSurfaceOpacitySlider(false, lightSurfaceOpacity)
+            if (showDarkSlider) ModeSurfaceOpacitySlider(true, darkSurfaceOpacity)
         }
 
         Spacer(modifier = Modifier.height(6.dp))
-        SettingSliderRow(
-            title = "Corner radius",
-            subtitle = "Roundness of cards, widgets, folders, dialogs & search bars (0dp = sharp)",
-            value = settings.cardCornerRadiusDp,
-            min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-            max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
-            step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
-            valueSuffix = "dp",
-            onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(cardCornerRadiusDp = it) } }
-        )
+        BoundSettingSliderRow(
+            stateHolder, "Corner radius",
+            "Roundness of cards, widgets, folders, dialogs & search bars (0dp = sharp)",
+            settings.cardCornerRadiusDp,
+            NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+            NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
+            NotificationWidgetConfig.CORNER_RADIUS_STEP_DP, "dp"
+        ) { copy(cardCornerRadiusDp = it) }
 
         Spacer(modifier = Modifier.height(4.dp))
         SettingToggleRow(
@@ -379,34 +343,28 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     else -> Unit
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                SettingSliderRow(
-                    title = "Card wallpaper blur radius",
-                    subtitle = "Blur strength for your wallpaper inside built-in surfaces",
-                    value = settings.widgetBlurRadiusDp,
-                    min = ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
-                    max = ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP,
-                    step = ThemeAppearanceConfig.WIDGET_BLUR_STEP_DP,
-                    valueSuffix = "dp",
-                    onValueChange = { stateHolder.updateClampedInt(it, ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurRadiusDp = it) } }
-                )
+                BoundSettingSliderRow(
+                    stateHolder, "Card wallpaper blur radius",
+                    "Blur strength for your wallpaper inside built-in surfaces",
+                    settings.widgetBlurRadiusDp,
+                    ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
+                    ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP,
+                    ThemeAppearanceConfig.WIDGET_BLUR_STEP_DP, "dp"
+                ) { copy(widgetBlurRadiusDp = it) }
             }
 
             if (surfaceStyle == ThemeSurfaceStyle.FROSTED_GLASS) {
                 Spacer(modifier = Modifier.height(8.dp))
-                SettingSliderRow(
-                    title = "Blur Home screen behind popups",
-                    subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                BoundSettingSliderRow(
+                    stateHolder, "Blur Home screen behind popups",
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         "Live blur on Home icons & widgets behind open Folders, Drawer, Menus & Dialogs (0dp = off)"
-                    } else {
-                        "Requires Android 12+ for live backdrop blur"
-                    },
-                    value = settings.glassBlurRadiusDp,
-                    min = ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
-                    max = ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP,
-                    step = ThemeAppearanceConfig.GLASS_BLUR_STEP_DP,
-                    valueSuffix = "dp",
-                    onValueChange = { stateHolder.updateClampedInt(it, ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(glassBlurRadiusDp = it) } }
-                )
+                    } else "Requires Android 12+ for live backdrop blur",
+                    settings.glassBlurRadiusDp,
+                    ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
+                    ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP,
+                    ThemeAppearanceConfig.GLASS_BLUR_STEP_DP, "dp"
+                ) { copy(glassBlurRadiusDp = it) }
                 if (settings.glassBlurRadiusDp > 0) {
                     Spacer(modifier = Modifier.height(4.dp))
                     SettingToggleRow(
@@ -551,103 +509,46 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     HorizontalDivider(color = palette.divider)
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    if (settings.themeAccent != ThemeAccentOption.MONO) {
-                        Text(
-                            text = "Color scheme style",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = settings.themeSchemeStyle.description,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
+                    @Composable
+                    fun AdvancedPickerBlock(title: String, subtitle: String? = null, topGap: Boolean = true, picker: @Composable () -> Unit) {
+                        if (topGap) Spacer(modifier = Modifier.height(10.dp))
+                        Text(title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                        if (subtitle != null) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
-                        ThemeSchemeStylePickerRow(
-                            selectedStyle = settings.themeSchemeStyle,
-                            onSelectStyle = { stateHolder.updateSettings { copy(themeSchemeStyle = it) } }
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        picker()
                     }
 
-                    Text(
-                        text = "Contrast level",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = palette.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Boosts text, accent & border legibility",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ThemeContrastPickerRow(
-                        selectedContrast = settings.themeContrast,
-                        onSelectContrast = { stateHolder.updateSettings { copy(themeContrast = it) } }
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Surface tint intensity",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = palette.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "How much accent or wallpaper color tints cards & drawer surfaces",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ThemeSurfaceTintPickerRow(
-                        selectedTint = settings.themeSurfaceTint,
-                        onSelectTint = { stateHolder.updateSettings { copy(themeSurfaceTint = it) } }
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Font style",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = palette.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ThemeFontStylePickerRow(
-                        selectedFontStyle = settings.themeFontStyle,
-                        onSelectFontStyle = { stateHolder.updateSettings { copy(themeFontStyle = it) } }
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Motion style",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = palette.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Expressive uses emphasized spring & deceleration curves; Standard uses calmer linear-damped motion",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ThemeMotionStylePickerRow(
-                        selectedMotionStyle = settings.themeMotionStyle,
-                        onSelectMotionStyle = { stateHolder.updateSettings { copy(themeMotionStyle = it) } }
-                    )
+                    if (settings.themeAccent != ThemeAccentOption.MONO) {
+                        AdvancedPickerBlock("Color scheme style", settings.themeSchemeStyle.description, topGap = false) {
+                            ThemeSchemeStylePickerRow(settings.themeSchemeStyle) { stateHolder.updateSettings { copy(themeSchemeStyle = it) } }
+                        }
+                    }
+                    AdvancedPickerBlock("Contrast level", "Boosts text, accent & border legibility", topGap = settings.themeAccent != ThemeAccentOption.MONO) {
+                        ThemeContrastPickerRow(settings.themeContrast) { stateHolder.updateSettings { copy(themeContrast = it) } }
+                    }
+                    AdvancedPickerBlock("Surface tint intensity", "How much accent or wallpaper color tints cards & drawer surfaces") {
+                        ThemeSurfaceTintPickerRow(settings.themeSurfaceTint) { stateHolder.updateSettings { copy(themeSurfaceTint = it) } }
+                    }
+                    AdvancedPickerBlock("Font style") {
+                        ThemeFontStylePickerRow(settings.themeFontStyle) { stateHolder.updateSettings { copy(themeFontStyle = it) } }
+                    }
+                    AdvancedPickerBlock("Motion style", "Expressive uses emphasized spring & deceleration curves; Standard uses calmer linear-damped motion") {
+                        ThemeMotionStylePickerRow(settings.themeMotionStyle) { stateHolder.updateSettings { copy(themeMotionStyle = it) } }
+                    }
 
                     if (surfaceStyle != ThemeSurfaceStyle.SOLID && settings.widgetBlurEnabled) {
                         SettingsGroupSubheader("Wallpaper Blur Polish")
-                        SettingSliderRow(
-                            title = "Glass vibrancy",
-                            subtitle = "Boosts wallpaper saturation through blurred cards (100% = neutral)",
-                            value = settings.widgetBlurVibrancyPercent,
-                            min = ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
-                            max = ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT,
-                            step = ThemeAppearanceConfig.GLASS_VIBRANCY_STEP_PERCENT,
-                            valueSuffix = "%",
-                            onValueChange = { stateHolder.updateClampedInt(it, ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT, ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurVibrancyPercent = it) } }
-                        )
+                        BoundSettingSliderRow(
+                            stateHolder, "Glass vibrancy",
+                            "Boosts wallpaper saturation through blurred cards (100% = neutral)",
+                            settings.widgetBlurVibrancyPercent,
+                            ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
+                            ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT,
+                            ThemeAppearanceConfig.GLASS_VIBRANCY_STEP_PERCENT, "%"
+                        ) { copy(widgetBlurVibrancyPercent = it) }
                         SettingToggleRow(
                             title = "Subtle frost grain",
                             subtitle = "Adds fine acrylic texture over blurred glass to prevent banding",

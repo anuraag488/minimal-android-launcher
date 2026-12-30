@@ -264,38 +264,20 @@ fun rememberLauncherColorSchemeForMode(
         themeRefreshTick,
         extractedSwatches
     ) {
-        if (
-            themeAccent == ThemeAccentOption.MATERIAL_YOU &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        ) {
+        val seeds = if (themeAccent == ThemeAccentOption.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val dynamicBase = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             if (themeSchemeStyle == ThemeSchemeStyleOption.TONAL_SPOT) {
-                tuneDynamicColorScheme(
-                    base = dynamicBase,
-                    isDark = isDark,
-                    isAmoled = isAmoled,
-                    contrast = themeContrast,
-                    surfaceTint = themeSurfaceTint
-                )
-            } else {
-                val dynamicSeeds = TonalSeeds(
-                    primary = dynamicBase.primary,
-                    secondaryOverride = dynamicBase.secondary,
-                    tertiaryOverride = dynamicBase.tertiary,
-                    neutralTint = dynamicBase.primary,
-                    isMonochrome = ColorMath.toOklch(dynamicBase.primary).c < 0.02f
-                )
-                buildTonalColorScheme(
-                    seeds = dynamicSeeds,
-                    isDark = isDark,
-                    isAmoled = isAmoled,
-                    contrast = themeContrast,
-                    surfaceTint = themeSurfaceTint,
-                    schemeStyle = themeSchemeStyle
-                )
+                return@remember tuneDynamicColorScheme(dynamicBase, isDark, isAmoled, themeContrast, themeSurfaceTint)
             }
+            TonalSeeds(
+                primary = dynamicBase.primary,
+                secondaryOverride = dynamicBase.secondary,
+                tertiaryOverride = dynamicBase.tertiary,
+                neutralTint = dynamicBase.primary,
+                isMonochrome = ColorMath.toOklch(dynamicBase.primary).c < 0.02f
+            )
         } else {
-            val seeds = resolveSeedsForConfig(
+            resolveSeedsForConfig(
                 accent = themeAccent,
                 customAccentColorArgb = customAccentColorArgb,
                 wallpaperSwatchIndex = wallpaperSwatchIndex,
@@ -303,15 +285,8 @@ fun rememberLauncherColorSchemeForMode(
                 isDark = isDark,
                 wallpaperSwatches = extractedSwatches
             )
-            buildTonalColorScheme(
-                seeds = seeds,
-                isDark = isDark,
-                isAmoled = isAmoled,
-                contrast = themeContrast,
-                surfaceTint = themeSurfaceTint,
-                schemeStyle = themeSchemeStyle
-            )
         }
+        buildTonalColorScheme(seeds, isDark, isAmoled, themeContrast, themeSurfaceTint, themeSchemeStyle)
     }
 }
 
@@ -637,12 +612,7 @@ fun MinimalLauncherTheme(
     val dynamicTypography = remember(themeFontStyle) { buildLauncherTypography(themeFontStyle) }
     val rootFontTextStyle = remember(themeFontStyle) { TextStyle(fontFamily = fontFamilyForStyle(themeFontStyle)) }
     val rippleConfiguration = remember(palette.primary, palette.isDark, palette.isTransparentTheme) {
-        val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
-            ColorMath.mixOklab(Color.White, palette.primary, 0.35f)
-        } else {
-            palette.primary
-        }
-        RippleConfiguration(color = rippleColor)
+        buildLauncherRippleConfiguration(palette)
     }
     val resolvedColorScheme = remember(colorScheme, palette) {
         colorScheme.withLauncherPalette(palette)
@@ -738,6 +708,16 @@ internal fun ColorScheme.withLauncherPalette(palette: LauncherPalette): ColorSch
  * (OutlinedTextField, Checkbox, Button, TextButton) honor per-surface theme overrides.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+private fun buildLauncherRippleConfiguration(palette: LauncherPalette): RippleConfiguration {
+    val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
+        ColorMath.mixOklab(Color.White, palette.primary, 0.35f)
+    } else {
+        palette.primary
+    }
+    return RippleConfiguration(color = rippleColor)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProvideSurfacePalette(
     palette: LauncherPalette,
@@ -754,16 +734,7 @@ fun ProvideSurfacePalette(
     }
     val currentRipple = LocalRippleConfiguration.current
     val rippleConfig = remember(palette.primary, palette.isDark, palette.isTransparentTheme, currentPalette.primary, currentRipple) {
-        if (palette.primary == currentPalette.primary) {
-            currentRipple
-        } else {
-            val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
-                ColorMath.mixOklab(Color.White, palette.primary, 0.35f)
-            } else {
-                palette.primary
-            }
-            RippleConfiguration(color = rippleColor)
-        }
+        if (palette.primary == currentPalette.primary) currentRipple else buildLauncherRippleConfiguration(palette)
     }
     CompositionLocalProvider(
         LocalLauncherPalette provides palette,

@@ -404,13 +404,7 @@ internal fun RegularFolderTilesGrid(
                 modifier = Modifier
                     .fillMaxWidth()
                     .zIndex(if (rowHasDragged) 4f else 0f)
-                    .then(
-                        if (rowIndex == 0 && onMeasureFirstRowHeight != null) {
-                            Modifier.onSizeChanged { onMeasureFirstRowHeight(it.height) }
-                        } else {
-                            Modifier
-                        }
-                    ),
+                    .measureFirstRowHeight(rowIndex, onMeasureFirstRowHeight),
                 horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 rowTiles.forEach { tile ->
@@ -580,155 +574,62 @@ internal fun SmartFolderEntriesGrid(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rankedRows.forEachIndexed { rowIndex, rowEntries ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (rowIndex == 0 && onMeasureFirstRowHeight != null) {
-                            Modifier.onSizeChanged { onMeasureFirstRowHeight(it.height) }
-                        } else {
-                            Modifier
-                        }
-                    ),
+                modifier = Modifier.fillMaxWidth().measureFirstRowHeight(rowIndex, onMeasureFirstRowHeight),
                 horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
+                @Composable
+                fun SmartEntryTile(tileKey: String, payload: DragPayload, label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+                    DraggableFolderTile(
+                        tileKey = tileKey,
+                        payload = payload,
+                        isHeld = heldFolderTileKey == tileKey,
+                        onClick = onClick,
+                        onStartDrag = onStartFolderDrag,
+                        onEndDrag = onEndFolderDrag,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        icon()
+                        Spacer(modifier = Modifier.height(5.dp))
+                        GridTileLabel(label)
+                    }
+                }
+
                 rowEntries.forEach { entry ->
                     key(entry.usageKey) {
                     when (entry) {
                         is FrequentEntry.App -> {
                             val app = appsByKey[entry.appKey]
                             if (app != null) {
-                                val tileKey = "folder_app:$folderId:${app.key}"
-                                DraggableFolderTile(
-                                    tileKey = tileKey,
-                                    payload = DragPayload.FolderApp(
-                                        folderId = folderId,
-                                        appKey = app.key,
-                                        fromLocation = location,
-                                        isSmartFolder = true
-                                    ),
-                                    isHeld = heldFolderTileKey == tileKey,
-                                    onClick = {
-                                        onDismiss()
-                                        onLaunchApp(app)
-                                    },
-                                    onStartDrag = onStartFolderDrag,
-                                    onEndDrag = onEndFolderDrag,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    AppIconImage(app = app, size = folderIconSize, iconShape = iconShape, showNotificationBadge = true)
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    GridTileLabel(app.label)
+                                SmartEntryTile("folder_app:$folderId:${app.key}", DragPayload.FolderApp(folderId, app.key, location, isSmartFolder = true), app.label, { onDismiss(); onLaunchApp(app) }) {
+                                    AppIconImage(app, folderIconSize, iconShape, showNotificationBadge = true)
                                 }
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                            } else Spacer(modifier = Modifier.weight(1f))
                         }
-
                         is FrequentEntry.Shortcut -> {
                             val sc = pinnedShortcuts[entry.shortcutId]
                             if (sc != null) {
-                                val parentIcon = appIconByPackage[sc.packageName]
-                                val tileKey = "folder_sc:$folderId:${sc.id}"
-                                DraggableFolderTile(
-                                    tileKey = tileKey,
-                                    payload = DragPayload.FolderShortcut(
-                                        folderId = folderId,
-                                        shortcutId = sc.id,
-                                        fromLocation = location,
-                                        isSmartFolder = true
-                                    ),
-                                    isHeld = heldFolderTileKey == tileKey,
-                                    onClick = {
-                                        onDismiss()
-                                        onLaunchPinnedShortcut(sc)
-                                    },
-                                    onStartDrag = onStartFolderDrag,
-                                    onEndDrag = onEndFolderDrag,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    PinnedShortcutIcon(
-                                        shortcut = sc,
-                                        icon = shortcutIcons[sc.id],
-                                        parentAppIcon = parentIcon,
-                                        size = folderIconSize,
-                                        iconShape = iconShape
-                                    )
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    GridTileLabel(sc.label)
+                                SmartEntryTile("folder_sc:$folderId:${sc.id}", DragPayload.FolderShortcut(folderId, sc.id, location, isSmartFolder = true), sc.label, { onDismiss(); onLaunchPinnedShortcut(sc) }) {
+                                    PinnedShortcutIcon(sc, shortcutIcons[sc.id], appIconByPackage[sc.packageName], folderIconSize, iconShape)
                                 }
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                            } else Spacer(modifier = Modifier.weight(1f))
                         }
-
                         is FrequentEntry.Contact -> {
                             val contact = entry.contact
-                            val tileKey = "folder_contact:$folderId:${contact.lookupKey}"
-                            DraggableFolderTile(
-                                tileKey = tileKey,
-                                payload = DragPayload.FolderContact(
-                                    folderId = folderId,
-                                    lookupKey = contact.lookupKey,
-                                    fromLocation = location,
-                                    isSmartFolder = true
-                                ),
-                                isHeld = heldFolderTileKey == tileKey,
-                                onClick = {
-                                    onDismiss()
-                                    onOpenContact(contact)
-                                },
-                                onStartDrag = onStartFolderDrag,
-                                onEndDrag = onEndFolderDrag,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                ContactAvatarIcon(
-                                    displayName = contact.displayName,
-                                    photo = cachedContactPhotos[contact.lookupKey],
-                                    size = folderIconSize,
-                                    iconShape = iconShape,
-                                    contactLookupKey = contact.lookupKey
-                                )
-                                Spacer(modifier = Modifier.height(5.dp))
-                                GridTileLabel(contact.displayName)
+                            SmartEntryTile("folder_contact:$folderId:${contact.lookupKey}", DragPayload.FolderContact(folderId, contact.lookupKey, location, isSmartFolder = true), contact.displayName, { onDismiss(); onOpenContact(contact) }) {
+                                ContactAvatarIcon(contact.displayName, cachedContactPhotos[contact.lookupKey], folderIconSize, iconShape, contactLookupKey = contact.lookupKey)
                             }
                         }
-
                         is FrequentEntry.Folder -> {
                             val child = allFolders[entry.folderId]
                             if (child != null) {
-                                val tileKey = "folder_sub:$folderId:${child.id}"
-                                DraggableFolderTile(
-                                    tileKey = tileKey,
-                                    payload = DragPayload.FolderSubfolder(
-                                        parentFolderId = folderId,
-                                        childFolderId = child.id,
-                                        fromLocation = location
-                                    ),
-                                    isHeld = heldFolderTileKey == tileKey,
-                                    onClick = { onOpenSubfolder(child) },
-                                    onStartDrag = onStartFolderDrag,
-                                    onEndDrag = onEndFolderDrag,
-                                    modifier = Modifier.weight(1f)
-                                ) {
+                                SmartEntryTile("folder_sub:$folderId:${child.id}", DragPayload.FolderSubfolder(folderId, child.id, location), child.name, { onOpenSubfolder(child) }) {
                                     FolderPreviewIcon(
-                                        folder = child,
-                                        appsByKey = appsByKey,
-                                        isLinked = false,
-                                        size = folderIconSize,
-                                        iconShape = iconShape,
-                                        pinnedShortcuts = pinnedShortcuts,
-                                        shortcutIcons = shortcutIcons,
-                                        cachedContacts = cachedContacts,
-                                        allFolders = allFolders,
-                                        cachedContactPhotos = cachedContactPhotos,
-                                        showNotificationBadge = true
+                                        folder = child, appsByKey = appsByKey, isLinked = false, size = folderIconSize, iconShape = iconShape,
+                                        pinnedShortcuts = pinnedShortcuts, shortcutIcons = shortcutIcons, cachedContacts = cachedContacts,
+                                        allFolders = allFolders, cachedContactPhotos = cachedContactPhotos, showNotificationBadge = true
                                     )
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    GridTileLabel(child.name)
                                 }
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                            } else Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                     }
@@ -745,6 +646,9 @@ private class FolderTilePositionHolder {
     var rootPosition: Offset = Offset.Zero
     var tileCoords: LayoutCoordinates? = null
 }
+
+private fun Modifier.measureFirstRowHeight(rowIndex: Int, onMeasureFirstRowHeight: ((Int) -> Unit)?): Modifier =
+    if (rowIndex == 0 && onMeasureFirstRowHeight != null) onSizeChanged { onMeasureFirstRowHeight(it.height) } else this
 
 @Composable
 private fun DraggableFolderTile(

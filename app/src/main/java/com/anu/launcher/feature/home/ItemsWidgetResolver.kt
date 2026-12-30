@@ -7,7 +7,11 @@ import com.anu.launcher.core.ui.aggregateFolderNotificationBadge
 
 
 
+import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.BuiltinWidgetType
+import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.LauncherState
@@ -133,12 +137,14 @@ internal fun resolveItemsWidgetTiles(
                 is ItemsWidgetTile.ContactTile -> container.includeContacts
                 is ItemsWidgetTile.FolderTile -> container.includeFolders
             }
-            if (!typeAllowed) return
-            if (tile.uniqueKey in excludedKeys) return
-            if (localSeen.add(tile.uniqueKey)) {
-                list.add(tile)
-            }
+            if (!typeAllowed || tile.uniqueKey in excludedKeys) return
+            if (localSeen.add(tile.uniqueKey)) list.add(tile)
         }
+        fun appTileOf(app: AppInfo) = ItemsWidgetTile.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key))
+        fun shortcutTileOf(sc: PinnedShortcut) = ItemsWidgetTile.ShortcutTile(sc, isPinned = state.isShortcutPinnedInDrawer(sc.id))
+        fun contactTileOf(c: CachedContact) = ItemsWidgetTile.ContactTile(c, isPinned = state.isContactPinnedInDrawer(c.lookupKey))
+        fun folderTileOf(f: LauncherFolder) = ItemsWidgetTile.FolderTile(f, isLinked = state.isFolderLinked(f.id))
+        fun resolveCandidateFolder(fid: String) = state.resolveFolder(fid, appsByKey.keys, nowMillis, notifiedAppKeys)
 
         when (source) {
             ItemsWidgetSource.PINNED -> {
@@ -194,22 +200,10 @@ internal fun resolveItemsWidgetTiles(
                 )
                 for (entry in entries) {
                     when (entry) {
-                        is FrequentEntry.App -> appsByKey[entry.appKey]?.let {
-                            addCandidate(ItemsWidgetTile.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
-                        }
-                        is FrequentEntry.Shortcut -> state.pinnedShortcuts[entry.shortcutId]?.let {
-                            addCandidate(ItemsWidgetTile.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
-                        }
-                        is FrequentEntry.Contact -> addCandidate(
-                            ItemsWidgetTile.ContactTile(entry.contact, isPinned = state.isContactPinnedInDrawer(entry.contact.lookupKey))
-                        )
-                        is FrequentEntry.Folder -> state.resolveFolder(
-                            folderId = entry.folderId,
-                            availableAppKeys = appsByKey.keys,
-                            notifiedAppKeys = notifiedAppKeys
-                        )?.let { folder ->
-                            addCandidate(ItemsWidgetTile.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
-                        }
+                        is FrequentEntry.App -> appsByKey[entry.appKey]?.let { addCandidate(appTileOf(it)) }
+                        is FrequentEntry.Shortcut -> state.pinnedShortcuts[entry.shortcutId]?.let { addCandidate(shortcutTileOf(it)) }
+                        is FrequentEntry.Contact -> addCandidate(contactTileOf(entry.contact))
+                        is FrequentEntry.Folder -> resolveCandidateFolder(entry.folderId)?.let { addCandidate(folderTileOf(it)) }
                     }
                 }
             }
@@ -217,10 +211,10 @@ internal fun resolveItemsWidgetTiles(
             ItemsWidgetSource.FOLDERS -> {
                 val folderList = buildList {
                     if (container.includeSmartFolders && state.settings.showFrequentFolderInDrawer) {
-                        state.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys)?.let { add(it) }
+                        resolveCandidateFolder(SmartFolders.FREQUENT_ID)?.let { add(it) }
                     }
                     if (container.includeSmartFolders && state.settings.showNotificationsFolderInDrawer && notifiedAppKeys.isNotEmpty()) {
-                        state.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { add(it) }
+                        resolveCandidateFolder(SmartFolders.NOTIFICATIONS_ID)?.let { add(it) }
                     }
                     state.drawerFolderIds
                         .asSequence()
@@ -229,103 +223,40 @@ internal fun resolveItemsWidgetTiles(
                         .sortedBy { it.name.lowercase() }
                         .forEach { add(it) }
                     if (container.includeSmartFolders && state.settings.showOtherAppsFolderInDrawer) {
-                        state.resolveFolder(
-                            SmartFolders.OTHER_APPS_ID,
-                            SmartFolders.personalAndCloneAppKeys(appsByKey),
-                            nowMillis
-                        )?.let { add(it) }
+                        state.resolveFolder(SmartFolders.OTHER_APPS_ID, SmartFolders.personalAndCloneAppKeys(appsByKey), nowMillis)?.let { add(it) }
                     }
                 }
-                for (folder in folderList) {
-                    addCandidate(ItemsWidgetTile.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
-                }
+                folderList.forEach { addCandidate(folderTileOf(it)) }
             }
 
             ItemsWidgetSource.FOLDER_CONTENTS -> {
                 for (folderId in container.sourceFolderIds) {
-                    val folder = state.resolveFolder(
-                        folderId = folderId,
-                        availableAppKeys = appsByKey.keys,
-                        nowMillis = nowMillis,
-                        notifiedAppKeys = notifiedAppKeys
-                    ) ?: continue
-                    val folderTiles = mutableListOf<ItemsWidgetTile>()
-                    folder.childFolderIds.forEach { childId ->
-                        state.resolveFolder(
-                            folderId = childId,
-                            availableAppKeys = appsByKey.keys,
-                            nowMillis = nowMillis,
-                            notifiedAppKeys = notifiedAppKeys
-                        )?.let { childFolder ->
-                            folderTiles.add(
-                                ItemsWidgetTile.FolderTile(
-                                    folder = childFolder,
-                                    isLinked = state.isFolderLinked(childFolder.id)
-                                )
-                            )
-                        }
+                    val folder = resolveCandidateFolder(folderId) ?: continue
+                    val folderTiles = buildList {
+                        folder.childFolderIds.forEach { cid -> resolveCandidateFolder(cid)?.let { add(folderTileOf(it)) } }
+                        folder.appKeys.forEach { ak -> appsByKey[ak]?.let { add(appTileOf(it)) } }
+                        folder.shortcutIds.forEach { sid -> state.pinnedShortcuts[sid]?.let { add(shortcutTileOf(it)) } }
+                        folder.contactLookupKeys.forEach { lk -> state.cachedContacts[lk]?.let { add(contactTileOf(it)) } }
                     }
-                    folder.appKeys.forEach { ak ->
-                        appsByKey[ak]?.let { app ->
-                            folderTiles.add(
-                                ItemsWidgetTile.AppTile(
-                                    app = app,
-                                    isPinned = state.isAppPinnedInDrawer(app.key)
-                                )
-                            )
-                        }
-                    }
-                    folder.shortcutIds.forEach { sid ->
-                        state.pinnedShortcuts[sid]?.let { sc ->
-                            folderTiles.add(
-                                ItemsWidgetTile.ShortcutTile(
-                                    shortcut = sc,
-                                    isPinned = state.isShortcutPinnedInDrawer(sc.id)
-                                )
-                            )
-                        }
-                    }
-                    folder.contactLookupKeys.forEach { lk ->
-                        state.cachedContacts[lk]?.let { c ->
-                            folderTiles.add(ItemsWidgetTile.ContactTile(c, isPinned = state.isContactPinnedInDrawer(c.lookupKey)))
-                        }
-                    }
-                    val effectiveFolderSort = folder.sortMode ?: state.settings.folderSortMode
-                    val orderedFolderTiles = when (effectiveFolderSort) {
-                        FolderSortMode.NAME -> folderTiles
-                            .map { it to it.label.lowercase() }
-                            .sortedBy { it.second }
-                            .map { it.first }
+                    val orderedFolderTiles = when (folder.sortMode ?: state.settings.folderSortMode) {
+                        FolderSortMode.NAME -> folderTiles.sortedBy { it.label.lowercase() }
                         FolderSortMode.USAGE -> folderTiles
                             .map { tile -> Triple(tile, itemsWidgetTileUsageScore(tile, state, nowMillis), tile.label.lowercase()) }
-                            .sortedWith(
-                                compareByDescending<Triple<ItemsWidgetTile, Double, String>> { it.second }
-                                    .thenBy { it.third }
-                            )
+                            .sortedWith(compareByDescending<Triple<ItemsWidgetTile, Double, String>> { it.second }.thenBy { it.third })
                             .map { it.first }
                         FolderSortMode.USER_DEFINED -> sortTilesByCustomOrder(folderTiles, folder.customItemOrder)
                     }
-                    orderedFolderTiles.forEach { addCandidate(it) }
+                    orderedFolderTiles.forEach(::addCandidate)
                 }
             }
 
             ItemsWidgetSource.NOTIFICATIONS -> {
-                for (appKey in notifiedAppKeys) {
-                    val app = appsByKey[appKey] ?: continue
-                    addCandidate(ItemsWidgetTile.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
-                }
+                notifiedAppKeys.forEach { appKey -> appsByKey[appKey]?.let { addCandidate(appTileOf(it)) } }
             }
 
             ItemsWidgetSource.NEWLY_INSTALLED -> {
-                val newlyInstalled = NewlyInstalledConfig.resolveNewlyInstalledApps(
-                    allApps = bridge.allApps,
-                    state = state,
-                    nowMillis = nowMillis,
-                    windowDays = container.newlyInstalledDays
-                )
-                for (app in newlyInstalled) {
-                    addCandidate(ItemsWidgetTile.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
-                }
+                NewlyInstalledConfig.resolveNewlyInstalledApps(bridge.allApps, state, nowMillis, container.newlyInstalledDays)
+                    .forEach { addCandidate(appTileOf(it)) }
             }
 
             ItemsWidgetSource.ALL_APPS -> {
@@ -333,42 +264,16 @@ internal fun resolveItemsWidgetTiles(
                     .asSequence()
                     .filter { !state.isAppHiddenInDrawer(it.key) }
                     .sortedBy { it.label.lowercase() }
-                    .forEach { app ->
-                        addCandidate(ItemsWidgetTile.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
-                    }
+                    .forEach { addCandidate(appTileOf(it)) }
             }
 
             ItemsWidgetSource.MANUAL -> {
                 for (token in container.manualItemTokens) {
                     when {
-                        token.startsWith("app:") -> {
-                            val appKey = token.removePrefix("app:")
-                            appsByKey[appKey]?.let {
-                                addCandidate(ItemsWidgetTile.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
-                            }
-                        }
-                        token.startsWith("shortcut:") -> {
-                            val sid = token.removePrefix("shortcut:")
-                            state.pinnedShortcuts[sid]?.let {
-                                addCandidate(ItemsWidgetTile.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
-                            }
-                        }
-                        token.startsWith("contact:") -> {
-                            val lk = token.removePrefix("contact:")
-                            state.cachedContacts[lk]?.let {
-                                addCandidate(ItemsWidgetTile.ContactTile(it, isPinned = state.isContactPinnedInDrawer(it.lookupKey)))
-                            }
-                        }
-                        token.startsWith("folder:") -> {
-                            val fid = token.removePrefix("folder:")
-                            state.resolveFolder(
-                                folderId = fid,
-                                availableAppKeys = appsByKey.keys,
-                                notifiedAppKeys = notifiedAppKeys
-                            )?.let { folder ->
-                                addCandidate(ItemsWidgetTile.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
-                            }
-                        }
+                        token.startsWith("app:") -> appsByKey[token.removePrefix("app:")]?.let { addCandidate(appTileOf(it)) }
+                        token.startsWith("shortcut:") -> state.pinnedShortcuts[token.removePrefix("shortcut:")]?.let { addCandidate(shortcutTileOf(it)) }
+                        token.startsWith("contact:") -> state.cachedContacts[token.removePrefix("contact:")]?.let { addCandidate(contactTileOf(it)) }
+                        token.startsWith("folder:") -> resolveCandidateFolder(token.removePrefix("folder:"))?.let { addCandidate(folderTileOf(it)) }
                     }
                 }
             }

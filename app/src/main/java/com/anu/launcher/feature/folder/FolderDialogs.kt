@@ -366,101 +366,29 @@ fun FolderSettingsDialog(
             )
 
             if (!isSmart) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "Sort items by",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = palette.textPrimary
+                FolderSettingPillGroup(
+                    title = "Sort items by",
+                    subtitle = "Order subfolders, apps, shortcuts & contacts inside this folder",
+                    options = listOf<Pair<FolderSortMode?, String>>(null to "Default (${defaultFolderSortMode.label})") + FolderSortMode.entries.map { it to it.label },
+                    selected = sortMode,
+                    scrollable = true,
+                    onSelect = { next -> sortMode = next; onUpdateFolderSettings(gridCols, gridRows, next, showSections) }
                 )
-                Text(
-                    text = "Order subfolders, apps, shortcuts & contacts inside this folder",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textMuted
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FolderSettingPill(
-                        label = "Default (${defaultFolderSortMode.label})",
-                        selected = sortMode == null,
-                        onClick = {
-                            sortMode = null
-                            onUpdateFolderSettings(gridCols, gridRows, null, showSections)
-                        }
-                    )
-                    FolderSortMode.entries.forEach { mode ->
-                        FolderSettingPill(
-                            label = mode.label,
-                            selected = sortMode == mode,
-                            onClick = {
-                                sortMode = mode
-                                onUpdateFolderSettings(gridCols, gridRows, mode, showSections)
-                            }
-                        )
-                    }
-                }
-
                 if (onStartReorder != null) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    ActionMenuRow(
-                        iconRes = R.drawable.ic_drag_handle,
-                        label = "Reorder items (User-defined)",
-                        tint = palette.primary
-                    ) {
+                    ActionMenuRow(R.drawable.ic_drag_handle, "Reorder items (User-defined)", tint = palette.primary) {
                         onDismiss()
                         onStartReorder()
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Show sections inside folder",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = palette.textPrimary
+                FolderSettingPillGroup(
+                    title = "Show sections inside folder",
+                    subtitle = "Group Subfolders, Apps, Shortcuts, and Contacts with headers",
+                    options = listOf(null to if (defaultShowFolderSections) "Default (On)" else "Default (Off)", true to "On", false to "Off"),
+                    selected = showSections,
+                    scrollable = false,
+                    onSelect = { next -> showSections = next; onUpdateFolderSettings(gridCols, gridRows, sortMode, next) }
                 )
-                Text(
-                    text = "Group Subfolders, Apps, Shortcuts, and Contacts with headers",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textMuted
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val defaultSecLabel = if (defaultShowFolderSections) "Default (On)" else "Default (Off)"
-                    FolderSettingPill(
-                        label = defaultSecLabel,
-                        selected = showSections == null,
-                        onClick = {
-                            showSections = null
-                            onUpdateFolderSettings(gridCols, gridRows, sortMode, null)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FolderSettingPill(
-                        label = "On",
-                        selected = showSections == true,
-                        onClick = {
-                            showSections = true
-                            onUpdateFolderSettings(gridCols, gridRows, sortMode, true)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FolderSettingPill(
-                        label = "Off",
-                        selected = showSections == false,
-                        onClick = {
-                            showSections = false
-                            onUpdateFolderSettings(gridCols, gridRows, sortMode, false)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
 
                 if (uninstalledRememberedApps.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(14.dp))
@@ -539,51 +467,22 @@ fun FolderSettingsDialog(
                 } else {
                     smartUsageLabel
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = when {
+                FolderSettingPillGroup(
+                    title = when {
                         isNotifFolder -> "Sort Notifications apps by"
                         isOtherFolder -> "Sort Other apps by"
                         else -> "Sort Frequent items by"
                     },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = palette.textPrimary
-                )
-                Text(
-                    text = when {
+                    subtitle = when {
                         isNotifFolder -> "Order apps by latest notification time or alphabetically"
                         isOtherFolder -> "Order uncategorized apps alphabetically or by most used"
                         else -> "Follow global folder sort (A–Z or Usage), or pin a specific order for Frequent"
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textMuted
+                    options = listOf(null to "Default ($defaultSmartLabel)", FolderSortMode.USAGE to smartUsageLabel, FolderSortMode.NAME to FolderSortMode.NAME.label),
+                    selected = sortMode,
+                    scrollable = true,
+                    onSelect = { next -> sortMode = next; onUpdateFolderSettings(gridCols, gridRows, next, showSections) }
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FolderSettingPill(
-                        label = "Default ($defaultSmartLabel)",
-                        selected = sortMode == null,
-                        onClick = {
-                            sortMode = null
-                            onUpdateFolderSettings(gridCols, gridRows, null, showSections)
-                        }
-                    )
-                    listOf(FolderSortMode.USAGE, FolderSortMode.NAME).forEach { mode ->
-                        FolderSettingPill(
-                            label = if (mode == FolderSortMode.USAGE) smartUsageLabel else mode.label,
-                            selected = sortMode == mode,
-                            onClick = {
-                                sortMode = mode
-                                onUpdateFolderSettings(gridCols, gridRows, mode, showSections)
-                            }
-                        )
-                    }
-                }
             }
 
             }
@@ -613,6 +512,30 @@ fun FolderSettingsDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun <T> FolderSettingPillGroup(
+    title: String,
+    subtitle: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    scrollable: Boolean,
+    onSelect: (T) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Spacer(modifier = Modifier.height(14.dp))
+    Text(text = title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+    Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        modifier = if (scrollable) Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (scrollable) 6.dp else 8.dp)
+    ) {
+        options.forEach { (value, label) ->
+            FolderSettingPill(label, selected = selected == value, onClick = { onSelect(value) }, modifier = if (scrollable) Modifier else Modifier.weight(1f))
         }
     }
 }

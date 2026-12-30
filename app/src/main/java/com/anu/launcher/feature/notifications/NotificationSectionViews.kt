@@ -164,28 +164,7 @@ internal fun NotificationsSectionHeader(
             )
             if (hasUnseen && !expanded) {
                 Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(PillShape)
-                        .background(palette.successContainer)
-                        .then(
-                            if (onMarkAllSeen != null) {
-                                Modifier.clickable(onClick = onMarkAllSeen)
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                ) {
-                    Text(
-                        text = "+$unseenCount new",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.onSuccessContainer,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                NotificationUnseenPill(unseenCount, MaterialTheme.typography.labelSmall, onMarkAllSeen)
             }
         }
 
@@ -215,41 +194,17 @@ internal fun NotificationsSectionHeader(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
             }
-            IconButton(
-                onClick = { dispatch(LauncherCommand.OpenNotificationHistory) },
-                modifier = Modifier.size(30.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_history),
-                    contentDescription = "Notification history",
-                    tint = headerMutedColor,
-                    modifier = Modifier.size(15.dp)
-                )
+            @Composable
+            fun HeaderIconBtn(iconRes: Int, desc: String, onClick: () -> Unit) {
+                IconButton(onClick = onClick, modifier = Modifier.size(30.dp)) {
+                    Icon(painter = painterResource(iconRes), contentDescription = desc, tint = headerMutedColor, modifier = Modifier.size(15.dp))
+                }
             }
+            HeaderIconBtn(R.drawable.ic_history, "Notification history") { dispatch(LauncherCommand.OpenNotificationHistory) }
             Spacer(modifier = Modifier.width(2.dp))
-            IconButton(
-                onClick = { dispatch(LauncherCommand.OpenNotificationRules) },
-                modifier = Modifier.size(30.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_filter_list),
-                    contentDescription = "Notification filters & rules",
-                    tint = headerMutedColor,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
+            HeaderIconBtn(R.drawable.ic_filter_list, "Notification filters & rules") { dispatch(LauncherCommand.OpenNotificationRules) }
             Spacer(modifier = Modifier.width(2.dp))
-            IconButton(
-                onClick = { onOpenSettings?.invoke() ?: dispatch(LauncherCommand.OpenNotificationsSectionSettings) },
-                modifier = Modifier.size(30.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_settings),
-                    contentDescription = "Notification settings",
-                    tint = headerMutedColor,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
+            HeaderIconBtn(R.drawable.ic_settings, "Notification settings") { onOpenSettings?.invoke() ?: dispatch(LauncherCommand.OpenNotificationsSectionSettings) }
             Spacer(modifier = Modifier.width(4.dp))
             if (hasAccess && expanded && clearableCount > 0) {
                 val clearBadgeShape = remember(badgeCornerRadius) { RoundedCornerShape(badgeCornerRadius) }
@@ -582,30 +537,9 @@ private fun NotificationDisplaySlotItem(
     stickyScrollPastTopPx: (() -> Float)? = null,
     groupModifier: Modifier = Modifier
 ) {
-    val dispatch = LocalLauncherDispatch.current
     when (slot) {
         is NotificationDisplaySlot.Single -> {
-            val notif = slot.item
-            SwipeableNotificationRow(
-                notification = notif,
-                swipeLeftAction = behavior.swipeLeftAction,
-                swipeRightAction = behavior.swipeRightAction,
-                defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
-                showCloseButton = showCloseButton,
-                closeButtonOnLeft = closeButtonOnLeft,
-                cardCornerRadius = innerRadius,
-                onOpen = {
-                    NotificationUiRuntimeStore.markNotificationsSeen(listOf(notif))
-                    onOpenNotification(notif)
-                },
-                onTriggerAction = { action -> dispatch(LauncherCommand.TriggerNotificationAction(notif, action)) },
-                onSendDirectReply = { action, replyText, fromChoice ->
-                    dispatch(LauncherCommand.SendDirectReply(notif, action, replyText, fromChoice))
-                },
-                onDismiss = { dispatch(LauncherCommand.DismissNotification(notif.key)) },
-                onSnooze = { mins -> behavior.onSnoozeNotification(notif.key, mins) },
-                onLongPress = { onSelectMenuNotification(notif) }
-            )
+            BoundSwipeableNotificationRow(slot.item, behavior, showCloseButton, closeButtonOnLeft, innerRadius, onOpenNotification, onSelectMenuNotification)
         }
         is NotificationDisplaySlot.AppGroup -> {
             val groupExpanded = NotificationUiRuntimeStore.isAppGroupExpanded(cardId, slot.packageName)
@@ -883,18 +817,17 @@ private fun GroupedAppNotificationCard(
                 NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
                 NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
             ) / 100f
-            if (canShowGroupClose && closeButtonOnLeft) {
+            @Composable
+            fun RenderGroupCloseBtn() {
                 IconButton(
                     onClick = { clearableKeys.forEach { key -> dispatch(LauncherCommand.DismissNotification(key)) } },
                     modifier = Modifier.size((26f * groupCloseScale).coerceIn(18f, 38f).dp)
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = "Clear $appName notifications",
-                        tint = palette.textMuted,
-                        modifier = Modifier.size((15f * groupCloseScale).coerceIn(11f, 22f).dp)
-                    )
+                    Icon(painter = painterResource(R.drawable.ic_close), contentDescription = "Clear $appName notifications", tint = palette.textMuted, modifier = Modifier.size((15f * groupCloseScale).coerceIn(11f, 22f).dp))
                 }
+            }
+            if (canShowGroupClose && closeButtonOnLeft) {
+                RenderGroupCloseBtn()
                 Spacer(modifier = Modifier.width(6.dp))
             }
             if (appIcon != null) {
@@ -932,21 +865,8 @@ private fun GroupedAppNotificationCard(
                     )
                     if (unseenCount > 0 && !expanded) {
                         Spacer(modifier = Modifier.width(5.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(PillShape)
-                                .background(palette.successContainer)
-                                .clickable { NotificationUiRuntimeStore.markNotificationsSeen(items) }
-                                .padding(horizontal = 6.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = "+$unseenCount new",
-                                style = MaterialTheme.typography.labelSmall.scaledBy(groupHeaderTextScale),
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.onSuccessContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        NotificationUnseenPill(unseenCount, MaterialTheme.typography.labelSmall.scaledBy(groupHeaderTextScale)) {
+                            NotificationUiRuntimeStore.markNotificationsSeen(items)
                         }
                     }
                     if (relTime.isNotEmpty()) {
@@ -971,19 +891,7 @@ private fun GroupedAppNotificationCard(
                     )
                 }
             }
-            if (canShowGroupClose && !closeButtonOnLeft) {
-                IconButton(
-                    onClick = { clearableKeys.forEach { key -> dispatch(LauncherCommand.DismissNotification(key)) } },
-                    modifier = Modifier.size((26f * groupCloseScale).coerceIn(18f, 38f).dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = "Clear $appName notifications",
-                        tint = palette.textMuted,
-                        modifier = Modifier.size((15f * groupCloseScale).coerceIn(11f, 22f).dp)
-                    )
-                }
-            }
+            if (canShowGroupClose && !closeButtonOnLeft) RenderGroupCloseBtn()
             Icon(
                 painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
                 contentDescription = if (expanded) "Collapse group" else "Expand group",
@@ -1002,26 +910,7 @@ private fun GroupedAppNotificationCard(
         ) {
             items.forEach { child ->
                 key(child.key) {
-                SwipeableNotificationRow(
-                    notification = child,
-                    swipeLeftAction = behavior.swipeLeftAction,
-                    swipeRightAction = behavior.swipeRightAction,
-                    defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
-                    showCloseButton = showCloseButton,
-                    closeButtonOnLeft = closeButtonOnLeft,
-                    cardCornerRadius = (cardCornerRadius * 0.85f).coerceAtLeast(0.dp),
-                    onOpen = {
-                        NotificationUiRuntimeStore.markNotificationsSeen(listOf(child))
-                        onOpenNotification(child)
-                    },
-                    onTriggerAction = { action -> dispatch(LauncherCommand.TriggerNotificationAction(child, action)) },
-                    onSendDirectReply = { action, replyText, fromChoice ->
-                        dispatch(LauncherCommand.SendDirectReply(child, action, replyText, fromChoice))
-                    },
-                    onDismiss = { dispatch(LauncherCommand.DismissNotification(child.key)) },
-                    onSnooze = { mins -> behavior.onSnoozeNotification(child.key, mins) },
-                    onLongPress = { onLongPressNotification(child) }
-                )
+                    BoundSwipeableNotificationRow(child, behavior, showCloseButton, closeButtonOnLeft, (cardCornerRadius * 0.85f).coerceAtLeast(0.dp), onOpenNotification, onLongPressNotification)
                 }
             }
         }
@@ -1054,4 +943,46 @@ private fun GroupedAppNotificationCard(
             }
         }
     }
+}
+
+@Composable
+private fun NotificationUnseenPill(unseenCount: Int, style: androidx.compose.ui.text.TextStyle, onClick: (() -> Unit)? = null) {
+    val palette = LocalLauncherPalette.current
+    Box(
+        modifier = Modifier
+            .clip(PillShape)
+            .background(palette.successContainer)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+    ) {
+        Text("+$unseenCount new", style = style, fontWeight = FontWeight.SemiBold, color = palette.onSuccessContainer, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun BoundSwipeableNotificationRow(
+    notification: ActiveNotificationItem,
+    behavior: NotificationWidgetBehavior,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    cardCornerRadius: Dp,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onLongPressNotification: (ActiveNotificationItem) -> Unit
+) {
+    val dispatch = LocalLauncherDispatch.current
+    SwipeableNotificationRow(
+        notification = notification,
+        swipeLeftAction = behavior.swipeLeftAction,
+        swipeRightAction = behavior.swipeRightAction,
+        defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
+        showCloseButton = showCloseButton,
+        closeButtonOnLeft = closeButtonOnLeft,
+        cardCornerRadius = cardCornerRadius,
+        onOpen = { NotificationUiRuntimeStore.markNotificationsSeen(listOf(notification)); onOpenNotification(notification) },
+        onTriggerAction = { action -> dispatch(LauncherCommand.TriggerNotificationAction(notification, action)) },
+        onSendDirectReply = { action, replyText, fromChoice -> dispatch(LauncherCommand.SendDirectReply(notification, action, replyText, fromChoice)) },
+        onDismiss = { dispatch(LauncherCommand.DismissNotification(notification.key)) },
+        onSnooze = { mins -> behavior.onSnoozeNotification(notification.key, mins) },
+        onLongPress = { onLongPressNotification(notification) }
+    )
 }

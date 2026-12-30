@@ -101,41 +101,17 @@ private data class CachedWeatherSnapshotPayload(
     val usedCachedLocationFallback: Boolean = false
 )
 
-@Serializable
-private data class GoogleWeatherErrorEnvelope(val error: GoogleWeatherErrorDetail? = null)
-
-@Serializable
-private data class GoogleWeatherErrorDetail(val message: String? = null)
-
-@Serializable
-private data class GoogleWeatherDegreesDto(val degrees: Double? = null)
-
-@Serializable
-private data class GoogleWeatherDescriptionDto(val text: String? = null)
-
-@Serializable
-private data class GoogleWeatherConditionDto(
-    val description: GoogleWeatherDescriptionDto? = null,
-    val type: String? = null
-)
-
-@Serializable
-private data class GoogleWeatherProbDto(val percent: Int? = null)
-
-@Serializable
-private data class GoogleWeatherPrecipDto(val probability: GoogleWeatherProbDto? = null)
-
-@Serializable
-private data class GoogleWeatherHistoryDto(
-    val maxTemperature: GoogleWeatherDegreesDto? = null,
-    val minTemperature: GoogleWeatherDegreesDto? = null
-)
-
-@Serializable
-private data class GoogleWeatherWindSpeedDto(val value: Double? = null, val unit: String? = null)
-
-@Serializable
-private data class GoogleWeatherWindDto(val speed: GoogleWeatherWindSpeedDto? = null)
+@Serializable internal data class GoogleWeatherErrorEnvelope(val error: GoogleWeatherErrorDetail? = null)
+@Serializable internal data class GoogleWeatherErrorDetail(val message: String? = null)
+@Serializable internal data class GoogleWeatherDegreesDto(val degrees: Double? = null)
+@Serializable internal data class GoogleWeatherDescriptionDto(val text: String? = null)
+@Serializable internal data class GoogleWeatherConditionDto(val description: GoogleWeatherDescriptionDto? = null, val type: String? = null)
+@Serializable internal data class GoogleWeatherProbDto(val percent: Int? = null)
+@Serializable private data class GoogleWeatherPrecipDto(val probability: GoogleWeatherProbDto? = null)
+@Serializable private data class GoogleWeatherHistoryDto(val maxTemperature: GoogleWeatherDegreesDto? = null, val minTemperature: GoogleWeatherDegreesDto? = null)
+@Serializable internal data class GoogleWeatherWindSpeedDto(val value: Double? = null, val unit: String? = null)
+@Serializable private data class GoogleWeatherWindDto(val speed: GoogleWeatherWindSpeedDto? = null)
+@Serializable internal data class GoogleSunEventsDto(val sunriseTime: String? = null, val sunsetTime: String? = null)
 
 @Serializable
 private data class GoogleCurrentConditionsResponse(
@@ -148,9 +124,6 @@ private data class GoogleCurrentConditionsResponse(
     val currentConditionsHistory: GoogleWeatherHistoryDto? = null,
     val wind: GoogleWeatherWindDto? = null
 )
-
-@Serializable
-private data class GoogleSunEventsDto(val sunriseTime: String? = null, val sunsetTime: String? = null)
 
 @Serializable
 private data class GoogleForecastDayDto(val sunEvents: GoogleSunEventsDto? = null)
@@ -185,18 +158,10 @@ private data class OpenMeteoForecastResponse(
     val daily: OpenMeteoDailyDto? = null
 )
 
-@Serializable
-private data class OwmErrorEnvelope(
-    val message: String? = null
-)
-
-@Serializable
-private data class OwmWeatherConditionDto(
-    val id: Int? = null,
-    val main: String? = null,
-    val description: String? = null,
-    val icon: String? = null
-)
+@Serializable internal data class OwmErrorEnvelope(val message: String? = null)
+@Serializable internal data class OwmWeatherConditionDto(val id: Int? = null, val main: String? = null, val description: String? = null, val icon: String? = null)
+@Serializable internal data class OwmDailyTempDto(val min: Double? = null, val max: Double? = null)
+@Serializable private data class OwmOneCallCurrentResponse(val data: List<OwmCurrentDataItemDto> = emptyList())
 
 @Serializable
 private data class OwmCurrentDataItemDto(
@@ -208,17 +173,6 @@ private data class OwmCurrentDataItemDto(
     val humidity: Double? = null,
     val wind_speed: Double? = null,
     val weather: List<OwmWeatherConditionDto> = emptyList()
-)
-
-@Serializable
-private data class OwmOneCallCurrentResponse(
-    val data: List<OwmCurrentDataItemDto> = emptyList()
-)
-
-@Serializable
-private data class OwmDailyTempDto(
-    val min: Double? = null,
-    val max: Double? = null
 )
 
 @Serializable
@@ -808,14 +762,7 @@ object WeatherRepository {
                 fetchedAtMillis = System.currentTimeMillis(),
                 usedCachedLocationFallback = coords.isCachedFallback
             )
-            saveCachedSnapshot(
-                context = context,
-                provider = WeatherProviderOption.GOOGLE,
-                snapshot = snapshot,
-                useFahrenheit = useFahrenheit,
-                manualLocation = manualLocation.trim()
-            )
-            WeatherUiState.Loaded(snapshot)
+            cacheAndLoad(context, WeatherProviderOption.GOOGLE, snapshot, useFahrenheit, manualLocation)
             }
         }
     }
@@ -924,14 +871,7 @@ object WeatherRepository {
                 fetchedAtMillis = System.currentTimeMillis(),
                 usedCachedLocationFallback = coords.isCachedFallback
             )
-            saveCachedSnapshot(
-                context = context,
-                provider = WeatherProviderOption.OPEN_METEO,
-                snapshot = snapshot,
-                useFahrenheit = useFahrenheit,
-                manualLocation = manualLocation.trim()
-            )
-            WeatherUiState.Loaded(snapshot)
+            cacheAndLoad(context, WeatherProviderOption.OPEN_METEO, snapshot, useFahrenheit, manualLocation)
         }
     }
 
@@ -1059,14 +999,7 @@ object WeatherRepository {
                 fetchedAtMillis = System.currentTimeMillis(),
                 usedCachedLocationFallback = coords.isCachedFallback
             )
-            saveCachedSnapshot(
-                context = context,
-                provider = WeatherProviderOption.OPEN_WEATHER_MAP,
-                snapshot = snapshot,
-                useFahrenheit = useFahrenheit,
-                manualLocation = manualLocation.trim()
-            )
-            WeatherUiState.Loaded(snapshot)
+            cacheAndLoad(context, WeatherProviderOption.OPEN_WEATHER_MAP, snapshot, useFahrenheit, manualLocation)
             }
         }
     }
@@ -1228,11 +1161,17 @@ object WeatherRepository {
         return runCatching { Instant.parse(raw) }.getOrNull()
     }
 
-    private fun formatInstantLocalTime(instant: Instant, is24Hour: Boolean): String? {
-        return runCatching {
-            CalendarRepository.formatLocalTime(instant.toEpochMilli(), is24Hour)
-        }.getOrNull()
+    private fun cacheAndLoad(
+        context: Context,
+        provider: WeatherProviderOption,
+        snapshot: WeatherSnapshot,
+        useFahrenheit: Boolean,
+        manualLocation: String
+    ): WeatherUiState.Loaded {
+        saveCachedSnapshot(context, provider, snapshot, useFahrenheit, manualLocation.trim())
+        return WeatherUiState.Loaded(snapshot)
     }
 
-
+    private fun formatInstantLocalTime(instant: Instant, is24Hour: Boolean): String? =
+        runCatching { CalendarRepository.formatLocalTime(instant.toEpochMilli(), is24Hour) }.getOrNull()
 }

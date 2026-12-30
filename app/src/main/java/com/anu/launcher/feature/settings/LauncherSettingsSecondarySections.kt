@@ -261,30 +261,14 @@ internal fun IconsAppearanceSettingsSection(
                         }
                     }
                     Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(
-                        onClick = { stateHolder.moveIconBadgeOrder(badge, -1) },
-                        enabled = idx > 0,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_up),
-                            contentDescription = "Move ${badge.label} earlier",
-                            tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { stateHolder.moveIconBadgeOrder(badge, +1) },
-                        enabled = idx < orderedBadges.lastIndex,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_down),
-                            contentDescription = "Move ${badge.label} later",
-                            tint = if (idx < orderedBadges.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
+                    OrderMoveArrowButtons(
+                        canMoveUp = idx > 0,
+                        canMoveDown = idx < orderedBadges.lastIndex,
+                        upDescription = "Move ${badge.label} earlier",
+                        downDescription = "Move ${badge.label} later",
+                        onMoveUp = { stateHolder.moveIconBadgeOrder(badge, -1) },
+                        onMoveDown = { stateHolder.moveIconBadgeOrder(badge, +1) }
+                    )
                 }
             }
         }
@@ -573,30 +557,14 @@ internal fun AppDrawerSettingsSection(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        IconButton(
-                            onClick = { stateHolder.moveDrawerSection(section, -1) },
-                            enabled = idx > 0,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_up),
-                                contentDescription = "Move ${section.label} up",
-                                tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { stateHolder.moveDrawerSection(section, +1) },
-                            enabled = idx < orderedDrawerSections.lastIndex,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_down),
-                                contentDescription = "Move ${section.label} down",
-                                tint = if (idx < orderedDrawerSections.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
+                        OrderMoveArrowButtons(
+                            canMoveUp = idx > 0,
+                            canMoveDown = idx < orderedDrawerSections.lastIndex,
+                            upDescription = "Move ${section.label} up",
+                            downDescription = "Move ${section.label} down",
+                            onMoveUp = { stateHolder.moveDrawerSection(section, -1) },
+                            onMoveDown = { stateHolder.moveDrawerSection(section, +1) }
+                        )
                     }
                 }
             }
@@ -732,6 +700,34 @@ internal fun NotificationsSettingsSection(
             onDismiss()
             dispatch(LauncherCommand.ConfigureWeather)
         }
+    }
+}
+
+@Composable
+private fun OrderMoveArrowButtons(
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    upDescription: String,
+    downDescription: String,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(34.dp)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_arrow_up),
+            contentDescription = upDescription,
+            tint = if (canMoveUp) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
+            modifier = Modifier.size(15.dp)
+        )
+    }
+    IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(34.dp)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_arrow_down),
+            contentDescription = downDescription,
+            tint = if (canMoveDown) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
+            modifier = Modifier.size(15.dp)
+        )
     }
 }
 
