@@ -74,13 +74,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.text.font.FontWeight
-import com.anu.launcher.model.FreeformGuides
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.ui.theme.PillShape
-import kotlin.math.roundToInt
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherState
@@ -338,15 +333,6 @@ fun HomeScreen(
         val tileLabelGap = (tilePadding * 0.6f + 2.dp).coerceIn(2.dp, 7.dp)
         val showIndicatorRow = state.settings.showPageIndicator && state.pages.size > 1
 
-        LaunchedEffect(density.density) {
-            bounds.onRegisterDensityScale(density.density)
-        }
-        var activeResizeGuides by remember { mutableStateOf(FreeformGuides()) }
-        LaunchedEffect(resizingWidgetId) {
-            if (resizingWidgetId == null && !activeResizeGuides.isEmpty) {
-                activeResizeGuides = FreeformGuides()
-            }
-        }
         val transitions = LocalLauncherTransitions.current
         val workspaceScaleState = animateFloatAsState(
             targetValue = if (isDropTargetActive) DRAG_WORKSPACE_SCALE else 1f,
@@ -563,9 +549,7 @@ fun HomeScreen(
                                 onRegisterGridBounds(pageIndex, bounds)
                             }
                     ) {
-                        val gridViewportWidthDp = maxWidth
                         val gridViewportHeightDp = maxHeight
-                        val viewportWidthPx = with(density) { maxWidth.toPx() }
                         val fullCols = state.settings.homeColumns
                         val fullRows = state.settings.homeRows
                         val showEditBuffer = !state.settings.lockLayoutEditing && (
@@ -573,11 +557,12 @@ fun HomeScreen(
                                 (resizingWidgetId != null && page.items.any { it.id == resizingWidgetId })
                             )
                         val canvasSubRows = state.pageCanvasSubRows(page, includeEditBuffer = showEditBuffer)
+                        val canvasFullRows = (canvasSubRows / HomeGridConfig.SUBGRID_SCALE).coerceAtLeast(fullRows)
                         val cellWidthDp = maxWidth / fullCols
                         val cellHeightDp = maxHeight / fullRows
                         val subCellWidthDp = maxWidth / state.subColumns
                         val subCellHeightDp = maxHeight / state.subRows
-                        val baseCanvasHeightDp = state.pageCanvasHeightDp(page, gridViewportHeightDp.value, includeEditBuffer = showEditBuffer).dp
+                        val baseCanvasHeightDp = subCellHeightDp * canvasSubRows
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
                         val effectiveVerticalScroll = page.verticalScrollEnabled
@@ -686,100 +671,77 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .height(baseCanvasHeightDp)
                         ) {
-                        // Subtle freeform canvas guide frame + center axis while dragging or resizing
-                        val showFreeformCanvasChrome = isCurrentPage && (isDropTargetActive || (resizingWidgetId != null && page.items.any { it.id == resizingWidgetId }))
-                        if (showFreeformCanvasChrome) {
-                            val borderColor = palette.homeTextPrimary.copy(alpha = 0.16f)
-                            val centerColor = palette.homeTextPrimary.copy(alpha = 0.14f)
-                            val dotColor = palette.homeTextPrimary.copy(alpha = 0.22f)
+                        // Subtle grid cell guides while dragging over this page
+                        if (isDropTargetActive && isCurrentPage) {
+                            val showSubDots = state.settings.subGridPositioning
+                            val guideBorderColor = palette.homeTextPrimary.copy(alpha = 0.18f)
+                            val guideDotColor = palette.homeTextPrimary.copy(alpha = 0.24f)
+                            val guideCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 20)
+                            val viewportHeightPx = with(density) { gridViewportHeightDp.toPx() }
                             Spacer(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .drawBehind {
-                                        val strokePx = 0.75.dp.toPx()
-                                        drawRect(color = borderColor, style = Stroke(width = strokePx))
-                                        drawLine(
-                                            color = centerColor,
-                                            start = Offset(size.width * 0.5f, 0f),
-                                            end = Offset(size.width * 0.5f, size.height),
-                                            strokeWidth = strokePx
+                                        val cellW = size.width / fullCols
+                                        val cellH = subCellHeightPx * HomeGridConfig.SUBGRID_SCALE
+                                        val padPx = 4.dp.toPx()
+                                        val cornerPx = guideCornerDp.dp.toPx()
+                                        val cornerRadius = CornerRadius(cornerPx, cornerPx)
+                                        val stroke = Stroke(width = 0.5.dp.toPx())
+                                        val dotRadius = 1.5.dp.toPx()
+                                        val boxSize = Size(
+                                            (cellW - padPx * 2f).coerceAtLeast(1f),
+                                            (cellH - padPx * 2f).coerceAtLeast(1f)
                                         )
-                                        val stepX = size.width / 10f
-                                        val stepY = 32.dp.toPx()
-                                        val rPx = 1.dp.toPx()
-                                        var y = stepY
-                                        while (y < size.height) {
-                                            for (cx in 1 until 10) {
-                                                drawCircle(dotColor, rPx, Offset(cx * stepX, y))
+                                        val maxRowIdx = (canvasFullRows - 1).coerceAtLeast(0)
+                                        val firstVisRow = if (effectiveVerticalScroll && cellH > 1f) {
+                                            ((pageScrollState.value - cellH) / cellH).toInt().coerceIn(0, maxRowIdx)
+                                        } else {
+                                            0
+                                        }
+                                        val lastVisRow = if (effectiveVerticalScroll && cellH > 1f) {
+                                            ((pageScrollState.value + viewportHeightPx + cellH) / cellH).toInt().coerceIn(firstVisRow, maxRowIdx)
+                                        } else {
+                                            maxRowIdx
+                                        }
+                                        for (r in firstVisRow..lastVisRow) {
+                                            val topY = r * cellH
+                                            for (c in 0 until fullCols) {
+                                                val leftX = c * cellW
+                                                drawRoundRect(
+                                                    color = guideBorderColor,
+                                                    topLeft = Offset(leftX + padPx, topY + padPx),
+                                                    size = boxSize,
+                                                    cornerRadius = cornerRadius,
+                                                    style = stroke
+                                                )
+                                                if (showSubDots) {
+                                                    drawCircle(
+                                                        color = guideDotColor,
+                                                        radius = dotRadius,
+                                                        center = Offset(leftX + cellW * 0.5f, topY + cellH * 0.5f)
+                                                    )
+                                                }
                                             }
-                                            y += stepY
                                         }
                                     }
                             )
                         }
 
-                        // Highlighted freeform drop ghost with live X/Y & W×H badge
+                        // Highlighted target drop ghost snapped to sub-grid / grid cells
                         if (isCurrentPage && hoverTarget is HoverTarget.HomeGridSlot) {
-                            val ff = hoverTarget.freeformRect
-                            val ghostX = if (ff != null) gridViewportWidthDp * (ff.xPct / 100f) else subCellWidthDp * hoverTarget.rect.col
-                            val ghostY = if (ff != null) ff.yDp.dp else subCellHeightDp * hoverTarget.rect.row
-                            val ghostW = if (ff != null) gridViewportWidthDp * (ff.widthPct / 100f) else subCellWidthDp * hoverTarget.rect.colSpan
-                            val ghostH = if (ff != null) ff.heightDp.dp else subCellHeightDp * hoverTarget.rect.rowSpan
-                            val ghostColor = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.26f) else palette.danger.copy(alpha = 0.26f)
-                            val ghostBorder = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.90f) else palette.danger
+                            val slot = hoverTarget.rect
+                            val ghostColor = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.28f) else palette.danger.copy(alpha = 0.28f)
+                            val ghostBorder = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.85f) else palette.danger
                             Box(
                                 modifier = Modifier
-                                    .offset(x = ghostX, y = ghostY)
-                                    .width(ghostW)
-                                    .height(ghostH)
-                                    .padding(2.dp)
+                                    .offset(x = subCellWidthDp * slot.col, y = subCellHeightDp * slot.row)
+                                    .width(subCellWidthDp * slot.colSpan)
+                                    .height(subCellHeightDp * slot.rowSpan)
+                                    .padding(4.dp)
                                     .clip(MaterialTheme.shapes.large)
                                     .background(ghostColor)
-                                    .border(2.dp, ghostBorder, MaterialTheme.shapes.large),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (ff != null) {
-                                    Text(
-                                        text = "${ff.xPct.roundToInt()}%, ${ff.yDp.roundToInt()}dp • ${ff.widthPct.roundToInt()}%×${ff.heightDp.roundToInt()}dp",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.onPrimaryContainer,
-                                        maxLines = 1,
-                                        modifier = Modifier
-                                            .clip(PillShape)
-                                            .background(palette.primaryContainer.copy(alpha = 0.92f))
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // Live magnetic alignment guide lines (during both drag and 8-handle resize)
-                        val activeCanvasGuides = when {
-                            isCurrentPage && hoverTarget is HoverTarget.HomeGridSlot && !hoverTarget.guides.isEmpty -> hoverTarget.guides
-                            isCurrentPage && resizingWidgetId != null && !activeResizeGuides.isEmpty -> activeResizeGuides
-                            else -> null
-                        }
-                        if (activeCanvasGuides != null) {
-                            val guideColor = palette.primary
-                            val glowColor = palette.primary.copy(alpha = 0.28f)
-                            Spacer(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .drawBehind {
-                                        val lineW = 1.25.dp.toPx()
-                                        val glowW = 3.5.dp.toPx()
-                                        activeCanvasGuides.verticalPct.forEach { xPct ->
-                                            val x = (xPct / 100f) * size.width
-                                            drawLine(glowColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = glowW)
-                                            drawLine(guideColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = lineW)
-                                        }
-                                        activeCanvasGuides.horizontalDp.forEach { yDp ->
-                                            val y = yDp.dp.toPx()
-                                            drawLine(glowColor, Offset(0f, y), Offset(size.width, y), strokeWidth = glowW)
-                                            drawLine(guideColor, Offset(0f, y), Offset(size.width, y), strokeWidth = lineW)
-                                        }
-                                    }
+                                    .border(2.dp, ghostBorder, MaterialTheme.shapes.large)
                             )
                         }
 
@@ -841,10 +803,7 @@ fun HomeScreen(
                         val pageRenderMetrics = remember(
                             pageIndex,
                             canvasSubRows,
-                            gridViewportWidthDp,
                             gridViewportHeightDp,
-                            viewportWidthPx,
-                            density.density,
                             subCellWidthDp,
                             subCellHeightDp,
                             subCellWidthPx,
@@ -857,10 +816,7 @@ fun HomeScreen(
                             HomePageRenderMetrics(
                                 pageIndex = pageIndex,
                                 canvasSubRows = canvasSubRows,
-                                viewportWidthDp = gridViewportWidthDp,
                                 gridViewportHeightDp = gridViewportHeightDp,
-                                viewportWidthPx = viewportWidthPx,
-                                densityScale = density.density,
                                 subCellWidthDp = subCellWidthDp,
                                 subCellHeightDp = subCellHeightDp,
                                 subCellWidthPx = subCellWidthPx,
@@ -868,8 +824,7 @@ fun HomeScreen(
                                 adaptiveIconSize = adaptiveIconSize,
                                 tilePadding = tilePadding,
                                 tileLabelGap = tileLabelGap,
-                                effectiveVerticalScroll = effectiveVerticalScroll,
-                                onActiveResizeGuidesChange = { activeResizeGuides = it }
+                                effectiveVerticalScroll = effectiveVerticalScroll
                             )
                         }
                         val scrollingItems = remember(page.items) {
@@ -879,11 +834,9 @@ fun HomeScreen(
                         HomeVirtualizedItemsHost(
                             items = scrollingItems,
                             effectiveVerticalScroll = effectiveVerticalScroll,
-                            subColumns = state.subColumns,
-                            subRows = state.subRows,
-                            canvasHeightDp = baseCanvasHeightDp.value,
-                            viewportHeightDp = gridViewportHeightDp.value,
-                            densityScale = density.density,
+                            canvasSubRows = canvasSubRows,
+                            viewportSubRows = state.subRows,
+                            subCellHeightPx = subCellHeightPx,
                             pageScrollState = pageScrollState,
                             keepAliveItemId = hoveredKeepAliveItemId,
                             resizingWidgetId = resizingWidgetId,
@@ -913,10 +866,7 @@ fun HomeScreen(
                             val pinnedPageMetrics = remember(
                                 pageIndex,
                                 state.subRows,
-                                gridViewportWidthDp,
                                 gridViewportHeightDp,
-                                viewportWidthPx,
-                                density.density,
                                 subCellWidthDp,
                                 subCellHeightDp,
                                 subCellWidthPx,
@@ -928,10 +878,7 @@ fun HomeScreen(
                                 HomePageRenderMetrics(
                                     pageIndex = pageIndex,
                                     canvasSubRows = state.subRows,
-                                    viewportWidthDp = gridViewportWidthDp,
                                     gridViewportHeightDp = gridViewportHeightDp,
-                                    viewportWidthPx = viewportWidthPx,
-                                    densityScale = density.density,
                                     subCellWidthDp = subCellWidthDp,
                                     subCellHeightDp = subCellHeightDp,
                                     subCellWidthPx = subCellWidthPx,
@@ -939,8 +886,7 @@ fun HomeScreen(
                                     adaptiveIconSize = adaptiveIconSize,
                                     tilePadding = tilePadding,
                                     tileLabelGap = tileLabelGap,
-                                    effectiveVerticalScroll = false,
-                                    onActiveResizeGuidesChange = { activeResizeGuides = it }
+                                    effectiveVerticalScroll = false
                                 )
                             }
                             CompositionLocalProvider(LocalWallpaperBlurScrollContext provides pageBlurScrollContext) {
@@ -1006,9 +952,7 @@ fun HomeScreen(
                     ).coerceAtLeast(24.dp)
                     val adaptiveIconSize = (baseIconSize * (state.settings.iconSizePercent / 100f))
                         .coerceIn(24.dp, minOf(96.dp, maxSafeIconSize))
-                    val viewportW = maxWidth
                     val viewportH = maxHeight
-                    val allPagesViewportWidthPx = with(density) { maxWidth.toPx() }
                     CompositionLocalProvider(
                         LocalIsCurrentHomePage provides true,
                         LocalWallpaperBlurScrollContext provides allPagesBlurCtx
@@ -1019,10 +963,7 @@ fun HomeScreen(
                                 val ownerMetrics = remember(
                                     ownerPageIdx,
                                     state.subRows,
-                                    viewportW,
                                     viewportH,
-                                    allPagesViewportWidthPx,
-                                    density.density,
                                     subCellWidthDp,
                                     subCellHeightDp,
                                     subCellWidthPx,
@@ -1034,10 +975,7 @@ fun HomeScreen(
                                     HomePageRenderMetrics(
                                         pageIndex = ownerPageIdx,
                                         canvasSubRows = state.subRows,
-                                        viewportWidthDp = viewportW,
                                         gridViewportHeightDp = viewportH,
-                                        viewportWidthPx = allPagesViewportWidthPx,
-                                        densityScale = density.density,
                                         subCellWidthDp = subCellWidthDp,
                                         subCellHeightDp = subCellHeightDp,
                                         subCellWidthPx = subCellWidthPx,
@@ -1045,8 +983,7 @@ fun HomeScreen(
                                         adaptiveIconSize = adaptiveIconSize,
                                         tilePadding = tilePadding,
                                         tileLabelGap = tileLabelGap,
-                                        effectiveVerticalScroll = false,
-                                        onActiveResizeGuidesChange = { activeResizeGuides = it }
+                                        effectiveVerticalScroll = false
                                     )
                                 }
                                 HomePlacedItem(

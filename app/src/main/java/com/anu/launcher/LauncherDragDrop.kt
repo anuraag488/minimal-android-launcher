@@ -240,8 +240,7 @@ internal fun rememberLauncherDragSession(
                     drawerTileBounds = ui.layout.drawerTileBounds,
                     widgetFolderBounds = ui.layout.widgetFolderBounds,
                     isFullDrawerOpen = ui.isDrawerOpen,
-                    topPagePillBounds = ui.layout.topPagePillBounds,
-                    densityScale = density.density
+                    topPagePillBounds = ui.layout.topPagePillBounds
                 )
             }
         }
@@ -344,7 +343,6 @@ internal fun rememberLauncherDragSession(
                 topZoneHeightPx = latestResolveTopRemoveY(),
                 drawerHomeDropY = latestGetDrawerDropY(),
                 workspaceOffsetYPx = workspaceOffsetYPx,
-                densityScale = density.density,
                 callbacks = latestCallbacks
             )
         }
