@@ -274,7 +274,7 @@ internal fun BoxScope.LauncherSystemBarScrims(
     transparentStatusBar: Boolean,
     transparentNavigationBar: Boolean
 ) {
-    val barBg = LocalLauncherPalette.current.background
+    val barBg = LocalLauncherPalette.current.drawerBackground.copy(alpha = 1f)
     if (!transparentStatusBar) {
         Box(
             modifier = Modifier
