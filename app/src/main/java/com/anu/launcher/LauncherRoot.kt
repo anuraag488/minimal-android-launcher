@@ -101,11 +101,11 @@ internal fun LauncherRoot(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    ui.layout.displayDensity = density.density
     val scope = rememberCoroutineScope()
     val pages = stateHolder.pagesSlice
     val rootChrome = stateHolder.rootChromeSlice
     val ui = remember { LauncherUiState() }
+    ui.layout.displayDensity = density.density
 
     val pagerState = rememberPagerState(
         initialPage = rootChrome.safePrimaryPageIndex,
