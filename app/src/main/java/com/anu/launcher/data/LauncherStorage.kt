@@ -644,25 +644,29 @@ private fun LauncherState.sanitized(): LauncherState {
             val maxIconRow = (maxSubRows - iconSpan).coerceAtLeast(0)
             val cleanItems = page.items.mapNotNull { item ->
                 val cleanId = item.id.ifBlank { UUID.randomUUID().toString() }
+                val cleanFf = item.freeformRect?.sanitized(
+                    minWidthPct = item.minFreeformWidthPct(subCols),
+                    minHeightDp = item.minFreeformHeightDp()
+                )
                 when (item) {
-                    is HomeItem.AppShortcut -> if (item.appKey.isBlank()) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
-                    is HomeItem.PinnedShortcutRef -> if (item.shortcutId !in shortcutsMap) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
-                    is HomeItem.ContactRef -> if (item.lookupKey !in contactsMap) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
+                    is HomeItem.AppShortcut -> if (item.appKey.isBlank()) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow), freeformRect = cleanFf)
+                    is HomeItem.PinnedShortcutRef -> if (item.shortcutId !in shortcutsMap) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow), freeformRect = cleanFf)
+                    is HomeItem.ContactRef -> if (item.lookupKey !in contactsMap) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow), freeformRect = cleanFf)
                     is HomeItem.FolderRef -> if (item.folderId !in foldersMap && !SmartFolders.isSmartFolder(item.folderId)) null else {
                         val cSpan = item.colSpan.coerceIn(iconSpan, subCols)
                         val rSpan = item.rowSpan.coerceIn(iconSpan, maxSubRows)
-                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
+                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan, freeformRect = cleanFf)
                     }
                     is HomeItem.Widget -> if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && item.providerComponent.isNullOrBlank()) null else {
                         val cSpan = item.colSpan.coerceIn(1, subCols)
                         val rSpan = item.rowSpan.coerceIn(1, maxSubRows)
-                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
+                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan, freeformRect = cleanFf)
                     }
                     is HomeItem.BuiltinWidget -> {
                         val cSpan = item.colSpan.coerceIn(item.type.minHomeColSpan(subCols), subCols)
                         val rSpan = item.rowSpan.coerceIn(item.type.minHomeRowSpan(maxSubRows), maxSubRows)
                         val cfg = if (item.type == BuiltinWidgetType.ITEMS) (item.itemsConfig ?: defaultItemsWidgetConfig(cleanId)).sanitized(cleanId) else null
-                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan, itemsConfig = cfg)
+                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan, itemsConfig = cfg, freeformRect = cleanFf)
                     }
                 }
             }

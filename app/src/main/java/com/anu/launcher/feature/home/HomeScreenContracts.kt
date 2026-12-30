@@ -11,6 +11,7 @@ import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.FreeformRect
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.service.ActiveNotificationItem
@@ -52,7 +53,8 @@ data class HomeScreenBoundsCallbacks(
     val onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
     val onRegisterPageScrollProvider: (pageIndex: Int, provider: (() -> Float)?) -> Unit = { _, _ -> },
     val onRegisterPageScrollController: (pageId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit = { _, _, _ -> },
-    val onUnregisterPageScrollController: (pageId: String) -> Unit = {}
+    val onUnregisterPageScrollController: (pageId: String) -> Unit = {},
+    val onRegisterDensityScale: (Float) -> Unit = {}
 )
 
 /**
@@ -67,5 +69,6 @@ data class HomeScreenInteractionCallbacks(
     val onSwipeDownHome: () -> Unit,
     val onStartHomeDrag: (DragPayload, Offset) -> Unit,
     val onEndHomeDrag: (wasShortLongPress: Boolean) -> Unit,
-    val onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean
+    val onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
+    val onResizeFreeform: (itemId: String, newRect: FreeformRect, viewportHeightDp: Float) -> Boolean = { _, _, _ -> false }
 )

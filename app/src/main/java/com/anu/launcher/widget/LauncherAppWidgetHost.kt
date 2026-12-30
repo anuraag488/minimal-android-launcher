@@ -12,6 +12,10 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.widget.AbsListView
+import android.widget.AdapterViewAnimator
+import android.widget.ScrollView
+import android.widget.StackView
 import android.widget.TextView
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.model.HomeGridConfig
@@ -52,7 +56,7 @@ class LauncherAppWidgetHost(
 
 /**
  * Custom AppWidgetHostView that detects long-press gestures cleanly without breaking
- * normal widget clicks, internal widget scrolling, or parent Home page scrolling.
+ * normal widget clicks, genuine internal widget scrolling, or parent Home page scrolling.
  */
 class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
 
@@ -71,6 +75,8 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     var errorCornerRadiusDp: Float = 12f
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val widgetLockSlop = (touchSlop * 0.65f).coerceAtLeast(1f)
+    private val minMeaningfulOverflowPx = (12f * context.resources.displayMetrics.density).toInt().coerceAtLeast(8)
     private val longPressTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong()
     private var downX = 0f
     private var downY = 0f
@@ -79,7 +85,6 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     private var canScrollForwardOnDown = false
     private var canScrollLeftOnDown = false
     private var canScrollRightOnDown = false
-    private var canScrollAnyAxisOnDown = false
     private var lockedVerticalScrollForGesture = false
     private var lockedHorizontalScrollForGesture = false
     private var handedOffToParentForGesture = false
@@ -95,19 +100,36 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     }
 
     /**
-     * Checks whether any visible child view inside this AppWidget can currently scroll vertically
-     * in [direction] (-1 = toward top / finger drags down, +1 = toward bottom / finger drags up).
+     * Checks whether any visible child view inside this AppWidget can meaningfully scroll
+     * vertically in [direction] (-1 = toward top / finger drags down, +1 = toward bottom / finger drags up).
      */
     fun canAnyChildScrollVertically(direction: Int): Boolean =
         canAnyChildScrollVertically(this, direction)
 
     private fun canAnyChildScrollVertically(view: View, direction: Int): Boolean {
-        if (view.visibility != View.VISIBLE) return false
-        if (view is android.widget.AdapterViewAnimator && view.childCount > 1) {
-            return true
+        if (view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) {
+            return false
         }
-        if (view.canScrollVertically(direction)) {
-            return true
+        when (view) {
+            is StackView -> {
+                if (view.childCount > 1) return true
+            }
+            is AdapterViewAnimator -> {
+                // Non-StackView animators (e.g. AdapterViewFlipper) do not scroll via vertical drag.
+                return false
+            }
+            is AbsListView -> {
+                if (canAbsListViewMeaningfullyScroll(view, direction)) return true
+            }
+            is ScrollView -> {
+                if (canScrollViewMeaningfullyScroll(view, direction)) return true
+            }
+            is TextView -> {
+                if (view.movementMethod != null && view.canScrollVertically(direction)) return true
+            }
+            else -> {
+                if (view !== this && view.canScrollVertically(direction)) return true
+            }
         }
         if (view is android.view.ViewGroup) {
             for (i in 0 until view.childCount) {
@@ -117,16 +139,55 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         return false
     }
 
+    private fun canAbsListViewMeaningfullyScroll(view: AbsListView, direction: Int): Boolean {
+        val childCount = view.childCount
+        val totalCount = view.count
+        if (childCount <= 0 || totalCount <= 0) return false
+        val firstPos = view.firstVisiblePosition
+        return if (direction > 0) {
+            val lastPos = firstPos + childCount
+            if (lastPos < totalCount) {
+                true
+            } else {
+                val lastChild = view.getChildAt(childCount - 1) ?: return false
+                val viewportBottom = view.height - view.listPaddingBottom
+                (lastChild.bottom - viewportBottom) > minMeaningfulOverflowPx
+            }
+        } else {
+            if (firstPos > 0) {
+                true
+            } else {
+                val firstChild = view.getChildAt(0) ?: return false
+                val viewportTop = view.listPaddingTop
+                (viewportTop - firstChild.top) > minMeaningfulOverflowPx
+            }
+        }
+    }
+
+    private fun canScrollViewMeaningfullyScroll(view: ScrollView, direction: Int): Boolean {
+        val content = view.getChildAt(0) ?: return false
+        val viewportHeight = view.height - view.paddingTop - view.paddingBottom
+        val maxScroll = content.height - viewportHeight
+        if (maxScroll <= minMeaningfulOverflowPx) return false
+        return if (direction > 0) {
+            (maxScroll - view.scrollY) > minMeaningfulOverflowPx
+        } else {
+            view.scrollY > minMeaningfulOverflowPx
+        }
+    }
+
     /**
-     * Checks whether any visible child view inside this AppWidget can currently scroll horizontally
+     * Checks whether any visible child view inside this AppWidget can scroll horizontally
      * in [direction] (-1 = toward start / finger drags right, +1 = toward end / finger drags left).
      */
     fun canAnyChildScrollHorizontally(direction: Int): Boolean =
         canAnyChildScrollHorizontally(this, direction)
 
     private fun canAnyChildScrollHorizontally(view: View, direction: Int): Boolean {
-        if (view.visibility != View.VISIBLE) return false
-        if (view.canScrollHorizontally(direction)) {
+        if (view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) {
+            return false
+        }
+        if (view !== this && view !is AdapterViewAnimator && view !is AbsListView && view.canScrollHorizontally(direction)) {
             return true
         }
         if (view is android.view.ViewGroup) {
@@ -142,12 +203,11 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             super.requestDisallowInterceptTouchEvent(false)
             return
         }
-        val allowChildLock = !handedOffToParentForGesture && (
-            lockedVerticalScrollForGesture ||
-                lockedHorizontalScrollForGesture ||
-                canScrollAnyAxisOnDown
-            )
-        super.requestDisallowInterceptTouchEvent(allowChildLock)
+        // Only forward disallow-intercept to Compose's AndroidViewHolder when we verified
+        // this widget can actually scroll in the active gesture direction.
+        val allowParentLock = !handedOffToParentForGesture &&
+            (lockedVerticalScrollForGesture || lockedHorizontalScrollForGesture)
+        parent?.requestDisallowInterceptTouchEvent(allowParentLock)
     }
 
     private fun resetGestureState() {
@@ -158,7 +218,6 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         canScrollForwardOnDown = false
         canScrollLeftOnDown = false
         canScrollRightOnDown = false
-        canScrollAnyAxisOnDown = false
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -180,10 +239,6 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                 canScrollForwardOnDown = canAnyChildScrollVertically(1)
                 canScrollLeftOnDown = canAnyChildScrollHorizontally(-1)
                 canScrollRightOnDown = canAnyChildScrollHorizontally(1)
-                canScrollAnyAxisOnDown = canScrollBackwardOnDown ||
-                    canScrollForwardOnDown ||
-                    canScrollLeftOnDown ||
-                    canScrollRightOnDown
                 parent?.requestDisallowInterceptTouchEvent(false)
                 removeCallbacks(longPressRunnable)
                 if (shouldSuppressLongPress?.invoke() != true) {
@@ -206,7 +261,7 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                     parent?.requestDisallowInterceptTouchEvent(true)
                 } else if (handedOffToParentForGesture) {
                     parent?.requestDisallowInterceptTouchEvent(false)
-                } else if (dy > touchSlop && dy > dx) {
+                } else if (dy > widgetLockSlop && dy > dx) {
                     val scrollDir = if (rawDy > 0f) -1 else 1
                     val canScrollDir = (if (scrollDir < 0) canScrollBackwardOnDown else canScrollForwardOnDown) ||
                         canAnyChildScrollVertically(scrollDir)
@@ -218,7 +273,7 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                         handedOffToParentForGesture = true
                         parent?.requestDisallowInterceptTouchEvent(false)
                     }
-                } else if (dx > touchSlop && dx >= dy) {
+                } else if (dx > widgetLockSlop && dx >= dy) {
                     val scrollDir = if (rawDx > 0f) -1 else 1
                     val canScrollDir = (if (scrollDir < 0) canScrollLeftOnDown else canScrollRightOnDown) ||
                         canAnyChildScrollHorizontally(scrollDir)
@@ -259,7 +314,7 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     }
 
     private fun enableNestedScrollingRecursively(view: View) {
-        if (view is android.widget.AbsListView || view is android.widget.ScrollView) {
+        if (view is AbsListView || view is ScrollView) {
             view.isNestedScrollingEnabled = true
         }
         if (view is android.view.ViewGroup) {
