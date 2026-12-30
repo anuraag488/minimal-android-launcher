@@ -260,7 +260,10 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
             emptyList()
         }
 
-        var skipHistory = profileType == AppProfileType.PRIVATE
+        val isProgressNotification = progressInfo != null ||
+            notification.category == Notification.CATEGORY_PROGRESS ||
+            extras?.getString(Notification.EXTRA_TEMPLATE)?.contains("ProgressStyle", ignoreCase = true) == true
+        var skipHistory = profileType == AppProfileType.PRIVATE || isProgressNotification
         var ruleMatchSummary: Pair<String, String>? = null
         if (matchedRules.isNotEmpty()) {
             val nowRuleMs = System.currentTimeMillis()
@@ -581,7 +584,7 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
     token: MediaSession.Token
 ): ActiveMediaSessionHandle? {
     val epochAtStart = connectionEpoch.get()
-    if (isServiceDestroyed || NotificationHub.activeService !== this) return null
+    if (isServiceDestroyed || NotificationHub.activeService !== this || !NotificationHub.isMonitoringActive) return null
     val existing = mediaSessions[sbnKey]
     if (existing != null && existing.token == token) {
         return existing
@@ -615,6 +618,7 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
         if (
             isServiceDestroyed ||
             NotificationHub.activeService !== this ||
+            !NotificationHub.isMonitoringActive ||
             connectionEpoch.get() != epochAtStart
         ) {
             if (mediaSessions.remove(sbnKey, created)) {

@@ -245,6 +245,16 @@ class LauncherSettingsActivity : ComponentActivity() {
     ) {
         val launcherState = stateHolder.state
         val iconStyle = stateHolder.iconStyleSlice
+        val notifConfig = stateHolder.notificationConfigSlice
+        LaunchedEffect(notifConfig) {
+            NotificationHub.updateConfig(
+                newRules = notifConfig.rules,
+                historyEnabled = notifConfig.historyEnabled,
+                historyLimit = notifConfig.historyLimit,
+                hideOngoing = notifConfig.hideOngoingNotifications,
+                monitoringEnabled = notifConfig.monitoringEnabled
+            )
+        }
         var showThemeEditor by rememberSaveable { mutableStateOf(openThemeEditorInitially) }
         val dialogs = remember { SettingsDialogsState() }
         LaunchedEffect(navigationTick) {

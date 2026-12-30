@@ -4,6 +4,7 @@ import com.anu.launcher.core.runQuietly
 
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -73,6 +74,17 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     val notifRulesOpen = ui.hasDialog<LauncherDialog.NotificationRules>()
     val ruleEditorDialog = ui.findDialog<LauncherDialog.NotificationRuleEditor>()
     val snoozedQueueOpen = ui.hasDialog<LauncherDialog.SnoozedQueue>()
+    val needsLiveNotificationsForDialog = appNotifDialog != null || allNotifsOpen || ruleEditorDialog != null
+    DisposableEffect(needsLiveNotificationsForDialog) {
+        if (needsLiveNotificationsForDialog) {
+            NotificationHub.acquireTemporaryConsumer()
+        }
+        onDispose {
+            if (needsLiveNotificationsForDialog) {
+                NotificationHub.releaseTemporaryConsumer()
+            }
+        }
+    }
     val context = LocalContext.current
     val launcherState = stateHolder.state
     val handleSnoozeNotification: (String, Int) -> Unit = { key, mins ->

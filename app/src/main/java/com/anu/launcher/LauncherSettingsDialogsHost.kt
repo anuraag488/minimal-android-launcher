@@ -2,6 +2,7 @@ package com.anu.launcher
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -232,6 +233,12 @@ internal fun LauncherSettingsDialogsHost(
     }
 
     dialogs.ruleEditorSeed?.let { seed ->
+        DisposableEffect(Unit) {
+            NotificationHub.acquireTemporaryConsumer()
+            onDispose {
+                NotificationHub.releaseTemporaryConsumer()
+            }
+        }
         val rawActiveNotifs by NotificationHub.notifications.collectAsStateWithLifecycle()
         val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
         val liveRuleTestNotifs = remember(

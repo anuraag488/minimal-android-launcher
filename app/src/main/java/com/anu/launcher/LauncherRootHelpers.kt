@@ -639,6 +639,7 @@ internal fun rememberLauncherNotificationUiState(
     val context = LocalContext.current
     val appCtx = remember(context) { context.applicationContext }
     val notifSlice = stateHolder.notificationUiSlice
+    val notifMonitoringEnabled = stateHolder.notificationConfigSlice.monitoringEnabled
 
     val activeNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
     val snoozedEntries by NotificationSnoozeStore.entriesFlow.collectAsStateWithLifecycle()
@@ -646,7 +647,8 @@ internal fun rememberLauncherNotificationUiState(
     val activeNotificationKeys = remember(activeNotifications) {
         activeNotifications.mapTo(HashSet(activeNotifications.size)) { it.key }
     }
-    LaunchedEffect(activeNotificationKeys) {
+    LaunchedEffect(activeNotificationKeys, notifMonitoringEnabled) {
+        if (!notifMonitoringEnabled && activeNotificationKeys.isEmpty()) return@LaunchedEffect
         NotificationSnoozeStore.ensureLoadedAsync(appCtx)
         NotificationSnoozeStore.pruneExpiredOrReappeared(
             activeKeys = activeNotificationKeys,
@@ -654,8 +656,9 @@ internal fun rememberLauncherNotificationUiState(
         )
     }
 
-    DisposableEffect(isActivityStarted, appCtx) {
-        if (isActivityStarted) {
+    val shouldRunSnoozeScheduler = isActivityStarted && (notifMonitoringEnabled || snoozedEntries.isNotEmpty())
+    DisposableEffect(shouldRunSnoozeScheduler, appCtx) {
+        if (shouldRunSnoozeScheduler) {
             NotificationSnoozeStore.setExpirySchedulerActive(
                 active = true,
                 context = appCtx,

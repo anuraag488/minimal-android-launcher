@@ -193,11 +193,24 @@ object NotificationHub {
     internal var hideOngoingNotifications: Boolean = false
         private set
 
+    @Volatile
+    internal var monitoringEnabled: Boolean = true
+        private set
+
+    private var temporaryConsumerCount: Int = 0
+
+    @Volatile
+    private var hasTemporaryConsumer: Boolean = false
+
+    val isMonitoringActive: Boolean
+        get() = monitoringEnabled || hasTemporaryConsumer
+
     internal fun applyInitialConfigIfUnloaded(
         initialRules: List<NotificationRule>,
         historyEnabled: Boolean,
         historyLimit: Int,
-        hideOngoing: Boolean
+        hideOngoing: Boolean,
+        monitoringEnabled: Boolean = true
     ) {
         synchronized(configLock) {
             if (rulesLoaded) return
@@ -205,6 +218,7 @@ object NotificationHub {
             this.historyEnabled = historyEnabled
             this.historyLimit = historyLimit
             this.hideOngoingNotifications = hideOngoing
+            this.monitoringEnabled = monitoringEnabled
             rulesLoaded = true
         }
     }
@@ -213,11 +227,15 @@ object NotificationHub {
         newRules: List<NotificationRule>,
         historyEnabled: Boolean,
         historyLimit: Int,
-        hideOngoing: Boolean
+        hideOngoing: Boolean,
+        monitoringEnabled: Boolean = true
     ) {
         val shouldSync: Boolean
+        val shouldEnterStandby: Boolean
+        val isActiveNow: Boolean
         synchronized(configLock) {
             val wasLoaded = rulesLoaded
+            val wasActive = this.monitoringEnabled || hasTemporaryConsumer
             val prevActiveRules = rules.filter { it.enabled }
             val nextActiveRules = newRules.filter { it.enabled }
             val prevHistoryEnabled = this.historyEnabled
@@ -227,20 +245,66 @@ object NotificationHub {
             this.historyEnabled = historyEnabled
             this.historyLimit = historyLimit
             this.hideOngoingNotifications = hideOngoing
+            this.monitoringEnabled = monitoringEnabled
             rulesLoaded = true
 
+            isActiveNow = this.monitoringEnabled || hasTemporaryConsumer
             val activeRulesChanged = prevActiveRules != nextActiveRules
             val historyCaptureExpanded =
                 (!prevHistoryEnabled && historyEnabled) ||
                     (historyEnabled && prevHideOngoing && !hideOngoing)
-            shouldSync = !wasLoaded || activeRulesChanged || historyCaptureExpanded
+            shouldEnterStandby = !isActiveNow && (wasActive || !wasLoaded || _notifications.value.isNotEmpty())
+            shouldSync = isActiveNow && (!wasActive || !wasLoaded || activeRulesChanged || historyCaptureExpanded)
         }
         LauncherLogger.d(
             "NotificationHub",
-            "Config updated: rules=${newRules.size} enabled=${newRules.count { it.enabled }} history=$historyEnabled limit=$historyLimit hideOngoing=$hideOngoing sync=$shouldSync"
+            "Config updated: rules=${newRules.size} enabled=${newRules.count { it.enabled }} history=$historyEnabled limit=$historyLimit hideOngoing=$hideOngoing monitoring=$monitoringEnabled active=$isActiveNow standby=$shouldEnterStandby sync=$shouldSync"
         )
-        if (shouldSync) {
+        if (shouldEnterStandby) {
+            val service = activeService
+            if (service != null) {
+                service.enterStandbyMode()
+            } else {
+                publish(emptyList())
+            }
+        } else if (shouldSync) {
             activeService?.scheduleSync(0L)
+        }
+    }
+
+    fun acquireTemporaryConsumer() {
+        val wokeUp: Boolean
+        val countNow: Int
+        synchronized(configLock) {
+            val wasActive = monitoringEnabled || hasTemporaryConsumer
+            temporaryConsumerCount++
+            countNow = temporaryConsumerCount
+            hasTemporaryConsumer = true
+            wokeUp = !wasActive
+        }
+        if (wokeUp) {
+            LauncherLogger.d("NotificationHub", "Temporary consumer acquired (count=$countNow) -> waking listener")
+            activeService?.scheduleSync(0L)
+        }
+    }
+
+    fun releaseTemporaryConsumer() {
+        val shouldStandby: Boolean
+        synchronized(configLock) {
+            val wasActive = monitoringEnabled || hasTemporaryConsumer
+            temporaryConsumerCount = (temporaryConsumerCount - 1).coerceAtLeast(0)
+            hasTemporaryConsumer = temporaryConsumerCount > 0
+            val isActiveNow = monitoringEnabled || hasTemporaryConsumer
+            shouldStandby = wasActive && !isActiveNow
+        }
+        if (shouldStandby) {
+            LauncherLogger.d("NotificationHub", "Temporary consumer released -> entering standby")
+            val service = activeService
+            if (service != null) {
+                service.enterStandbyMode()
+            } else {
+                publish(emptyList())
+            }
         }
     }
 
@@ -264,6 +328,7 @@ object NotificationHub {
     }
 
     fun refresh() {
+        if (!isMonitoringActive) return
         activeService?.scheduleSync(0L)
     }
 
@@ -273,6 +338,7 @@ object NotificationHub {
     }
 
     fun refreshIfNeeded() {
+        if (!isMonitoringActive) return
         val service = activeService ?: return
         if (!service.isHydrated && !service.isHydrationInProgress) {
             service.scheduleSync(0L)

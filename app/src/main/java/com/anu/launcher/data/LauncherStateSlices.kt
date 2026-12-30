@@ -32,6 +32,8 @@ import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.BuiltinWidgetType
+import com.anu.launcher.model.ItemsWidgetSource
+import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WeatherProviderOption
 
 @Immutable
@@ -66,7 +68,8 @@ data class NotificationConfigSlice(
     val rules: List<NotificationRule>,
     val historyEnabled: Boolean,
     val historyLimit: Int,
-    val hideOngoingNotifications: Boolean
+    val hideOngoingNotifications: Boolean,
+    val monitoringEnabled: Boolean
 )
 
 @Immutable
@@ -295,12 +298,59 @@ internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
     )
 }
 
+internal fun LauncherState.needsNotificationMonitoring(): Boolean {
+    val s = settings
+    if (
+        s.showNotificationBadges ||
+        s.notificationHistoryEnabled ||
+        s.openNotificationDialogOnAppTap ||
+        s.showNotificationsFolderInDrawer ||
+        DrawerBrowseSection.NOTIFICATIONS !in s.hiddenDrawerSections ||
+        notificationRules.any { it.enabled }
+    ) {
+        return true
+    }
+
+    val notifFolderToken = "folder:${SmartFolders.NOTIFICATIONS_ID}"
+    if (notifFolderToken in s.dockTokens || notifFolderToken in s.drawerBarTokens) {
+        return true
+    }
+    if (folders.values.any { SmartFolders.NOTIFICATIONS_ID in it.childFolderIds }) {
+        return true
+    }
+
+    return pages.any { page ->
+        page.items.any { item ->
+            when (item) {
+                is HomeItem.BuiltinWidget -> when (item.type) {
+                    BuiltinWidgetType.NOTIFICATIONS -> true
+                    BuiltinWidgetType.ITEMS -> {
+                        val cfg = item.itemsConfig
+                        cfg != null && (
+                            ItemsWidgetSource.NOTIFICATIONS in cfg.sources ||
+                                ItemsWidgetSource.NOTIFICATIONS in cfg.excludedSources ||
+                                (ItemsWidgetSource.FOLDER_CONTENTS in cfg.sources &&
+                                    SmartFolders.NOTIFICATIONS_ID in cfg.sourceFolderIds) ||
+                                (ItemsWidgetSource.MANUAL in cfg.sources &&
+                                    notifFolderToken in cfg.manualItemTokens)
+                            )
+                    }
+                    else -> false
+                }
+                is HomeItem.FolderRef -> item.folderId == SmartFolders.NOTIFICATIONS_ID
+                else -> false
+            }
+        }
+    }
+}
+
 internal fun LauncherState.toNotificationConfigSlice(): NotificationConfigSlice =
     NotificationConfigSlice(
         rules = notificationRules,
         historyEnabled = settings.notificationHistoryEnabled,
         historyLimit = settings.notificationHistoryLimit,
-        hideOngoingNotifications = settings.hideOngoingNotifications
+        hideOngoingNotifications = settings.hideOngoingNotifications,
+        monitoringEnabled = needsNotificationMonitoring()
     )
 
 internal fun LauncherState.toWeatherEffectsSlice(): WeatherEffectsSlice {

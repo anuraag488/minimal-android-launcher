@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.data.LauncherStateRegistry
 import com.anu.launcher.data.LauncherStorage
+import com.anu.launcher.data.needsNotificationMonitoring
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.data.NotificationSnoozeStore
@@ -130,7 +131,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun scheduleSync(delayMs: Long = 35L) {
-        if (!isConnected || isServiceDestroyed) return
+        if (!isConnected || isServiceDestroyed || !NotificationHub.isMonitoringActive) return
         mainHandler.removeCallbacks(incrementalFlushTriggerRunnable)
         incrementalFlushPending.set(false)
         if (delayMs <= 0L) {
@@ -150,7 +151,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     private fun scheduleIncrementalFlush(delayMs: Long = 35L) {
-        if (!isConnected || isServiceDestroyed) return
+        if (!isConnected || isServiceDestroyed || !NotificationHub.isMonitoringActive) return
         if (syncPending.get() || isHydrationInProgress) return
         if (!incrementalFlushPending.compareAndSet(false, true)) return
         val elapsed = SystemClock.elapsedRealtime() - lastSyncCompletedElapsedMs
@@ -163,6 +164,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun scheduleMediaKeyUpdate(sbnKey: String, delayMs: Long = 120L) {
+        if (!NotificationHub.isMonitoringActive) return
         pendingMediaKeys.add(sbnKey)
         scheduleIncrementalFlush(delayMs)
     }
@@ -332,6 +334,19 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
     }
 
+    internal fun enterStandbyMode() {
+        clearMediaSessions()
+        clearIncrementalState()
+        clearDisposableCaches()
+        clearRuleFingerprints()
+        pendingCancelKeys.clear()
+        lastLoggedSyncSummary = ""
+        if (NotificationHub.activeService === this) {
+            NotificationHub.publish(emptyList())
+        }
+        LauncherLogger.d(TAG, "Entered notification standby (no active consumers)")
+    }
+
     internal fun seekMedia(key: String, positionMs: Long) {
         val handle = mediaSessions[key] ?: return
         runQuietly {
@@ -376,7 +391,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                             initialRules = savedState.notificationRules,
                             historyEnabled = savedState.settings.notificationHistoryEnabled,
                             historyLimit = savedState.settings.notificationHistoryLimit,
-                            hideOngoing = savedState.settings.hideOngoingNotifications
+                            hideOngoing = savedState.settings.hideOngoingNotifications,
+                            monitoringEnabled = savedState.needsNotificationMonitoring()
                         )
                     } catch (err: Throwable) {
                         if (err is kotlin.coroutines.cancellation.CancellationException) throw err
@@ -384,12 +400,22 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                     }
                 }
                 if (isConnected && !isServiceDestroyed && connectionEpoch.get() == epochAtConnect) {
-                    syncActiveNotificationsInternal()
+                    if (NotificationHub.isMonitoringActive) {
+                        syncActiveNotificationsInternal()
+                    } else {
+                        enterStandbyMode()
+                    }
                 }
             } finally {
                 isHydrationInProgress = false
                 lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
-                if (isConnected && !isServiceDestroyed && connectionEpoch.get() == epochAtConnect && (pendingDeltas.isNotEmpty() || pendingMediaKeys.isNotEmpty())) {
+                if (
+                    isConnected &&
+                    !isServiceDestroyed &&
+                    NotificationHub.isMonitoringActive &&
+                    connectionEpoch.get() == epochAtConnect &&
+                    (pendingDeltas.isNotEmpty() || pendingMediaKeys.isNotEmpty())
+                ) {
                     scheduleIncrementalFlush(35L)
                 }
             }
@@ -415,7 +441,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (!isConnected || isServiceDestroyed) return
+        if (!isConnected || isServiceDestroyed || !NotificationHub.isMonitoringActive) return
         if (sbn == null) {
             scheduleSync(35L)
             return
@@ -427,7 +453,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        if (!isConnected || isServiceDestroyed) return
+        if (!isConnected || isServiceDestroyed || !NotificationHub.isMonitoringActive) return
         if (sbn == null) {
             scheduleSync(35L)
             return
@@ -466,7 +492,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             iconColorCache.evictAll()
             packageResourcesCache.evictAll()
         }
-        if (initialSyncDone && !isServiceDestroyed) {
+        if (initialSyncDone && !isServiceDestroyed && NotificationHub.isMonitoringActive) {
             scheduleSync(120L)
         }
     }
@@ -690,7 +716,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     private fun flushIncrementalUpdatesInternal() {
-        if (!isConnected || isServiceDestroyed) return
+        if (!isConnected || isServiceDestroyed || !NotificationHub.isMonitoringActive) return
         val epochAtStart = connectionEpoch.get()
         if (!initialSyncDone) {
             syncActiveNotificationsInternal()
@@ -855,7 +881,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        if (!isConnected || isServiceDestroyed || connectionEpoch.get() != epochAtStart) return
+        if (!isConnected || isServiceDestroyed || !NotificationHub.isMonitoringActive || connectionEpoch.get() != epochAtStart) return
         val published = if (stateChanged) publishParsedSnapshot() else null
 
         if (published != null || ruleHandledForHistory.isNotEmpty() || drainedRemoved.isNotEmpty()) {
@@ -892,7 +918,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     private fun syncActiveNotificationsInternal() {
-        if (!isConnected || isServiceDestroyed) return
+        if (!isConnected || isServiceDestroyed || !NotificationHub.isMonitoringActive) return
         val epochAtStart = connectionEpoch.get()
         pruneExpiredPendingCancels()
         // Clear any queued incremental deltas before taking a full snapshot so deltas arriving
@@ -963,7 +989,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        if (!isConnected || isServiceDestroyed || connectionEpoch.get() != epochAtStart) return
+        if (!isConnected || isServiceDestroyed || !NotificationHub.isMonitoringActive || connectionEpoch.get() != epochAtStart) return
         val mapped = publishParsedSnapshot()
         val syncSummary = "sync: raw=${rawList.size} published=${mapped.size} media=${activeMediaKeys.size} ruleHandled=${ruleHandledForHistory.size}"
         if (syncSummary != lastLoggedSyncSummary) {

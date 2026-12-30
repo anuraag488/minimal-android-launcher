@@ -131,7 +131,8 @@ private fun LauncherNotificationConfigSyncEffect(
             newRules = notifConfig.rules,
             historyEnabled = notifConfig.historyEnabled,
             historyLimit = notifConfig.historyLimit,
-            hideOngoing = notifConfig.hideOngoingNotifications
+            hideOngoing = notifConfig.hideOngoingNotifications,
+            monitoringEnabled = notifConfig.monitoringEnabled
         )
     }
 }
