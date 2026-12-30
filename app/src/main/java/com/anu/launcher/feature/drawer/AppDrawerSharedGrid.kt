@@ -14,8 +14,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.anu.launcher.R
+import com.anu.launcher.model.AvailableAppShortcutItem
+import com.anu.launcher.model.ContactInfo
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -357,6 +365,120 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                 repeat(safeCols - rowFolders.size) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
+            }
+        }
+    }
+}
+
+internal fun LazyGridScope.sharedDrawerShortcutSearchItems(
+    cols: Int,
+    keyPrefix: String,
+    shortcuts: List<AvailableAppShortcutItem>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    iconShape: IconShapeOption,
+    onLaunch: (AvailableAppShortcutItem) -> Unit,
+    onPin: (AvailableAppShortcutItem) -> Unit,
+    onStartDrag: (DragPayload, Offset) -> Unit,
+    onEndDrag: (Boolean) -> Unit
+) {
+    items(
+        items = shortcuts,
+        key = { "${keyPrefix}${it.packageName}_${it.shortcutInfo.id}" },
+        span = { GridItemSpan(cols) },
+        contentType = { "shortcut_search_row" }
+    ) { shortcutItem ->
+        AppShortcutSearchResultRow(
+            shortcut = shortcutItem,
+            parentAppIcon = appIconByPackage[shortcutItem.packageName],
+            iconShape = iconShape,
+            onLaunch = { onLaunch(shortcutItem) },
+            onPin = { onPin(shortcutItem) },
+            onStartDrag = onStartDrag,
+            onEndDrag = onEndDrag
+        )
+    }
+}
+
+internal fun LazyGridScope.sharedDrawerContactSearchItems(
+    cols: Int,
+    keyPrefix: String,
+    contacts: List<ContactInfo>,
+    iconShape: IconShapeOption,
+    haptic: HapticFeedback,
+    onOpen: (CachedContact) -> Unit,
+    onDial: (CachedContact) -> Unit,
+    onMessage: (CachedContact) -> Unit,
+    onLongClick: (CachedContact) -> Unit,
+    onStartDrag: (DragPayload, Offset) -> Unit,
+    onEndDrag: (Boolean) -> Unit
+) {
+    items(
+        items = contacts,
+        key = { "${keyPrefix}${it.lookupKey}" },
+        span = { GridItemSpan(cols) },
+        contentType = { "contact_search_row" }
+    ) { contact ->
+        ContactSearchResultRow(
+            contact = contact,
+            iconShape = iconShape,
+            onOpen = { onOpen(contact.toCachedContact()) },
+            onDial = { onDial(contact.toCachedContact()) },
+            onMessage = { onMessage(contact.toCachedContact()) },
+            onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongClick(contact.toCachedContact())
+            },
+            onStartDrag = onStartDrag,
+            onEndDrag = onEndDrag
+        )
+    }
+}
+
+internal fun LazyGridScope.sharedDrawerContactsPermissionBannerItem(
+    cols: Int,
+    key: String,
+    compact: Boolean = false,
+    onRequestPermission: () -> Unit
+) {
+    item(span = { GridItemSpan(cols) }, key = key) {
+        val palette = LocalLauncherPalette.current
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .background(palette.cardSurfaceSubtle)
+                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
+                .clickable(onClick = onRequestPermission)
+                .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 6.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_person),
+                    contentDescription = null,
+                    tint = palette.secondary,
+                    modifier = Modifier.size(if (compact) 16.dp else 18.dp)
+                )
+                Spacer(modifier = Modifier.width(if (compact) 8.dp else 10.dp))
+                Text(
+                    text = "Allow Contacts access to search people",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TextButton(
+                onClick = onRequestPermission,
+                contentPadding = PaddingValues(horizontal = if (compact) 8.dp else 10.dp, vertical = 0.dp),
+                modifier = Modifier.height(if (compact) 28.dp else 30.dp)
+            ) {
+                Text(
+                    text = "Allow",
+                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    color = palette.primary
+                )
             }
         }
     }

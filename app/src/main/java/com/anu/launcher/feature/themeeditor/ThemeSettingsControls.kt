@@ -188,17 +188,8 @@ internal fun rememberThemeSurfaceStyleState(
 }
 
 @Composable
-internal fun ThemeModePickerRow(
-    selectedMode: ThemeModeOption,
-    onSelectMode: (ThemeModeOption) -> Unit
-) {
-    ExpressiveConnectedButtonGroup(
-        options = ThemeModeOption.entries,
-        selected = selectedMode,
-        labelOf = { it.label },
-        onSelect = onSelectMode
-    )
-}
+internal fun ThemeModePickerRow(selectedMode: ThemeModeOption, onSelectMode: (ThemeModeOption) -> Unit) =
+    ExpressiveConnectedButtonGroup(ThemeModeOption.entries, selectedMode, { it.label }, onSelectMode)
 
 @Composable
 internal fun ThemeAccentPickerRow(
@@ -465,43 +456,16 @@ internal fun CustomAccentColorEditor(
 }
 
 @Composable
-internal fun ThemeContrastPickerRow(
-    selectedContrast: ThemeContrastOption,
-    onSelectContrast: (ThemeContrastOption) -> Unit
-) {
-    ExpressiveConnectedButtonGroup(
-        options = ThemeContrastOption.entries,
-        selected = selectedContrast,
-        labelOf = { it.label },
-        onSelect = onSelectContrast
-    )
-}
+internal fun ThemeContrastPickerRow(selectedContrast: ThemeContrastOption, onSelectContrast: (ThemeContrastOption) -> Unit) =
+    ExpressiveConnectedButtonGroup(ThemeContrastOption.entries, selectedContrast, { it.label }, onSelectContrast)
 
 @Composable
-internal fun ThemeSurfaceTintPickerRow(
-    selectedTint: ThemeSurfaceTintOption,
-    onSelectTint: (ThemeSurfaceTintOption) -> Unit
-) {
-    ExpressiveConnectedButtonGroup(
-        options = ThemeSurfaceTintOption.entries,
-        selected = selectedTint,
-        labelOf = { it.label },
-        onSelect = onSelectTint
-    )
-}
+internal fun ThemeSurfaceTintPickerRow(selectedTint: ThemeSurfaceTintOption, onSelectTint: (ThemeSurfaceTintOption) -> Unit) =
+    ExpressiveConnectedButtonGroup(ThemeSurfaceTintOption.entries, selectedTint, { it.label }, onSelectTint)
 
 @Composable
-internal fun ThemeMotionStylePickerRow(
-    selectedMotionStyle: ThemeMotionStyleOption,
-    onSelectMotionStyle: (ThemeMotionStyleOption) -> Unit
-) {
-    ExpressiveConnectedButtonGroup(
-        options = ThemeMotionStyleOption.entries,
-        selected = selectedMotionStyle,
-        labelOf = { it.label },
-        onSelect = onSelectMotionStyle
-    )
-}
+internal fun ThemeMotionStylePickerRow(selectedMotionStyle: ThemeMotionStyleOption, onSelectMotionStyle: (ThemeMotionStyleOption) -> Unit) =
+    ExpressiveConnectedButtonGroup(ThemeMotionStyleOption.entries, selectedMotionStyle, { it.label }, onSelectMotionStyle)
 
 @Composable
 internal fun ThemeFontStylePickerRow(

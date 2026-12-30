@@ -9,6 +9,9 @@ import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.core.ui.SettingSliderRow
 import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.core.ui.SettingsSegmentedOptionRow
+import com.anu.launcher.core.ui.TokenBarReorderRow
+import com.anu.launcher.core.ui.TokenBarResetDoneFooter
+import com.anu.launcher.core.ui.TokenBarSelectableRow
 import com.anu.launcher.core.ui.iconComposeShape
 import com.anu.launcher.core.ui.launcherActionIconRes
 import com.anu.launcher.feature.folder.FolderPreviewIcon
@@ -239,81 +242,25 @@ internal fun DockEditorDialog(
                             contentType = { _, _ -> "dock_token_row" }
                         ) { idx, token ->
                             val (label, subtitle) = describeDockToken(token, state, appsByKey)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(cardShape)
-                                    .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, cardShape)
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            TokenBarReorderRow(
+                                title = label,
+                                subtitle = subtitle,
+                                cardShape = cardShape,
+                                canMoveUp = idx > 0,
+                                canMoveDown = idx < currentTokens.lastIndex,
+                                canRemove = currentTokens.size > 1,
+                                onMoveUp = { stateHolder.moveDockToken(token, -1) },
+                                onMoveDown = { stateHolder.moveDockToken(token, +1) },
+                                onRemove = {
+                                    if (!stateHolder.removeDockToken(token)) {
+                                        onShowToast("Keep at least 1 button on the dock")
+                                    }
+                                },
+                                moveUpDescription = "Move $label left",
+                                moveDownDescription = "Move $label right",
+                                removeDescription = "Remove $label"
                             ) {
-                                DockTokenPreviewIcon(
-                                    token = token,
-                                    state = state,
-                                    appsByKey = appsByKey,
-                                    appIconByPackage = appIconByPackage,
-                                    shortcutIcons = shortcutIcons,
-                                    cachedContactPhotos = cachedContactPhotos
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { stateHolder.moveDockToken(token, -1) },
-                                    enabled = idx > 0,
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_arrow_up),
-                                        contentDescription = "Move $label left",
-                                        tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { stateHolder.moveDockToken(token, +1) },
-                                    enabled = idx < currentTokens.lastIndex,
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_arrow_down),
-                                        contentDescription = "Move $label right",
-                                        tint = if (idx < currentTokens.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        if (!stateHolder.removeDockToken(token)) {
-                                            onShowToast("Keep at least 1 button on the dock")
-                                        }
-                                    },
-                                    enabled = currentTokens.size > 1,
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_close),
-                                        contentDescription = "Remove $label",
-                                        tint = if (currentTokens.size > 1) palette.danger else palette.textHint.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                                DockTokenPreviewIcon(token, state, appsByKey, appIconByPackage, shortcutIcons, cachedContactPhotos)
                             }
                         }
                     }
@@ -385,54 +332,14 @@ internal fun DockEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(actionEntries, key = { it.first }, contentType = { "dock_action" }) { (token, title, subtitle) ->
-                            val isAdded = token in currentTokenSet
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(cardShape)
-                                    .background(if (isAdded) palette.primaryContainer.copy(alpha = 0.45f) else palette.cardSurfaceSubtle)
-                                    .border(
-                                        width = if (isAdded) 1.dp else 0.75.dp,
-                                        color = if (isAdded) palette.primary else palette.borderSubtle,
-                                        shape = cardShape
-                                    )
-                                    .clickable { toggleDockToken(token, title) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            TokenBarSelectableRow(
+                                title = title,
+                                subtitle = subtitle,
+                                selected = token in currentTokenSet,
+                                cardShape = cardShape,
+                                onClick = { toggleDockToken(token, title) }
                             ) {
-                                DockTokenPreviewIcon(
-                                    token = token,
-                                    state = state,
-                                    appsByKey = appsByKey,
-                                    appIconByPackage = appIconByPackage,
-                                    shortcutIcons = shortcutIcons,
-                                    cachedContactPhotos = cachedContactPhotos
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    painter = painterResource(if (isAdded) R.drawable.ic_check else R.drawable.ic_add),
-                                    contentDescription = if (isAdded) "Remove $title" else "Add $title",
-                                    tint = if (isAdded) palette.primary else palette.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                DockTokenPreviewIcon(token, state, appsByKey, appIconByPackage, shortcutIcons, cachedContactPhotos)
                             }
                         }
                     }
@@ -463,82 +370,30 @@ internal fun DockEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(filteredItemCandidates, key = { it.token }, contentType = { "dock_candidate" }) { candidate ->
-                            val isAdded = candidate.token in currentTokenSet
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(cardShape)
-                                    .background(if (isAdded) palette.primaryContainer.copy(alpha = 0.45f) else palette.cardSurfaceSubtle)
-                                    .border(
-                                        width = if (isAdded) 1.dp else 0.75.dp,
-                                        color = if (isAdded) palette.primary else palette.borderSubtle,
-                                        shape = cardShape
-                                    )
-                                    .clickable { toggleDockToken(candidate.token, candidate.title) }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            TokenBarSelectableRow(
+                                title = candidate.title,
+                                subtitle = candidate.subtitle,
+                                selected = candidate.token in currentTokenSet,
+                                cardShape = cardShape,
+                                verticalPadding = 7.dp,
+                                onClick = { toggleDockToken(candidate.token, candidate.title) }
                             ) {
-                                DockTokenPreviewIcon(
-                                    token = candidate.token,
-                                    state = state,
-                                    appsByKey = appsByKey,
-                                    appIconByPackage = appIconByPackage,
-                                    shortcutIcons = shortcutIcons,
-                                    cachedContactPhotos = cachedContactPhotos
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = candidate.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = candidate.subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                        maxLines = 1
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    painter = painterResource(if (isAdded) R.drawable.ic_check else R.drawable.ic_add),
-                                    contentDescription = if (isAdded) "Remove ${candidate.title}" else "Add ${candidate.title}",
-                                    tint = if (isAdded) palette.primary else palette.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                DockTokenPreviewIcon(candidate.token, state, appsByKey, appIconByPackage, shortcutIcons, cachedContactPhotos)
                             }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isCustomDock) {
-                    TextButton(onClick = {
-                        stateHolder.resetDockToDefaults()
-                        onShowToast("Dock reset to defaults")
-                    }) {
-                        Text("Reset defaults", color = palette.textSecondary)
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Done", color = palette.primary, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            TokenBarResetDoneFooter(
+                showReset = isCustomDock,
+                resetLabel = "Reset defaults",
+                onReset = {
+                    stateHolder.resetDockToDefaults()
+                    onShowToast("Dock reset to defaults")
+                },
+                onDone = onDismiss
+            )
         }
     }
 }

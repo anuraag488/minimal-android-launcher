@@ -251,31 +251,17 @@ internal fun LazyGridScope.appDrawerGridContent(
                     titleColor = palette.primary,
                     cornerRadius = sectionHeaderCornerRadius
                 )
-                items(
-                    items = catalog.visibleAppShortcuts,
-                    key = { "sc_res_${it.packageName}_${it.shortcutInfo.id}" },
-                    span = { GridItemSpan(cols) },
-                    contentType = { "shortcut_search_row" }
-                ) { shortcutItem ->
-                    AppShortcutSearchResultRow(
-                        shortcut = shortcutItem,
-                        parentAppIcon = appIconByPackage[shortcutItem.packageName],
-                        iconShape = iconShape,
-                        onLaunch = {
-                            clearSearchFocus()
-                            actions.onLaunchAvailableShortcut(shortcutItem)
-                        },
-                        onPin = {
-                            clearSearchFocus()
-                            actions.onPinAvailableShortcut(shortcutItem)
-                        },
-                        onStartDrag = { payload, startPos ->
-                            keyboardController?.hide()
-                            actions.onStartDrag(payload, startPos)
-                        },
-                        onEndDrag = actions.onEndDrag
-                    )
-                }
+                sharedDrawerShortcutSearchItems(
+                    cols = cols,
+                    keyPrefix = "sc_res_",
+                    shortcuts = catalog.visibleAppShortcuts,
+                    appIconByPackage = appIconByPackage,
+                    iconShape = iconShape,
+                    onLaunch = { clearSearchFocus(); actions.onLaunchAvailableShortcut(it) },
+                    onPin = { clearSearchFocus(); actions.onPinAvailableShortcut(it) },
+                    onStartDrag = { payload, startPos -> keyboardController?.hide(); actions.onStartDrag(payload, startPos) },
+                    onEndDrag = actions.onEndDrag
+                )
             }
 
             if (catalog.visibleContacts.isNotEmpty()) {
@@ -286,79 +272,26 @@ internal fun LazyGridScope.appDrawerGridContent(
                     titleColor = palette.secondary,
                     cornerRadius = sectionHeaderCornerRadius
                 )
-                items(
-                    items = catalog.visibleContacts,
-                    key = { "contact_res_${it.lookupKey}" },
-                    span = { GridItemSpan(cols) },
-                    contentType = { "contact_search_row" }
-                ) { contact ->
-                    ContactSearchResultRow(
-                        contact = contact,
-                        iconShape = iconShape,
-                        onOpen = {
-                            clearSearchFocus()
-                            actions.onOpenContact(contact.toCachedContact())
-                        },
-                        onDial = {
-                            clearSearchFocus()
-                            actions.onDialContact(contact.toCachedContact())
-                        },
-                        onMessage = {
-                            clearSearchFocus()
-                            actions.onMessageContact(contact.toCachedContact())
-                        },
-                        onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            actions.onLongPressContact(contact.toCachedContact())
-                        },
-                        onStartDrag = { payload, startPos ->
-                            keyboardController?.hide()
-                            actions.onStartDrag(payload, startPos)
-                        },
-                        onEndDrag = actions.onEndDrag
-                    )
-                }
+                sharedDrawerContactSearchItems(
+                    cols = cols,
+                    keyPrefix = "contact_res_",
+                    contacts = catalog.visibleContacts,
+                    iconShape = iconShape,
+                    haptic = haptic,
+                    onOpen = { clearSearchFocus(); actions.onOpenContact(it) },
+                    onDial = { clearSearchFocus(); actions.onDialContact(it) },
+                    onMessage = { clearSearchFocus(); actions.onMessageContact(it) },
+                    onLongClick = actions.onLongPressContact,
+                    onStartDrag = { payload, startPos -> keyboardController?.hide(); actions.onStartDrag(payload, startPos) },
+                    onEndDrag = actions.onEndDrag
+                )
             } else if (showContactsPermissionBanner) {
-                item(span = { GridItemSpan(cols) }, key = "contacts_perm_banner") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(palette.cardSurfaceSubtle)
-                            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
-                            .clickable(onClick = actions.onRequestContactsPermission)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_person),
-                                contentDescription = null,
-                                tint = palette.secondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Allow Contacts access to search people",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        TextButton(
-                            onClick = actions.onRequestContactsPermission,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("Allow", style = MaterialTheme.typography.labelMedium, color = palette.primary)
-                        }
-                    }
-                }
+                sharedDrawerContactsPermissionBannerItem(
+                    cols = cols,
+                    key = "contacts_perm_banner",
+                    compact = false,
+                    onRequestPermission = actions.onRequestContactsPermission
+                )
             }
         }
 

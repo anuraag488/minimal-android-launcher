@@ -515,107 +515,40 @@ internal fun EmbeddedAppDrawerWidgetCard(
                             }
                             if (catalog.visibleAppShortcuts.isNotEmpty()) {
                                 sharedDrawerSectionHeaderItem(cols, "emb_srch_sc", "Shortcuts", cardPalette.primary, sectionHeaderCornerRadius, compact = true)
-                                items(
-                                    items = catalog.visibleAppShortcuts,
-                                    key = { "emb_sc_${it.packageName}_${it.shortcutInfo.id}" },
-                                    span = { GridItemSpan(cols) },
-                                    contentType = { "shortcut_search_row" }
-                                ) { shortcutItem ->
-                                    AppShortcutSearchResultRow(
-                                        shortcut = shortcutItem,
-                                        parentAppIcon = bridge.appIconByPackage[shortcutItem.packageName],
-                                        iconShape = iconShape,
-                                        onLaunch = {
-                                            clearSearchFocus()
-                                            dispatch(LauncherCommand.LaunchAvailableShortcut(shortcutItem))
-                                        },
-                                        onPin = {
-                                            clearSearchFocus()
-                                            dispatch(LauncherCommand.PinAvailableShortcut(shortcutItem))
-                                        },
-                                        onStartDrag = { payload, startPos ->
-                                            clearSearchFocus()
-                                            bridge.onStartDrag?.invoke(payload, startPos)
-                                        },
-                                        onEndDrag = { short -> bridge.onEndDrag?.invoke(short) }
-                                    )
-                                }
+                                sharedDrawerShortcutSearchItems(
+                                    cols = cols,
+                                    keyPrefix = "emb_sc_",
+                                    shortcuts = catalog.visibleAppShortcuts,
+                                    appIconByPackage = bridge.appIconByPackage,
+                                    iconShape = iconShape,
+                                    onLaunch = { clearSearchFocus(); dispatch(LauncherCommand.LaunchAvailableShortcut(it)) },
+                                    onPin = { clearSearchFocus(); dispatch(LauncherCommand.PinAvailableShortcut(it)) },
+                                    onStartDrag = { payload, startPos -> clearSearchFocus(); bridge.onStartDrag?.invoke(payload, startPos) },
+                                    onEndDrag = { short -> bridge.onEndDrag?.invoke(short) }
+                                )
                             }
                             if (catalog.visibleContacts.isNotEmpty()) {
                                 sharedDrawerSectionHeaderItem(cols, "emb_srch_contacts", "Contacts", cardPalette.secondary, sectionHeaderCornerRadius, compact = true)
-                                items(
-                                    items = catalog.visibleContacts,
-                                    key = { "emb_contact_${it.lookupKey}" },
-                                    span = { GridItemSpan(cols) },
-                                    contentType = { "contact_search_row" }
-                                ) { contact ->
-                                    ContactSearchResultRow(
-                                        contact = contact,
-                                        iconShape = iconShape,
-                                        onOpen = {
-                                            clearSearchFocus()
-                                            bridge.onOpenContact(contact.toCachedContact())
-                                        },
-                                        onDial = {
-                                            clearSearchFocus()
-                                            dispatch(LauncherCommand.DialContact(contact.toCachedContact()))
-                                        },
-                                        onMessage = {
-                                            clearSearchFocus()
-                                            dispatch(LauncherCommand.MessageContact(contact.toCachedContact()))
-                                        },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            dispatch(LauncherCommand.LongPressSearchContact(contact.toCachedContact()))
-                                        },
-                                        onStartDrag = { payload, startPos ->
-                                            clearSearchFocus()
-                                            bridge.onStartDrag?.invoke(payload, startPos)
-                                        },
-                                        onEndDrag = { short -> bridge.onEndDrag?.invoke(short) }
-                                    )
-                                }
+                                sharedDrawerContactSearchItems(
+                                    cols = cols,
+                                    keyPrefix = "emb_contact_",
+                                    contacts = catalog.visibleContacts,
+                                    iconShape = iconShape,
+                                    haptic = haptic,
+                                    onOpen = { clearSearchFocus(); bridge.onOpenContact(it) },
+                                    onDial = { clearSearchFocus(); dispatch(LauncherCommand.DialContact(it)) },
+                                    onMessage = { clearSearchFocus(); dispatch(LauncherCommand.MessageContact(it)) },
+                                    onLongClick = { dispatch(LauncherCommand.LongPressSearchContact(it)) },
+                                    onStartDrag = { payload, startPos -> clearSearchFocus(); bridge.onStartDrag?.invoke(payload, startPos) },
+                                    onEndDrag = { short -> bridge.onEndDrag?.invoke(short) }
+                                )
                             } else if (!hasContactsPermission) {
-                                item(span = { GridItemSpan(cols) }, key = "emb_contacts_perm") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(MaterialTheme.shapes.medium)
-                                            .background(cardPalette.cardSurfaceSubtle)
-                                            .border(0.75.dp, cardPalette.borderSubtle, MaterialTheme.shapes.medium)
-                                            .clickable { dispatch(LauncherCommand.RequestContactsPermission) }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_person),
-                                                contentDescription = null,
-                                                tint = cardPalette.secondary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "Allow Contacts access to search people",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = cardPalette.textSecondary,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        TextButton(
-                                            onClick = { dispatch(LauncherCommand.RequestContactsPermission) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                            modifier = Modifier.height(28.dp)
-                                        ) {
-                                            Text("Allow", style = MaterialTheme.typography.labelSmall, color = cardPalette.primary)
-                                        }
-                                    }
-                                }
+                                sharedDrawerContactsPermissionBannerItem(
+                                    cols = cols,
+                                    key = "emb_contacts_perm",
+                                    compact = true,
+                                    onRequestPermission = { dispatch(LauncherCommand.RequestContactsPermission) }
+                                )
                             }
                             if (
                                 catalog.searchMatchingFolders.isEmpty() &&

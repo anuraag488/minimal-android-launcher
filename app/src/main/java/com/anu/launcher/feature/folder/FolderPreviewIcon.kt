@@ -13,7 +13,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.Shape
+import com.anu.launcher.ui.theme.LauncherPalette
+import com.anu.launcher.model.SurfaceColorOverride
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -320,59 +324,23 @@ fun FolderPreviewIcon(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .wallpaperBlurBackdrop(shape = folderShape, enabled = size >= 30.dp)
-                .frostedGlassSurface(
+                .folderPreviewCardSurface(
                     palette = palette,
+                    folderOverride = folderOverride,
                     shape = folderShape,
-                    surfaceColor = palette.folderIconSurface,
-                    borderWidth = if (useGlassRim) 1.dp else 0.dp,
-                    elevatedSheen = true
-                )
-                .then(
-                    if (hideFolderBorder || useGlassRim) {
-                        Modifier
-                    } else {
-                        Modifier.border(
-                            width = 1.dp,
-                            color = when {
-                                useAccentBorder && isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
-                                useAccentBorder && isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
-                                useAccentBorder && isSmart -> palette.tertiary.copy(alpha = 0.85f)
-                                useAccentBorder && isLinked -> palette.primary.copy(alpha = 0.8f)
-                                else -> palette.folderIconBorder
-                            },
-                            shape = folderShape
-                        )
-                    }
+                    folderId = folder.id,
+                    isLinked = isLinked,
+                    enableBlur = size >= 30.dp
                 )
                 .padding(innerPadding),
             contentAlignment = Alignment.Center
         ) {
-            if (previewBitmaps.isEmpty() && hasWidgets) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_widgets),
-                    contentDescription = folder.name,
-                    tint = palette.secondary,
-                    modifier = Modifier.size(emptyIconSize)
-                )
-            } else if (previewBitmaps.isEmpty()) {
-                Icon(
-                    painter = painterResource(
-                        when {
-                            isNotificationsSmart -> R.drawable.ic_notifications
-                            isOtherSmart -> R.drawable.ic_apps
-                            isSmart -> R.drawable.ic_star
-                            else -> R.drawable.ic_folder
-                        }
-                    ),
-                    contentDescription = folder.name,
-                    tint = when {
-                        isNotificationsSmart -> palette.primary
-                        isOtherSmart -> palette.secondary
-                        isSmart -> palette.tertiary
-                        else -> palette.textSecondary
-                    },
-                    modifier = Modifier.size(emptyIconSize)
+            if (previewBitmaps.isEmpty()) {
+                EmptyFolderPreviewGlyph(
+                    folderName = folder.name,
+                    folderId = folder.id,
+                    hasWidgets = hasWidgets,
+                    iconSize = emptyIconSize
                 )
             } else {
                 when (previewStyle) {
@@ -463,78 +431,123 @@ fun FolderPreviewIcon(
         )
 
         if (!badgeAppearance.suppressIconOverlayBadges) {
-            if (isNotificationsSmart) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(17.dp)
-                        .clip(CircleShape)
-                        .background(palette.primary)
-                        .border(1.dp, palette.onPrimary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_notifications),
-                        contentDescription = "Notifications folder",
-                        tint = palette.onPrimary,
-                        modifier = Modifier.size(10.dp)
-                    )
-                }
-            } else if (isOtherSmart) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(17.dp)
-                        .clip(CircleShape)
-                        .background(palette.secondary)
-                        .border(1.dp, palette.onSecondary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_apps),
-                        contentDescription = "Other apps folder",
-                        tint = palette.onSecondary,
-                        modifier = Modifier.size(10.dp)
-                    )
-                }
-            } else if (isSmart) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(17.dp)
-                        .clip(CircleShape)
-                        .background(palette.tertiary)
-                        .border(1.dp, palette.onTertiary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_star),
-                        contentDescription = "Frequent folder",
-                        tint = palette.onTertiary,
-                        modifier = Modifier.size(10.dp)
-                    )
-                }
-            } else if (hasWidgets) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(17.dp)
-                        .clip(CircleShape)
-                        .background(palette.success)
-                        .border(1.dp, palette.onSuccess, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_widgets),
-                        contentDescription = "Contains widgets",
-                        tint = palette.onSuccess,
-                        modifier = Modifier.size(10.dp)
-                    )
-                }
-            }
+            FolderTypeCornerBadge(
+                folderId = folder.id,
+                hasWidgets = hasWidgets,
+                badgeSize = 17.dp,
+                iconSize = 10.dp,
+                outerPadding = 0.dp
+            )
         }
     }
     }
+    }
+}
+
+@Composable
+internal fun Modifier.folderPreviewCardSurface(
+    palette: LauncherPalette,
+    folderOverride: SurfaceColorOverride,
+    shape: Shape,
+    folderId: String,
+    isLinked: Boolean,
+    enableBlur: Boolean = true
+): Modifier {
+    val isSmart = SmartFolders.isSmartFolder(folderId)
+    val isNotificationsSmart = SmartFolders.isNotificationsFolder(folderId)
+    val isOtherSmart = SmartFolders.isOtherAppsFolder(folderId)
+    val hasAccentBorder = isNotificationsSmart || isOtherSmart || isSmart || isLinked
+    val hasCustomFolderBorder = folderOverride.border != null || folderOverride.borderOpacityPercent != null
+    val hideFolderBorder = folderOverride.borderOpacityPercent == 0
+    val useAccentBorder = !hasCustomFolderBorder && hasAccentBorder
+    val useGlassRim = !hideFolderBorder && palette.isTransparentTheme && !useAccentBorder
+    return this
+        .wallpaperBlurBackdrop(shape = shape, enabled = enableBlur)
+        .frostedGlassSurface(
+            palette = palette,
+            shape = shape,
+            surfaceColor = palette.folderIconSurface,
+            borderWidth = if (useGlassRim) 1.dp else 0.dp,
+            elevatedSheen = true
+        )
+        .then(
+            if (hideFolderBorder || useGlassRim) {
+                Modifier
+            } else {
+                Modifier.border(
+                    width = 1.dp,
+                    color = when {
+                        useAccentBorder && isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
+                        useAccentBorder && isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
+                        useAccentBorder && isSmart -> palette.tertiary.copy(alpha = 0.85f)
+                        useAccentBorder && isLinked -> palette.primary.copy(alpha = 0.8f)
+                        else -> palette.folderIconBorder
+                    },
+                    shape = shape
+                )
+            }
+        )
+}
+
+@Composable
+internal fun EmptyFolderPreviewGlyph(
+    folderName: String,
+    folderId: String,
+    hasWidgets: Boolean,
+    iconSize: Dp
+) {
+    val palette = LocalLauncherPalette.current
+    val isNotificationsSmart = SmartFolders.isNotificationsFolder(folderId)
+    val isOtherSmart = SmartFolders.isOtherAppsFolder(folderId)
+    val isSmart = SmartFolders.isSmartFolder(folderId)
+    val (resId, tint) = when {
+        hasWidgets -> R.drawable.ic_widgets to palette.secondary
+        isNotificationsSmart -> R.drawable.ic_notifications to palette.primary
+        isOtherSmart -> R.drawable.ic_apps to palette.secondary
+        isSmart -> R.drawable.ic_star to palette.tertiary
+        else -> R.drawable.ic_folder to palette.textSecondary
+    }
+    Icon(
+        painter = painterResource(resId),
+        contentDescription = folderName,
+        tint = tint,
+        modifier = Modifier.size(iconSize)
+    )
+}
+
+@Composable
+internal fun BoxScope.FolderTypeCornerBadge(
+    folderId: String,
+    hasWidgets: Boolean,
+    badgeSize: Dp,
+    iconSize: Dp,
+    outerPadding: Dp
+) {
+    val palette = LocalLauncherPalette.current
+    val spec = when {
+        SmartFolders.isNotificationsFolder(folderId) -> Triple(R.drawable.ic_notifications, "Notifications folder", palette.primary to palette.onPrimary)
+        SmartFolders.isOtherAppsFolder(folderId) -> Triple(R.drawable.ic_apps, "Other apps folder", palette.secondary to palette.onSecondary)
+        SmartFolders.isSmartFolder(folderId) -> Triple(R.drawable.ic_star, "Frequent folder", palette.tertiary to palette.onTertiary)
+        hasWidgets -> Triple(R.drawable.ic_widgets, "Contains widgets", palette.success to palette.onSuccess)
+        else -> return
+    }
+    val (iconRes, desc, colors) = spec
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(outerPadding)
+            .size(badgeSize)
+            .clip(CircleShape)
+            .background(colors.first)
+            .border(1.dp, colors.second, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = desc,
+            tint = colors.second,
+            modifier = Modifier.size(iconSize)
+        )
     }
 }
 

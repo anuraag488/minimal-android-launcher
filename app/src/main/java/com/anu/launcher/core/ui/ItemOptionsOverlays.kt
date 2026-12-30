@@ -85,51 +85,19 @@ fun PinnedShortcutOptionsOverlay(
         contentPadding = 16.dp,
         onDismiss = onDismiss
     ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable(enabled = !isPointerStillDown) {
-                            onDismiss()
-                            onOpen()
-                        }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                ContextMenuHeaderRow(
+                    title = shortcut.label,
+                    subtitle = when {
+                        isPointerStillDown -> "Lift to select • Drag to move"
+                        LauncherBuiltinShortcuts.isPopupWidget(shortcut) -> "Popup widget"
+                        LauncherBuiltinShortcuts.resolveAction(shortcut) != null -> "Launcher action"
+                        LauncherBuiltinShortcuts.isBuiltin(shortcut) -> "Launcher shortcut"
+                        else -> shortcut.packageName.ifBlank { "Pinned shortcut" }
+                    },
+                    isPointerStillDown = isPointerStillDown,
+                    onClick = { onDismiss(); onOpen() }
                 ) {
-                    PinnedShortcutIcon(
-                        shortcut = shortcut,
-                        icon = icon,
-                        parentAppIcon = parentAppIcon,
-                        size = 40.dp,
-                        iconShape = iconShape
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = shortcut.label,
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            color = LocalLauncherPalette.current.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (isPointerStillDown) {
-                                "Lift to select • Drag to move"
-                            } else if (LauncherBuiltinShortcuts.isPopupWidget(shortcut)) {
-                                "Popup widget"
-                            } else if (LauncherBuiltinShortcuts.resolveAction(shortcut) != null) {
-                                "Launcher action"
-                            } else if (LauncherBuiltinShortcuts.isBuiltin(shortcut)) {
-                                "Launcher shortcut"
-                            } else {
-                                shortcut.packageName.ifBlank { "Pinned shortcut" }
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isPointerStillDown) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.textHint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    PinnedShortcutIcon(shortcut, icon, parentAppIcon, size = 40.dp, iconShape = iconShape)
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -329,46 +297,18 @@ fun ContactOptionsOverlay(
         contentPadding = 16.dp,
         onDismiss = onDismiss
     ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable(enabled = !isPointerStillDown) {
-                            onDismiss()
-                            onOpenContact()
-                        }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                ContextMenuHeaderRow(
+                    title = contact.displayName,
+                    subtitle = when {
+                        isPointerStillDown -> "Lift to select • Drag to move"
+                        !contact.primaryPhone.isNullOrBlank() -> contact.primaryPhone.orEmpty()
+                        else -> "Contact"
+                    },
+                    isPointerStillDown = isPointerStillDown,
+                    subtitleMutedColor = palette.textMuted,
+                    onClick = { onDismiss(); onOpenContact() }
                 ) {
-                    ContactAvatarIcon(
-                        displayName = contact.displayName,
-                        photo = photo,
-                        size = 42.dp,
-                        iconShape = iconShape,
-                        showBadge = false
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = contact.displayName,
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val sub = when {
-                            isPointerStillDown -> "Lift to select • Drag to move"
-                            !contact.primaryPhone.isNullOrBlank() -> contact.primaryPhone.orEmpty()
-                            else -> "Contact"
-                        }
-                        Text(
-                            text = sub,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isPointerStillDown) palette.primary else palette.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    ContactAvatarIcon(contact.displayName, photo, size = 42.dp, iconShape = iconShape, showBadge = false)
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -555,6 +495,49 @@ fun ContactOptionsOverlay(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ContextMenuHeaderRow(
+    title: String,
+    subtitle: String,
+    isPointerStillDown: Boolean,
+    subtitleMutedColor: androidx.compose.ui.graphics.Color = LocalLauncherPalette.current.textHint,
+    onClick: (() -> Unit)? = null,
+    leadingIcon: @Composable () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .then(
+                if (onClick != null) Modifier.clickable(enabled = !isPointerStillDown, onClick = onClick)
+                else Modifier
+            )
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        leadingIcon()
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isPointerStillDown) palette.primary else subtitleMutedColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 @Composable
 internal fun InlineFolderPickerPanel(
     headerLabel: String,
@@ -564,9 +547,12 @@ internal fun InlineFolderPickerPanel(
     currentPageIndex: Int,
     onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)?,
     onSelectFolder: (LauncherFolder) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    alreadyInsidePredicate: (LauncherFolder) -> Boolean = { false },
+    showTopSpacer: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
+    if (showTopSpacer) Spacer(modifier = Modifier.height(12.dp))
     HorizontalDivider(color = palette.divider)
     Spacer(modifier = Modifier.height(8.dp))
     Text(
@@ -580,6 +566,7 @@ internal fun InlineFolderPickerPanel(
         defaultLocation = defaultLocation,
         currentPageIndex = currentPageIndex,
         confirmActionLabel = confirmActionLabel,
+        alreadyInsidePredicate = alreadyInsidePredicate,
         onSelectFolder = onSelectFolder,
         onCreateFolder = onCreateFolder,
         listMaxHeight = 240.dp

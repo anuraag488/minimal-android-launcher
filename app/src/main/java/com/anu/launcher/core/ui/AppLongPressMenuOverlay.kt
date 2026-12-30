@@ -241,31 +241,22 @@ private fun AppLongPressFolderPickerSection(
     onBack: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Spacer(modifier = Modifier.height(12.dp))
-    HorizontalDivider(color = LocalLauncherPalette.current.divider)
-    Spacer(modifier = Modifier.height(8.dp))
-    Text(
-        text = when {
+    InlineFolderPickerPanel(
+        headerLabel = when {
             targetShortcut != null -> "Add '${targetShortcut.label}' to folder"
             targetCreate != null -> "Add '${targetCreate.label}' to folder"
             targetWidget != null -> "Add '${targetWidget.label}' widget to folder"
             else -> "Add to folder"
         },
-        style = MaterialTheme.typography.labelMedium,
-        color = LocalLauncherPalette.current.primary,
-        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-    )
-    FolderPickerWithCreateSection(
+        confirmActionLabel = "Create & Add",
         folders = folders,
         defaultLocation = defaultFolderLocation,
         currentPageIndex = currentPageIndex,
-        confirmActionLabel = "Create & Add",
+        onCreateFolder = onCreateFolder,
         alreadyInsidePredicate = { folder ->
-            targetShortcut == null &&
-                targetCreate == null &&
-                targetWidget == null &&
-                app.key in folder.appKeys
+            targetShortcut == null && targetCreate == null && targetWidget == null && app.key in folder.appKeys
         },
+        showTopSpacer = true,
         onSelectFolder = { folder ->
             when {
                 targetShortcut != null -> onPinShortcutToFolder(targetShortcut, folder.id)
@@ -275,17 +266,8 @@ private fun AppLongPressFolderPickerSection(
             }
             onDismiss()
         },
-        onCreateFolder = onCreateFolder,
-        listMaxHeight = 240.dp
+        onBack = onBack
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End
-    ) {
-        TextButton(onClick = onBack) {
-            Text("Back", color = LocalLauncherPalette.current.textSecondary)
-        }
-    }
 }
 
 @Composable

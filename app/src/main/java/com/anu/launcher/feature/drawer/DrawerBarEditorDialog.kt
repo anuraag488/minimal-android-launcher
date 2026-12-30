@@ -2,6 +2,9 @@ package com.anu.launcher.feature.drawer
 import com.anu.launcher.core.ui.BoundSettingSliderRow
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
 import com.anu.launcher.core.ui.SettingsSegmentedOptionRow
+import com.anu.launcher.core.ui.TokenBarReorderRow
+import com.anu.launcher.core.ui.TokenBarResetDoneFooter
+import com.anu.launcher.core.ui.TokenBarSelectableRow
 import com.anu.launcher.core.ui.iconComposeShape
 import com.anu.launcher.core.ui.launcherActionIconRes
 
@@ -262,14 +265,21 @@ internal fun DrawerBarEditorDialog(
                             contentType = { _, _ -> "drawer_bar_token" }
                         ) { idx, token ->
                             val (title, subtitle) = drawerBarTokenMeta(token)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(cardShape)
-                                    .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, cardShape)
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            TokenBarReorderRow(
+                                title = "${idx + 1}. $title",
+                                subtitle = subtitle,
+                                cardShape = cardShape,
+                                canMoveUp = idx > 0,
+                                canMoveDown = idx < currentTokens.lastIndex,
+                                canRemove = currentTokens.size > 1,
+                                onMoveUp = { stateHolder.moveDrawerBarToken(token, -1) },
+                                onMoveDown = { stateHolder.moveDrawerBarToken(token, +1) },
+                                onRemove = {
+                                    if (!stateHolder.removeDrawerBarToken(token)) {
+                                        onShowToast("Keep at least 1 button in the drawer bar")
+                                    }
+                                },
+                                actionButtonSize = 28.dp
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -284,64 +294,6 @@ internal fun DrawerBarEditorDialog(
                                         contentDescription = null,
                                         tint = if (token == DrawerBarTokens.DRAWER_SEARCH) palette.primary else palette.textPrimary,
                                         modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${idx + 1}. $title",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { stateHolder.moveDrawerBarToken(token, -1) },
-                                    enabled = idx > 0,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_arrow_up),
-                                        contentDescription = "Move left",
-                                        tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { stateHolder.moveDrawerBarToken(token, +1) },
-                                    enabled = idx < currentTokens.lastIndex,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_arrow_down),
-                                        contentDescription = "Move right",
-                                        tint = if (idx < currentTokens.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        if (!stateHolder.removeDrawerBarToken(token)) {
-                                            onShowToast("Keep at least 1 button in the drawer bar")
-                                        }
-                                    },
-                                    enabled = currentTokens.size > 1,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_close),
-                                        contentDescription = "Remove",
-                                        tint = if (currentTokens.size > 1) palette.danger else palette.textHint.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(15.dp)
                                     )
                                 }
                             }
@@ -365,31 +317,26 @@ internal fun DrawerBarEditorDialog(
                             val (title, subtitle) = drawerBarTokenMeta(token)
                             val action = DrawerBarTokens.actionFrom(token)
                             val needsAccess = action?.needsAccessibility == true && !hasLockAccessibility
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(cardShape)
-                                    .background(if (isAdded) palette.primaryContainer.copy(alpha = 0.45f) else palette.cardSurfaceSubtle)
-                                    .border(
-                                        width = if (isAdded) 1.dp else 0.75.dp,
-                                        color = if (isAdded) palette.primary else palette.borderSubtle,
-                                        shape = cardShape
-                                    )
-                                    .clickable {
-                                        if (isAdded) {
-                                            if (!stateHolder.removeDrawerBarToken(token)) {
-                                                onShowToast("Keep at least 1 button in the drawer bar")
-                                            }
-                                        } else {
-                                            if (!stateHolder.addDrawerBarToken(token)) {
-                                                onShowToast("Drawer bar can hold up to ${DrawerBarTokens.MAX_TOKENS} buttons")
-                                            } else if (needsAccess) {
-                                                onOpenAccessibilitySettings()
-                                            }
+                            TokenBarSelectableRow(
+                                title = title,
+                                subtitle = if (needsAccess) "Enable Accessibility service to use" else subtitle,
+                                selected = isAdded,
+                                cardShape = cardShape,
+                                subtitleColor = if (needsAccess) palette.tertiary else palette.textMuted,
+                                actionDescription = if (isAdded) "Added" else "Add",
+                                onClick = {
+                                    if (isAdded) {
+                                        if (!stateHolder.removeDrawerBarToken(token)) {
+                                            onShowToast("Keep at least 1 button in the drawer bar")
+                                        }
+                                    } else {
+                                        if (!stateHolder.addDrawerBarToken(token)) {
+                                            onShowToast("Drawer bar can hold up to ${DrawerBarTokens.MAX_TOKENS} buttons")
+                                        } else if (needsAccess) {
+                                            onOpenAccessibilitySettings()
                                         }
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                }
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -405,60 +352,21 @@ internal fun DrawerBarEditorDialog(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isAdded) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (needsAccess) "Enable Accessibility service to use" else subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (needsAccess) palette.tertiary else palette.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(
-                                    painter = painterResource(if (isAdded) R.drawable.ic_check else R.drawable.ic_add),
-                                    contentDescription = if (isAdded) "Added" else "Add",
-                                    tint = if (isAdded) palette.primary else palette.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
                             }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isCustomBar) {
-                    TextButton(
-                        onClick = {
-                            stateHolder.resetDrawerBarToDefaults()
-                            onShowToast("Drawer bar reset to defaults")
-                        }
-                    ) {
-                        Text("Reset", color = palette.textSecondary)
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Done", color = palette.primary, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            TokenBarResetDoneFooter(
+                showReset = isCustomBar,
+                resetLabel = "Reset",
+                onReset = {
+                    stateHolder.resetDrawerBarToDefaults()
+                    onShowToast("Drawer bar reset to defaults")
+                },
+                onDone = onDismiss
+            )
         }
     }
 }

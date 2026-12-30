@@ -260,30 +260,13 @@ fun AppLibraryFolderCard(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .wallpaperBlurBackdrop(shape = cardShape, enabled = true)
-                    .frostedGlassSurface(
+                    .folderPreviewCardSurface(
                         palette = palette,
+                        folderOverride = folderOverride,
                         shape = cardShape,
-                        surfaceColor = palette.folderIconSurface,
-                        borderWidth = if (useGlassRim) 1.dp else 0.dp,
-                        elevatedSheen = true
-                    )
-                    .then(
-                        if (hideFolderBorder || useGlassRim) {
-                            Modifier
-                        } else {
-                            Modifier.border(
-                                width = 1.dp,
-                                color = when {
-                                    useAccentBorder && isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
-                                    useAccentBorder && isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
-                                    useAccentBorder && isSmart -> palette.tertiary.copy(alpha = 0.85f)
-                                    useAccentBorder && isLinked -> palette.primary.copy(alpha = 0.8f)
-                                    else -> palette.folderIconBorder
-                                },
-                                shape = cardShape
-                            )
-                        }
+                        folderId = folder.id,
+                        isLinked = isLinked,
+                        enableBlur = true
                     )
                     .then(folderSurfaceModifier)
             )
@@ -295,31 +278,12 @@ fun AppLibraryFolderCard(
                     .padding(innerPad),
                 contentAlignment = Alignment.Center
             ) {
-                if (resolvedSlots.isEmpty() && hasWidgets) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_widgets),
-                        contentDescription = folder.name,
-                        tint = palette.secondary,
-                        modifier = Modifier.size(emptyIconSize)
-                    )
-                } else if (resolvedSlots.isEmpty()) {
-                    Icon(
-                        painter = painterResource(
-                            when {
-                                isNotificationsSmart -> R.drawable.ic_notifications
-                                isOtherSmart -> R.drawable.ic_apps
-                                isSmart -> R.drawable.ic_star
-                                else -> R.drawable.ic_folder
-                            }
-                        ),
-                        contentDescription = folder.name,
-                        tint = when {
-                            isNotificationsSmart -> palette.primary
-                            isOtherSmart -> palette.secondary
-                            isSmart -> palette.tertiary
-                            else -> palette.textSecondary
-                        },
-                        modifier = Modifier.size(emptyIconSize)
+                if (resolvedSlots.isEmpty()) {
+                    EmptyFolderPreviewGlyph(
+                        folderName = folder.name,
+                        folderId = folder.id,
+                        hasWidgets = hasWidgets,
+                        iconSize = emptyIconSize
                     )
                 } else {
                     Column(
@@ -395,80 +359,13 @@ fun AppLibraryFolderCard(
             )
 
             if (!badgeAppearance.suppressIconOverlayBadges) {
-                val badgeIconSize = (smartBadgeSize * 0.56f).coerceIn(10.dp, 13.dp)
-                if (isNotificationsSmart) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(3.dp)
-                            .size(smartBadgeSize)
-                            .clip(CircleShape)
-                            .background(palette.primary)
-                            .border(1.dp, palette.onPrimary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_notifications),
-                            contentDescription = "Notifications folder",
-                            tint = palette.onPrimary,
-                            modifier = Modifier.size(badgeIconSize)
-                        )
-                    }
-                } else if (isOtherSmart) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(3.dp)
-                            .size(smartBadgeSize)
-                            .clip(CircleShape)
-                            .background(palette.secondary)
-                            .border(1.dp, palette.onSecondary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_apps),
-                            contentDescription = "Other apps folder",
-                            tint = palette.onSecondary,
-                            modifier = Modifier.size(badgeIconSize)
-                        )
-                    }
-                } else if (isSmart) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(3.dp)
-                            .size(smartBadgeSize)
-                            .clip(CircleShape)
-                            .background(palette.tertiary)
-                            .border(1.dp, palette.onTertiary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_star),
-                            contentDescription = "Frequent folder",
-                            tint = palette.onTertiary,
-                            modifier = Modifier.size(badgeIconSize)
-                        )
-                    }
-                } else if (hasWidgets) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(3.dp)
-                            .size(smartBadgeSize)
-                            .clip(CircleShape)
-                            .background(palette.success)
-                            .border(1.dp, palette.onSuccess, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_widgets),
-                            contentDescription = "Contains widgets",
-                            tint = palette.onSuccess,
-                            modifier = Modifier.size(badgeIconSize)
-                        )
-                    }
-                }
+                FolderTypeCornerBadge(
+                    folderId = folder.id,
+                    hasWidgets = hasWidgets,
+                    badgeSize = smartBadgeSize,
+                    iconSize = (smartBadgeSize * 0.56f).coerceIn(10.dp, 13.dp),
+                    outerPadding = 3.dp
+                )
             }
             }
             }

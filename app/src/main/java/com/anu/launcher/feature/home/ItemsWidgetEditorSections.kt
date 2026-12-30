@@ -204,83 +204,17 @@ internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
                     selectedSourceFolderIds.forEachIndexed { idx, fid ->
                         val f = launcherState.resolveFolder(fid, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)
                         val fname = f?.name ?: fid
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        ItemsEditorReorderRow(
+                            index = idx,
+                            lastIndex = selectedSourceFolderIds.lastIndex,
+                            label = fname,
+                            onMoveUp = { selectedSourceFolderIds = selectedSourceFolderIds.moveIndex(idx, idx - 1) },
+                            onMoveDown = { selectedSourceFolderIds = selectedSourceFolderIds.moveIndex(idx, idx + 1) },
+                            onRemove = { selectedSourceFolderIds = selectedSourceFolderIds - fid }
                         ) {
-                            Text(
-                                text = "${idx + 1}.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.primary,
-                                modifier = Modifier.width(22.dp)
-                            )
                             if (f != null) {
-                                FolderPreviewIcon(
-                                    folder = f,
-                                    appsByKey = appsByKey,
-                                    isLinked = false,
-                                    size = 20.dp,
-                                    iconShape = launcherState.settings.iconShape,
-                                    showNotificationBadge = false
-                                )
+                                FolderPreviewIcon(f, appsByKey, false, size = 20.dp, iconShape = launcherState.settings.iconShape, showNotificationBadge = false)
                                 Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text(
-                                text = fname,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = {
-                                    if (idx > 0) {
-                                        val mut = selectedSourceFolderIds.toMutableList()
-                                        mut.add(idx - 1, mut.removeAt(idx))
-                                        selectedSourceFolderIds = mut
-                                    }
-                                },
-                                enabled = idx > 0,
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arrow_up),
-                                    contentDescription = "Move up",
-                                    tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    if (idx < selectedSourceFolderIds.lastIndex) {
-                                        val mut = selectedSourceFolderIds.toMutableList()
-                                        mut.add(idx + 1, mut.removeAt(idx))
-                                        selectedSourceFolderIds = mut
-                                    }
-                                },
-                                enabled = idx < selectedSourceFolderIds.lastIndex,
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arrow_down),
-                                    contentDescription = "Move down",
-                                    tint = if (idx < selectedSourceFolderIds.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { selectedSourceFolderIds = selectedSourceFolderIds - fid },
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = "Remove",
-                                    tint = palette.textMuted,
-                                    modifier = Modifier.size(14.dp)
-                                )
                             }
                         }
                     }
@@ -372,39 +306,9 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
     cachedContactPhotos: Map<String, ImageBitmap?>
 ) {
     val palette = LocalLauncherPalette.current
-    val manualCandidates = remember(
-        launcherState.folders,
-        launcherState.pinnedShortcuts,
-        launcherState.cachedContacts,
-        allApps
-    ) {
-        buildList<Triple<String, String, String>> {
-            add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
-            add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
-            add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
-            launcherState.folders.values
-                .sortedBy { it.name.lowercase() }
-                .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }
-            launcherState.pinnedShortcuts.values
-                .sortedBy { it.label.lowercase() }
-                .forEach { add(Triple("shortcut:${it.id}", it.label, "Shortcut")) }
-            launcherState.cachedContacts.values
-                .sortedBy { it.displayName.lowercase() }
-                .forEach { add(Triple("contact:${it.lookupKey}", it.displayName, "Contact")) }
-            allApps
-                .sortedBy { it.label.lowercase() }
-                .forEach { add(Triple("app:${it.key}", it.label, "App")) }
-        }
-    }
+    val manualCandidates = rememberItemsWidgetTokenCandidates(launcherState, allApps)
     val filteredCandidates = remember(manualCandidates, manualSearch) {
-        val q = manualSearch.trim()
-        if (q.isEmpty()) manualCandidates
-        else manualCandidates.mapNotNull { cand ->
-            val pkg = if (cand.first.startsWith("app:")) cand.first.removePrefix("app:").substringBefore('/') else ""
-            val rank = AppSearchMatcher.labelOrPackageMatchRank(cand.second, pkg, q)
-            if (rank >= 0) cand to rank else null
-        }.sortedWith(compareBy<Pair<Triple<String, String, String>, Int>> { it.second }.thenBy { it.first.second.lowercase() })
-            .map { it.first }
+        filterItemsWidgetTokenCandidates(manualCandidates, manualSearch)
     }
     Column(
         modifier = Modifier
@@ -448,82 +352,15 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 manualTokens.forEachIndexed { idx, tok ->
-                    val lbl = labelByToken[tok] ?: tok.substringAfter(':')
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    ItemsEditorReorderRow(
+                        index = idx,
+                        lastIndex = manualTokens.lastIndex,
+                        label = labelByToken[tok] ?: tok.substringAfter(':'),
+                        onMoveUp = { manualTokens = manualTokens.moveIndex(idx, idx - 1) },
+                        onMoveDown = { manualTokens = manualTokens.moveIndex(idx, idx + 1) },
+                        onRemove = { manualTokens = manualTokens - tok }
                     ) {
-                        Text(
-                            text = "${idx + 1}.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.primary,
-                            modifier = Modifier.width(22.dp)
-                        )
-                        ItemsWidgetTokenSmallIcon(
-                            token = tok,
-                            launcherState = launcherState,
-                            appsByKey = appsByKey,
-                            appIconByPackage = appIconByPackage,
-                            shortcutIcons = shortcutIcons,
-                            cachedContactPhotos = cachedContactPhotos
-                        )
-                        Text(
-                            text = lbl,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = {
-                                if (idx > 0) {
-                                    val mut = manualTokens.toMutableList()
-                                    mut.add(idx - 1, mut.removeAt(idx))
-                                    manualTokens = mut
-                                }
-                            },
-                            enabled = idx > 0,
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_up),
-                                contentDescription = "Move up",
-                                tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                if (idx < manualTokens.lastIndex) {
-                                    val mut = manualTokens.toMutableList()
-                                    mut.add(idx + 1, mut.removeAt(idx))
-                                    manualTokens = mut
-                                }
-                            },
-                            enabled = idx < manualTokens.lastIndex,
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_down),
-                                contentDescription = "Move down",
-                                tint = if (idx < manualTokens.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { manualTokens = manualTokens - tok },
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = "Remove",
-                                tint = palette.textMuted,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+                        ItemsWidgetTokenSmallIcon(tok, launcherState, appsByKey, appIconByPackage, shortcutIcons, cachedContactPhotos)
                     }
                 }
             }
@@ -712,70 +549,15 @@ internal fun ItemsWidgetEditorDraft.CustomSortOrderSection(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 customPreviewItems.forEachIndexed { idx, tile ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    ItemsEditorReorderRow(
+                        index = idx,
+                        lastIndex = customPreviewItems.lastIndex,
+                        label = tile.label,
+                        onMoveUp = { customItemOrder = customPreviewItems.map { it.uniqueKey }.moveIndex(idx, idx - 1) },
+                        onMoveDown = { customItemOrder = customPreviewItems.map { it.uniqueKey }.moveIndex(idx, idx + 1) },
+                        onRemove = null
                     ) {
-                        Text(
-                            text = "${idx + 1}.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.primary,
-                            modifier = Modifier.width(24.dp)
-                        )
-                        ItemsWidgetTokenSmallIcon(
-                            token = tile.uniqueKey,
-                            launcherState = launcherState,
-                            appsByKey = appsByKey,
-                            appIconByPackage = appIconByPackage,
-                            shortcutIcons = shortcutIcons,
-                            cachedContactPhotos = cachedContactPhotos
-                        )
-                        Text(
-                            text = tile.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = {
-                                if (idx > 0) {
-                                    val orderedKeys = customPreviewItems.map { it.uniqueKey }.toMutableList()
-                                    orderedKeys.add(idx - 1, orderedKeys.removeAt(idx))
-                                    customItemOrder = orderedKeys
-                                }
-                            },
-                            enabled = idx > 0,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_up),
-                                contentDescription = "Move up",
-                                tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                if (idx < customPreviewItems.lastIndex) {
-                                    val orderedKeys = customPreviewItems.map { it.uniqueKey }.toMutableList()
-                                    orderedKeys.add(idx + 1, orderedKeys.removeAt(idx))
-                                    customItemOrder = orderedKeys
-                                }
-                            },
-                            enabled = idx < customPreviewItems.lastIndex,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_down),
-                                contentDescription = "Move down",
-                                tint = if (idx < customPreviewItems.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                        ItemsWidgetTokenSmallIcon(tile.uniqueKey, launcherState, appsByKey, appIconByPackage, shortcutIcons, cachedContactPhotos)
                     }
                 }
             }
@@ -940,45 +722,13 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
         }
 
         if (showExcludedItemsPicker) {
-            val excludeCandidates = remember(
-                launcherState.folders,
-                launcherState.pinnedShortcuts,
-                launcherState.cachedContacts,
-                allApps
-            ) {
-                buildList<Triple<String, String, String>> {
-                    add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
-                    add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
-                    add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
-                    launcherState.folders.values
-                        .sortedBy { it.name.lowercase() }
-                        .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }
-                    launcherState.pinnedShortcuts.values
-                        .sortedBy { it.label.lowercase() }
-                        .forEach { add(Triple("shortcut:${it.id}", it.label, "Shortcut")) }
-                    launcherState.cachedContacts.values
-                        .sortedBy { it.displayName.lowercase() }
-                        .forEach { add(Triple("contact:${it.lookupKey}", it.displayName, "Contact")) }
-                    allApps
-                        .sortedBy { it.label.lowercase() }
-                        .forEach { add(Triple("app:${it.key}", it.label, "App")) }
-                }
-            }
+            val excludeCandidates = rememberItemsWidgetTokenCandidates(launcherState, allApps)
             val filteredExcludeCandidates = remember(excludeCandidates, excludeItemSearch, excludedItemTokens) {
-                val q = excludeItemSearch.trim()
-                val baseList = if (q.isEmpty()) {
+                if (excludeItemSearch.trim().isEmpty()) {
                     excludeCandidates.sortedByDescending { it.first in excludedItemTokens }
                 } else {
-                    excludeCandidates.mapNotNull { cand ->
-                        val pkg = if (cand.first.startsWith("app:")) cand.first.removePrefix("app:").substringBefore('/') else ""
-                        val rank = AppSearchMatcher.labelOrPackageMatchRank(cand.second, pkg, q)
-                        if (rank >= 0) cand to rank else null
-                    }.sortedWith(
-                        compareBy<Pair<Triple<String, String, String>, Int>> { it.second }
-                            .thenBy { it.first.second.lowercase() }
-                    ).map { it.first }
+                    filterItemsWidgetTokenCandidates(excludeCandidates, excludeItemSearch)
                 }
-                baseList
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1221,6 +971,113 @@ internal fun ItemsWidgetTokenSmallIcon(
                 showNotificationBadge = false
             )
             Spacer(modifier = Modifier.width(8.dp))
+        }
+    }
+}
+
+private fun <T> List<T>.moveIndex(from: Int, to: Int): List<T> {
+    if (from !in indices || to !in indices || from == to) return this
+    return toMutableList().apply { add(to, removeAt(from)) }
+}
+
+@Composable
+private fun rememberItemsWidgetTokenCandidates(
+    launcherState: LauncherState,
+    allApps: List<AppInfo>
+): List<Triple<String, String, String>> = remember(
+    launcherState.folders,
+    launcherState.pinnedShortcuts,
+    launcherState.cachedContacts,
+    allApps
+) {
+    buildList {
+        add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
+        add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
+        add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
+        launcherState.folders.values.sortedBy { it.name.lowercase() }
+            .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }
+        launcherState.pinnedShortcuts.values.sortedBy { it.label.lowercase() }
+            .forEach { add(Triple("shortcut:${it.id}", it.label, "Shortcut")) }
+        launcherState.cachedContacts.values.sortedBy { it.displayName.lowercase() }
+            .forEach { add(Triple("contact:${it.lookupKey}", it.displayName, "Contact")) }
+        allApps.sortedBy { it.label.lowercase() }
+            .forEach { add(Triple("app:${it.key}", it.label, "App")) }
+    }
+}
+
+private fun filterItemsWidgetTokenCandidates(
+    candidates: List<Triple<String, String, String>>,
+    query: String
+): List<Triple<String, String, String>> {
+    val q = query.trim()
+    if (q.isEmpty()) return candidates
+    return candidates.mapNotNull { cand ->
+        val pkg = if (cand.first.startsWith("app:")) cand.first.removePrefix("app:").substringBefore('/') else ""
+        val rank = AppSearchMatcher.labelOrPackageMatchRank(cand.second, pkg, q)
+        if (rank >= 0) cand to rank else null
+    }.sortedWith(
+        compareBy<Pair<Triple<String, String, String>, Int>> { it.second }
+            .thenBy { it.first.second.lowercase() }
+    ).map { it.first }
+}
+
+@Composable
+private fun ItemsEditorReorderRow(
+    index: Int,
+    lastIndex: Int,
+    label: String,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: (() -> Unit)?,
+    leadingIcon: @Composable () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "${index + 1}.",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.primary,
+            modifier = Modifier.width(24.dp)
+        )
+        leadingIcon()
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onMoveUp, enabled = index > 0, modifier = Modifier.size(26.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_arrow_up),
+                contentDescription = "Move up",
+                tint = if (index > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        IconButton(onClick = onMoveDown, enabled = index < lastIndex, modifier = Modifier.size(26.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_arrow_down),
+                contentDescription = "Move down",
+                tint = if (index < lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        if (onRemove != null) {
+            IconButton(onClick = onRemove, modifier = Modifier.size(26.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = "Remove",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }

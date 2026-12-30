@@ -136,6 +136,45 @@ internal fun SurfaceContrastMeterRow(
 
 
 @Composable
+private fun OptionalAutoSliderRow(
+    title: String,
+    subtitle: String,
+    value: Int?,
+    fallback: Int,
+    min: Int,
+    max: Int,
+    step: Int,
+    suffix: String,
+    autoSentinel: Int? = null,
+    onChange: (Int?, Long) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (value != null) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { onChange(null, 0L) }) {
+                    Text("Reset to Auto", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                }
+            }
+        }
+        SettingSliderRow(
+            title = title,
+            subtitle = subtitle,
+            value = (value ?: fallback).coerceIn(min, max),
+            min = min,
+            max = max,
+            step = step,
+            valueSuffix = suffix,
+            valueFormatter = { v -> if (value == null) "Auto" else "$v$suffix" },
+            onValueChange = { next ->
+                val resolved = if (autoSentinel != null && next == autoSentinel) null else next
+                onChange(resolved, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
+            }
+        )
+    }
+}
+
+@Composable
 internal fun OptionalOpacitySliderRow(
     title: String,
     subtitle: String,
@@ -144,38 +183,11 @@ internal fun OptionalOpacitySliderRow(
     minPercent: Int,
     stepPercent: Int = ThemeAppearanceConfig.OPACITY_OVERRIDE_STEP_PERCENT,
     onChange: (Int?, Long) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val effectiveVal = (opacityPercent ?: fallbackPercent).coerceIn(
-        minPercent,
-        ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT
-    )
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (opacityPercent != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = { onChange(null, 0L) }) {
-                    Text("Reset to Auto", style = MaterialTheme.typography.labelSmall, color = palette.primary)
-                }
-            }
-        }
-        SettingSliderRow(
-            title = title,
-            subtitle = subtitle,
-            value = effectiveVal,
-            min = minPercent,
-            max = ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT,
-            step = stepPercent,
-            valueSuffix = "%",
-            valueFormatter = { v -> if (opacityPercent == null) "Auto" else "$v%" },
-            onValueChange = { next ->
-                onChange(next, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
-            }
-        )
-    }
-}
+) = OptionalAutoSliderRow(
+    title, subtitle, opacityPercent, fallbackPercent,
+    min = minPercent, max = ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT,
+    step = stepPercent, suffix = "%", onChange = onChange
+)
 
 @Composable
 internal fun SurfaceCornerRadiusSliderRow(
@@ -184,38 +196,11 @@ internal fun SurfaceCornerRadiusSliderRow(
     cornerRadiusDp: Int?,
     fallbackRadiusDp: Int,
     onChange: (Int?, Long) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val effectiveVal = (cornerRadiusDp ?: fallbackRadiusDp).coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    )
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (cornerRadiusDp != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = { onChange(null, 0L) }) {
-                    Text("Reset to Auto", style = MaterialTheme.typography.labelSmall, color = palette.primary)
-                }
-            }
-        }
-        SettingSliderRow(
-            title = title,
-            subtitle = subtitle,
-            value = effectiveVal,
-            min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-            max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
-            step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
-            valueSuffix = "dp",
-            valueFormatter = { v -> if (cornerRadiusDp == null) "Auto" else "${v}dp" },
-            onValueChange = { next ->
-                onChange(next, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
-            }
-        )
-    }
-}
+) = OptionalAutoSliderRow(
+    title, subtitle, cornerRadiusDp, fallbackRadiusDp,
+    min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
+    step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP, suffix = "dp", onChange = onChange
+)
 
 @Composable
 internal fun SurfaceTextSizeSliderRow(
@@ -223,41 +208,12 @@ internal fun SurfaceTextSizeSliderRow(
     subtitle: String,
     scalePercent: Int?,
     onChange: (Int?, Long) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val effectiveVal = (scalePercent ?: ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT).coerceIn(
-        ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
-        ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
-    )
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (scalePercent != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(
-                    onClick = { onChange(null, 0L) }
-                ) {
-                    Text("Reset to Auto", style = MaterialTheme.typography.labelSmall, color = palette.primary)
-                }
-            }
-        }
-        SettingSliderRow(
-            title = title,
-            subtitle = subtitle,
-            value = effectiveVal,
-            min = ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
-            max = ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT,
-            step = ThemeAppearanceConfig.SURFACE_TEXT_SCALE_STEP_PERCENT,
-            valueSuffix = "%",
-            valueFormatter = { v -> if (scalePercent == null) "Auto" else "$v%" },
-            onValueChange = { next ->
-                val resolved = if (next == ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT) null else next
-                onChange(resolved, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
-            }
-        )
-    }
-}
+) = OptionalAutoSliderRow(
+    title, subtitle, scalePercent, ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    min = ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT, max = ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT,
+    step = ThemeAppearanceConfig.SURFACE_TEXT_SCALE_STEP_PERCENT, suffix = "%",
+    autoSentinel = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT, onChange = onChange
+)
 
 @Composable
 internal fun RoleSeedHueChromaEditor(
