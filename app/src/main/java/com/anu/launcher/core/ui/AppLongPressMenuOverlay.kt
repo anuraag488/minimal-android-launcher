@@ -87,8 +87,6 @@ fun AppLongPressMenuOverlay(
     onToggleHideInDrawer: (() -> Unit)? = null,
     isLockedApp: Boolean = false,
     onToggleLockApp: (() -> Unit)? = null,
-    onResizeHomeItem: (() -> Unit)? = null,
-    onPositionAndSize: (() -> Unit)? = null,
     onResetUsage: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
@@ -219,8 +217,6 @@ fun AppLongPressMenuOverlay(
                         onPickFolderForShortcut = { pickingFolderForShortcut = it },
                         onCreateShortcut = onCreateShortcut,
                         onPickFolderForCreateShortcut = { pickingFolderForCreateShortcut = it },
-                        onResizeHomeItem = onResizeHomeItem,
-                        onPositionAndSize = onPositionAndSize,
                         onResetUsage = onResetUsage,
                         onDismiss = onDismiss
                     )
@@ -446,8 +442,6 @@ private fun AppLongPressMainActionsSection(
     onPickFolderForShortcut: (AppShortcutItem) -> Unit,
     onCreateShortcut: (CreateShortcutActivityItem, PinDestination) -> Unit,
     onPickFolderForCreateShortcut: (CreateShortcutActivityItem) -> Unit,
-    onResizeHomeItem: (() -> Unit)? = null,
-    onPositionAndSize: (() -> Unit)? = null,
     onResetUsage: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
@@ -468,32 +462,6 @@ private fun AppLongPressMainActionsSection(
                     }
                 )
             )
-            if (isOnHomeContext && onResizeHomeItem != null) {
-                add(
-                    QuickIconActionSpec(
-                        iconRes = R.drawable.ic_resize,
-                        label = "Resize",
-                        tint = palette.primary,
-                        onClick = {
-                            onDismiss()
-                            onResizeHomeItem()
-                        }
-                    )
-                )
-            }
-            if (isOnHomeContext && onPositionAndSize != null) {
-                add(
-                    QuickIconActionSpec(
-                        iconRes = R.drawable.ic_edit,
-                        label = "X / Y / Size",
-                        tint = palette.primary,
-                        onClick = {
-                            onDismiss()
-                            onPositionAndSize()
-                        }
-                    )
-                )
-            }
             if (onRemoveFromCurrentFolder != null && inUserFolderName != null) {
                 add(
                     QuickIconActionSpec(

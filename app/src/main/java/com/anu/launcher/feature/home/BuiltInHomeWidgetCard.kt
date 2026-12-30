@@ -65,8 +65,6 @@ import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.DockTokens
 import com.anu.launcher.model.DragPayload
-import com.anu.launcher.model.FreeformGuides
-import com.anu.launcher.model.FreeformRect
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
@@ -122,14 +120,6 @@ fun BuiltInHomeWidgetCard(
     subCellHeightPx: Float,
     onLongPressCard: () -> Unit,
     onResizeRect: (GridRect) -> Boolean,
-    currentFreeformRect: FreeformRect = item.resolvedFreeformRect(maxSubColumns, maxSubRows, 640f),
-    viewportWidthPx: Float = (subCellWidthPx * maxSubColumns).coerceAtLeast(300f),
-    densityScale: Float = 2f,
-    maxBottomDp: Float? = null,
-    neighborRects: List<FreeformRect> = emptyList(),
-    snapEnabled: Boolean = true,
-    onActiveGuidesChange: (FreeformGuides) -> Unit = {},
-    onResizeFreeform: (FreeformRect) -> Boolean = { false },
     onStartDrag: (DragPayload.HomeBuiltinWidget, Offset) -> Unit,
     onEndDrag: () -> Unit,
     modifier: Modifier = Modifier
@@ -245,17 +235,15 @@ fun BuiltInHomeWidgetCard(
             )
             HomeWidgetResizeFrame(
                 itemId = item.id,
-                currentRect = currentFreeformRect,
-                minWidthPct = item.minFreeformWidthPct(maxSubColumns),
-                minHeightDp = item.minFreeformHeightDp(),
-                maxBottomDp = maxBottomDp,
-                viewportWidthPx = viewportWidthPx,
-                densityScale = densityScale,
-                neighborRects = neighborRects,
-                snapEnabled = snapEnabled,
-                onActiveGuidesChange = onActiveGuidesChange,
+                currentRect = item.gridRect(),
+                minColSpan = item.type.minHomeColSpan(maxSubColumns),
+                minRowSpan = item.type.minHomeRowSpan(maxSubRows),
+                maxSubColumns = maxSubColumns,
+                maxSubRows = maxSubRows,
+                subCellWidthPx = subCellWidthPx,
+                subCellHeightPx = subCellHeightPx,
                 onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
-                onResizeFreeform = onResizeFreeform,
+                onResizeRect = onResizeRect,
                 onStartDrag = { startRoot ->
                     val cur = latestItem
                     latestStartDrag(

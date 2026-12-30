@@ -60,7 +60,6 @@ import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.core.ui.IconBadgeAppearance
 import com.anu.launcher.core.ui.LocalIconBadgeAppearance
 import com.anu.launcher.data.recordContactInteraction
-import com.anu.launcher.data.resizeHomeItemFreeform
 import com.anu.launcher.data.resizeWidgetRect
 import com.anu.launcher.core.ui.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.model.CachedContact
@@ -631,9 +630,6 @@ internal fun LauncherRoot(
                 },
                 onUnregisterPageScrollController = { pageId ->
                     ui.layout.pageScrollControllers.remove(pageId)
-                },
-                onRegisterDensityScale = { scale ->
-                    ui.layout.densityScale = scale
                 }
             )
         }
@@ -707,8 +703,7 @@ internal fun LauncherRoot(
                     }
                 },
                 onEndHomeDrag = { wasShort -> latestOnEndDragAction(wasShort) },
-                onResizeWidgetRect = { id, newRect -> stateHolder.resizeWidgetRect(id, newRect) },
-                onResizeFreeform = { id, newRect, vpH -> stateHolder.resizeHomeItemFreeform(id, newRect, vpH) }
+                onResizeWidgetRect = { id, newRect -> stateHolder.resizeWidgetRect(id, newRect) }
             )
         }
 

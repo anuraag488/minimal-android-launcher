@@ -245,7 +245,6 @@ fun HomeBackgroundMenuDialog(
     isVerticalScrollEnabled: Boolean = false,
     isRemovePaddingEnabled: Boolean = false,
     isOverlapEnabled: Boolean = false,
-    isFreeformSnapEnabled: Boolean = true,
     isHighlightWidgetBordersEnabled: Boolean = false,
     isEditLocked: Boolean = false,
     onDismiss: () -> Unit,
@@ -258,7 +257,6 @@ fun HomeBackgroundMenuDialog(
     onToggleVerticalScroll: (Boolean) -> Unit = {},
     onToggleRemovePadding: (Boolean) -> Unit = {},
     onToggleAllowOverlapping: (Boolean) -> Unit = {},
-    onToggleFreeformSnap: (Boolean) -> Unit = {},
     onToggleHighlightWidgetBorders: (Boolean) -> Unit = {},
     onToggleLockLayoutEditing: (Boolean) -> Unit = {},
     onRemoveCurrentPage: () -> Unit,
@@ -367,16 +365,6 @@ fun HomeBackgroundMenuDialog(
                         checked = isRemovePaddingEnabled,
                         onCheckedChange = { enabled ->
                             onToggleRemovePadding(enabled)
-                            onDismiss()
-                        }
-                    )
-                    HomeMenuToggleRow(
-                        iconRes = R.drawable.ic_resize,
-                        title = "Magnetic snap guides",
-                        subtitle = "Snap X, Y, width & height to page edges and neighboring items",
-                        checked = isFreeformSnapEnabled,
-                        onCheckedChange = { enabled ->
-                            onToggleFreeformSnap(enabled)
                             onDismiss()
                         }
                     )

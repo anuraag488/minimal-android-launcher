@@ -338,9 +338,10 @@ private fun PageOverviewCard(
                 .padding(5.dp)
         ) {
             val subCols = state.subColumns.coerceAtLeast(2)
-            val refViewportDp = 640f
-            val resolvedRects = page.items.associate { it.id to it.resolvedFreeformRect(subCols, state.subRows, refViewportDp) }
-            val totalHeightDp = maxOf(refViewportDp, resolvedRects.values.maxOfOrNull { it.bottomDp } ?: refViewportDp)
+            val maxOccupiedSubRow = page.items.maxOfOrNull { it.row + it.rowSpan } ?: state.subRows
+            val subRows = maxOf(state.subRows, maxOccupiedSubRow).coerceAtLeast(2)
+            val cellW = maxWidth / subCols
+            val cellH = maxHeight / subRows
 
             if (page.items.isEmpty()) {
                 Box(
@@ -356,11 +357,10 @@ private fun PageOverviewCard(
             } else {
                 page.items.forEach { item ->
                     key(item.id) {
-                    val ff = resolvedRects[item.id] ?: item.resolvedFreeformRect(subCols, state.subRows, refViewportDp)
-                    val x = maxWidth * (ff.xPct / 100f)
-                    val y = maxHeight * (ff.yDp / totalHeightDp)
-                    val w = (maxWidth * (ff.widthPct / 100f)).coerceAtLeast(10.dp)
-                    val h = (maxHeight * (ff.heightDp / totalHeightDp)).coerceAtLeast(10.dp)
+                    val x = cellW * item.col
+                    val y = cellH * item.row
+                    val w = (cellW * item.colSpan).coerceAtLeast(10.dp)
+                    val h = (cellH * item.rowSpan).coerceAtLeast(10.dp)
                     Box(
                         modifier = Modifier
                             .offset(x = x, y = y)

@@ -258,9 +258,7 @@ sealed interface HoverTarget {
     data class HomeGridSlot(
         val rect: GridRect,
         val canPlace: Boolean,
-        val reflowPositions: Map<String, GridRect> = emptyMap(),
-        val freeformRect: FreeformRect? = null,
-        val guides: FreeformGuides = FreeformGuides()
+        val reflowPositions: Map<String, GridRect> = emptyMap()
     ) : HoverTarget
 
     data object TopHomeDropZone : HoverTarget
