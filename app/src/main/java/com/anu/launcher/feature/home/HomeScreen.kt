@@ -139,6 +139,7 @@ fun HomeScreen(
     val latestOnSwipeDown by rememberUpdatedState(onSwipeDownHome)
     val latestGetDragPosY by rememberUpdatedState(getDragPositionY)
     val latestIsDragActive by rememberUpdatedState(isDragActive)
+    val latestIsDropTargetActive by rememberUpdatedState(isDropTargetActive)
     val latestResizingWidgetId by rememberUpdatedState(resizingWidgetId)
     val pinchHaptic = LocalHapticFeedback.current
     val lastPagerScrollEndMs = remember(pagerState) { longArrayOf(0L) }
@@ -541,7 +542,9 @@ fun HomeScreen(
                                 pageView.getLocationOnScreen(windowOriginLoc)
                                 val bounds = coords.boundsInRoot()
                                 viewportHolder.rect = bounds
-                                onRegisterGridBounds(pageIndex, bounds)
+                                if (!latestIsDropTargetActive) {
+                                    onRegisterGridBounds(pageIndex, bounds)
+                                }
                             }
                     ) {
                         val gridViewportHeightDp = maxHeight

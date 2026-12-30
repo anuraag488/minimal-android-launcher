@@ -21,12 +21,12 @@ internal class LauncherLayoutRegistry {
     var displayDensity: Float = 1f
 
     fun resolvePageWidthDp(pageIndex: Int): Float {
-        val grid = pageGridBounds[pageIndex] ?: pageGridBounds[-1] ?: return 360f
+        val grid = pageGridBounds[-1] ?: pageGridBounds[pageIndex] ?: return 360f
         return (grid.width / displayDensity.coerceAtLeast(0.5f)).coerceAtLeast(180f)
     }
 
     fun resolveViewportHeightDp(pageIndex: Int): Float {
-        val grid = pageGridBounds[pageIndex] ?: pageGridBounds[-1] ?: return 720f
+        val grid = pageGridBounds[-1] ?: pageGridBounds[pageIndex] ?: return 720f
         return (grid.height / displayDensity.coerceAtLeast(0.5f)).coerceAtLeast(240f)
     }
 

@@ -360,7 +360,7 @@ data class LauncherState(
             .maxOfOrNull { it.resolvedFreeform(subColumns, subRows).bottomDp }
             ?: 0f
         val extraBuffer = if (includeEditBuffer) FreeformConfig.EDIT_BOTTOM_BUFFER_DP else 0f
-        return maxOf(safeViewport, maxBottom + extraBuffer)
+        return maxOf(safeViewport + extraBuffer, maxBottom + extraBuffer)
             .coerceIn(safeViewport, FreeformConfig.MAX_CANVAS_HEIGHT_DP)
     }
 

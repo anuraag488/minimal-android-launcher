@@ -876,9 +876,11 @@ internal fun computeHoverTarget(
 
     val page = state.pages.getOrNull(currentPageIndex) ?: return null
 
+    val workspaceScale = if (drag.isOverHomeCanvas) DRAG_WORKSPACE_SCALE else 1f
+
     // 3. Existing Home items (inner-55% merge apps, drop into folder)
     if (gridBounds != null && gridBounds.width >= 1f && gridBounds.height >= 1f) {
-        hitTestHomePageItems(pos, payload, state, page, gridBounds, pageScrollY, displayDensity)?.let { return it }
+        hitTestHomePageItems(pos, payload, state, page, gridBounds, pageScrollY, displayDensity, workspaceScale)?.let { return it }
     }
 
     // 4. Visible folders inside Items / App Drawer widgets on Home
@@ -888,7 +890,7 @@ internal fun computeHoverTarget(
 
     // 5. Total Launcher-style freeform drop ghost with magnetic edge/center snapping
     if (gridBounds != null) {
-        return hitTestHomeFreeformSlot(pos, payload, state, page, gridBounds, pageScrollY, displayDensity)
+        return hitTestHomeFreeformSlot(pos, payload, state, page, gridBounds, pageScrollY, displayDensity, workspaceScale)
     }
 
     return null
@@ -1010,7 +1012,8 @@ private fun hitTestHomePageItems(
     page: HomePage,
     gridBounds: Rect,
     pageScrollY: Float,
-    displayDensity: Float = 1f
+    displayDensity: Float = 1f,
+    workspaceScale: Float = 1f
 ): HoverTarget? {
     val homeOrigin = payload.origin as? DragOrigin.Home
     val isEnlargedHomeFolder = homeOrigin != null && payload.entity is DraggedEntity.Folder && homeOrigin.isEnlarged
@@ -1021,19 +1024,20 @@ private fun hitTestHomePageItems(
     val srcFolderId = payload.sourceFolderIdOrNull
     val draggedFolderId = payload.draggedFolderIdOrNull
     val d = displayDensity.coerceAtLeast(0.5f)
+    val scaledD = d * workspaceScale.coerceIn(0.25f, 1f)
     val subCols = state.subColumns.coerceAtLeast(1)
     val subRows = state.subRows.coerceAtLeast(1)
 
-    val effectivePageScroll = if (page.verticalScrollEnabled) pageScrollY else 0f
+    val scrollYDp = (if (page.verticalScrollEnabled) pageScrollY else 0f) / d
     for (idx in page.items.lastIndex downTo 0) {
         val item = page.items[idx]
         if (item.id == excludedItemId) continue
         if (item !is HomeItem.AppShortcut && item !is HomeItem.FolderRef) continue
         val ff = item.resolvedFreeform(subCols, subRows)
-        val itemScroll = if (item.pinMode.isPinned) 0f else effectivePageScroll
+        val itemScrollDp = if (item.pinMode.isPinned) 0f else scrollYDp
         val left = gridBounds.left + ff.xFrac * gridBounds.width
-        val top = gridBounds.top + ff.yDp * d - itemScroll
-        val rect = Rect(left, top, left + ff.wFrac * gridBounds.width, top + ff.hDp * d)
+        val top = gridBounds.top + (ff.yDp - itemScrollDp) * scaledD
+        val rect = Rect(left, top, left + ff.wFrac * gridBounds.width, top + ff.hDp * scaledD)
         if (!rect.contains(pos)) continue
 
         when (item) {
@@ -1073,14 +1077,16 @@ private fun hitTestHomeFreeformSlot(
     page: HomePage,
     gridBounds: Rect,
     pageScrollY: Float,
-    displayDensity: Float
+    displayDensity: Float,
+    workspaceScale: Float = 1f
 ): HoverTarget.HomeFreeformSlot? {
     if (gridBounds.width < 1f || gridBounds.height < 1f) return null
-    if (pos.y < gridBounds.top - 16f || pos.y > gridBounds.bottom + 36f) return null
+    if (pos.y < gridBounds.top - 24f) return null
 
     val d = displayDensity.coerceAtLeast(0.5f)
-    val pageWidthDp = (gridBounds.width / d).coerceAtLeast(180f)
-    val viewportHeightDp = (gridBounds.height / d).coerceAtLeast(240f)
+    val scaledD = d * workspaceScale.coerceIn(0.25f, 1f)
+    val pageWidthDp = (gridBounds.width / scaledD).coerceAtLeast(180f)
+    val viewportHeightDp = (gridBounds.height / scaledD).coerceAtLeast(240f)
     val subCols = state.subColumns.coerceAtLeast(1)
     val subRows = state.subRows.coerceAtLeast(1)
 
@@ -1095,7 +1101,7 @@ private fun hitTestHomeFreeformSlot(
     val hDp = (itemBounds?.hDp ?: FreeformConfig.DEFAULT_ICON_H_DP)
         .coerceIn(FreeformConfig.MIN_WIDGET_H_DP, FreeformConfig.MAX_ITEM_H_DP)
     val isPinned = sourceItem?.pinMode?.isPinned == true
-    val effectiveScrollY = if (page.verticalScrollEnabled && !isPinned) pageScrollY else 0f
+    val scrollYDp = (if (page.verticalScrollEnabled && !isPinned) pageScrollY else 0f) / d
     val maxCanvasDp = if (page.verticalScrollEnabled && !isPinned) {
         state.pageCanvasHeightDp(page, viewportHeightDp, includeEditBuffer = true)
     } else {
@@ -1103,7 +1109,7 @@ private fun hitTestHomeFreeformSlot(
     }
 
     val pointerXFrac = ((pos.x - gridBounds.left) / gridBounds.width).coerceIn(0f, 1f)
-    val pointerYDp = ((pos.y - gridBounds.top + effectiveScrollY) / d).coerceAtLeast(0f)
+    val pointerYDp = ((pos.y - gridBounds.top) / scaledD + scrollYDp).coerceIn(0f, maxCanvasDp)
 
     val stepDp = state.settings.freeformSnapDp.toFloat().coerceAtLeast(1f)
     val rawLeftDp = ((pointerXFrac - wFrac * 0.5f) * pageWidthDp)
@@ -1157,9 +1163,10 @@ private fun hitTestHomeFreeformSlot(
         verticalGuides.add((matchedXGuideDp / pageWidthDp).coerceIn(0f, 1f))
     }
 
-    // Vertical magnetic snap: top, center, bottom against page top & siblings
+    // Vertical magnetic snap: top, viewport bottom & siblings
     val yTargetDps = buildList {
         add(0f)
+        add(viewportHeightDp)
         siblings.forEach { sib ->
             add(sib.yDp)
             add(sib.centerYDp)
