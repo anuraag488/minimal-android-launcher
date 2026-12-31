@@ -74,7 +74,6 @@ fun ItemsWidgetEditorDialog(
     appIconByPackage: Map<String, ImageBitmap?>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
-    titleOverride: String? = null,
     onDismiss: () -> Unit,
     onSave: (ItemsWidgetConfig) -> Unit
 ) {
@@ -82,21 +81,15 @@ fun ItemsWidgetEditorDialog(
     val draft = remember(existing) { ItemsWidgetEditorDraft(existing) }
     with(draft) {
         val notifiedAppKeys = LocalNotifiedAppKeys.current
-        val otherItemsWidgets = remember(launcherState.pages, launcherState.folders, existing?.id) {
-            buildList {
-                launcherState.pages.forEach { page ->
-                    page.items.forEach { item ->
-                        val cfg = (item as? com.anu.launcher.model.HomeItem.BuiltinWidget)
-                            ?.takeIf { it.type == com.anu.launcher.model.BuiltinWidgetType.ITEMS }
-                            ?.itemsConfig
-                        if (cfg != null && cfg.id != existing?.id) add(cfg)
-                    }
-                }
-                launcherState.folders.values.forEach { f ->
-                    val cfg = f.dynamicConfig
-                    if (cfg != null && cfg.id != existing?.id) add(cfg)
-                }
-            }.distinctBy { it.id }
+        val otherItemsWidgets = remember(launcherState.pages, existing?.id) {
+            launcherState.pages
+                .asSequence()
+                .flatMap { it.items.asSequence() }
+                .filterIsInstance<com.anu.launcher.model.HomeItem.BuiltinWidget>()
+                .filter { it.type == com.anu.launcher.model.BuiltinWidgetType.ITEMS }
+                .mapNotNull { it.itemsConfig }
+                .filter { it.id != existing?.id }
+                .toList()
         }
 
         val resolvedTitle = title.trim().ifEmpty {
@@ -120,7 +113,7 @@ fun ItemsWidgetEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = titleOverride ?: if (existing != null) "Edit Items Widget" else "New Items Widget",
+                        text = if (existing != null) "Edit Items Widget" else "New Items Widget",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary

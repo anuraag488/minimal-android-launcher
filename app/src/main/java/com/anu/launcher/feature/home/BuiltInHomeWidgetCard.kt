@@ -765,9 +765,8 @@ private fun StandaloneNotificationsCard(
 }
 
 @Composable
-internal fun DynamicItemsCardSurface(
-    container: com.anu.launcher.model.ItemsWidgetConfig,
-    cardId: String,
+private fun StandaloneItemsWidgetCard(
+    item: HomeItem.BuiltinWidget,
     cornerRadiusDp: Int,
     outerPaddingDp: Int,
     onLongPressCard: () -> Unit
@@ -775,6 +774,7 @@ internal fun DynamicItemsCardSurface(
     val palette = LocalLauncherPalette.current
     val behavior = LocalNotificationWidgetBehavior.current
     val bridge = LocalBuiltinWidgetBridge.current
+    val container = item.itemsConfig ?: remember(item.id) { defaultItemsWidgetConfig(item.id) }
     val itemsOverride = LocalSurfaceColorOverrides.current.itemsWidget
     val safeRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.ITEMS_WIDGET, cornerRadiusDp)
     val outerRadius = safeRadiusDp.dp
@@ -808,7 +808,7 @@ internal fun DynamicItemsCardSurface(
                     container = container,
                     bridge = bridge,
                     cardCornerRadius = outerRadius,
-                    cardId = cardId,
+                    cardId = item.id,
                     onLongPressCard = onLongPressCard,
                     fillContainerHeight = true,
                     hideWhenEmpty = false,
@@ -817,23 +817,6 @@ internal fun DynamicItemsCardSurface(
             }
         }
     }
-}
-
-@Composable
-private fun StandaloneItemsWidgetCard(
-    item: HomeItem.BuiltinWidget,
-    cornerRadiusDp: Int,
-    outerPaddingDp: Int,
-    onLongPressCard: () -> Unit
-) {
-    val container = item.itemsConfig ?: remember(item.id) { defaultItemsWidgetConfig(item.id) }
-    DynamicItemsCardSurface(
-        container = container,
-        cardId = item.id,
-        cornerRadiusDp = cornerRadiusDp,
-        outerPaddingDp = outerPaddingDp,
-        onLongPressCard = onLongPressCard
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

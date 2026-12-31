@@ -14,9 +14,7 @@ import com.anu.launcher.feature.home.ItemsWidgetEditorDialog
 import com.anu.launcher.feature.home.DockEditorDialog
 import com.anu.launcher.feature.drawer.DrawerBarEditorDialog
 import com.anu.launcher.data.addBuiltinWidgetToHome
-import com.anu.launcher.data.createDynamicHomeFolder
 import com.anu.launcher.data.updateBuiltinItemsWidgetConfig
-import com.anu.launcher.data.updateDynamicFolderConfig
 import com.anu.launcher.model.BuiltinWidgetType
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -321,13 +319,6 @@ internal fun LauncherWidgetEditorsDialogsHost(
     }
 
     itemsEditorDialog?.let { editorDlg ->
-        val isDynamic = editorDlg.isDynamicFolder || editorDlg.editingFolderId != null
-        val editorTitle = when {
-            editorDlg.editingFolderId != null -> "Edit Dynamic Folder"
-            editorDlg.isDynamicFolder -> "New Dynamic Folder"
-            editorDlg.existing != null -> "Edit Items Widget"
-            else -> "New Items Widget"
-        }
         ItemsWidgetEditorDialog(
             existing = editorDlg.existing,
             launcherState = launcherState,
@@ -336,33 +327,18 @@ internal fun LauncherWidgetEditorsDialogsHost(
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
-            titleOverride = editorTitle,
             onDismiss = { ui.closeDialog<LauncherDialog.ItemsWidgetEditor>() },
             onSave = { saved ->
-                when {
-                    editorDlg.editingFolderId != null -> {
-                        stateHolder.updateDynamicFolderConfig(editorDlg.editingFolderId, saved)
-                        callbacks.onShowToast("Updated '${saved.title}'")
-                    }
-                    isDynamic -> {
-                        stateHolder.createDynamicHomeFolder(
-                            config = saved,
-                            pageIndex = editorDlg.pageIndex
-                        )
-                        callbacks.onShowToast("Added dynamic folder '${saved.title}' to Page ${editorDlg.pageIndex + 1}")
-                    }
-                    editorDlg.editingItemId != null -> {
-                        stateHolder.updateBuiltinItemsWidgetConfig(editorDlg.editingItemId, saved)
-                        callbacks.onShowToast("Updated '${saved.title}'")
-                    }
-                    else -> {
-                        stateHolder.addBuiltinWidgetToHome(
-                            type = BuiltinWidgetType.ITEMS,
-                            pageIndex = editorDlg.pageIndex,
-                            itemsConfig = saved
-                        )
-                        callbacks.onShowToast("Added '${saved.title}' to Page ${editorDlg.pageIndex + 1}")
-                    }
+                if (editorDlg.editingItemId != null) {
+                    stateHolder.updateBuiltinItemsWidgetConfig(editorDlg.editingItemId, saved)
+                    callbacks.onShowToast("Updated '${saved.title}'")
+                } else {
+                    stateHolder.addBuiltinWidgetToHome(
+                        type = BuiltinWidgetType.ITEMS,
+                        pageIndex = editorDlg.pageIndex,
+                        itemsConfig = saved
+                    )
+                    callbacks.onShowToast("Added '${saved.title}' to Page ${editorDlg.pageIndex + 1}")
                 }
                 ui.closeDialog<LauncherDialog.ItemsWidgetEditor>()
             }
