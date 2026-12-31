@@ -44,7 +44,6 @@ import androidx.compose.material3.IconButton
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
-import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.data.moveDrawerSection
 import com.anu.launcher.data.resetDrawerSectionsToDefaults
 import com.anu.launcher.data.toggleDrawerSectionHidden
@@ -69,7 +68,7 @@ internal fun IconsAppearanceSettingsSection(
     val palette = LocalLauncherPalette.current
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_apps,
-        title = "Icons, Chips & Badges",
+        title = "Icons & Badges",
         summary = summary,
         expanded = expanded,
         onToggle = onToggle
@@ -138,36 +137,9 @@ internal fun IconsAppearanceSettingsSection(
             onCheckedChange = { stateHolder.updateSettings { copy(reshapeLegacyIcons = it) } }
         )
 
-        SettingsGroupSubheader("Compact Chips")
-        BoundSettingSliderRow(
-            stateHolder = stateHolder,
-            title = "Compact chip size",
-            subtitle = "Scale compact chips across App Drawer, Frequent & Items widgets",
-            value = settings.compactChipSizePercent,
-            min = CompactChipConfig.MIN_SIZE_PERCENT,
-            max = CompactChipConfig.MAX_SIZE_PERCENT,
-            step = CompactChipConfig.SIZE_STEP_PERCENT,
-            valueSuffix = "%",
-            debounce = false,
-            sanitize = CompactChipConfig::sanitizeSizePercent
-        ) { copy(compactChipSizePercent = it) }
-
-        BoundSettingSliderRow(
-            stateHolder = stateHolder,
-            title = "Compact chip corner radius",
-            subtitle = "Roundness of compact chips across App Drawer, Frequent & Items widgets",
-            value = settings.compactChipCornerRadiusDp,
-            min = CompactChipConfig.MIN_CORNER_RADIUS_DP,
-            max = CompactChipConfig.MAX_CORNER_RADIUS_DP,
-            step = CompactChipConfig.CORNER_RADIUS_STEP_DP,
-            valueSuffix = "dp",
-            debounce = false,
-            sanitize = CompactChipConfig::sanitizeCornerRadiusDp
-        ) { copy(compactChipCornerRadiusDp = it) }
-
         SettingsGroupSubheader("Badges & Pills")
         Text(
-            text = "Resize favourite, count, link & shortcut pills, reorder chip pills, pick icon tile corners, and toggle shortcut owner badges",
+            text = "Resize favourite, count, link & shortcut pills, pick icon tile corners, and toggle shortcut owner badges",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted
         )
@@ -176,7 +148,7 @@ internal fun IconsAppearanceSettingsSection(
 
         SettingToggleRow(
             title = "Show shortcut owner badge",
-            subtitle = "Display the parent app / shortcut badge on pinned shortcut icons and compact chips",
+            subtitle = "Display the parent app / shortcut badge on pinned shortcut icons",
             checked = settings.showShortcutOwnerBadge,
             onCheckedChange = { stateHolder.updateSettings { copy(showShortcutOwnerBadge = it) } }
         )
@@ -196,7 +168,7 @@ internal fun IconsAppearanceSettingsSection(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "Pill order (compact chips) & corner (icon tiles)",
+                text = "Badge priority & corner (icon tiles)",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.primary
@@ -278,7 +250,7 @@ internal fun IconsAppearanceSettingsSection(
         BoundSettingSliderRow(
             stateHolder = stateHolder,
             title = "Badge & pill size",
-            subtitle = "Scale favourite, count, link & shortcut pills on icon tiles and compact chips",
+            subtitle = "Scale favourite, count, link & shortcut pills on icon tiles",
             value = settings.iconBadgeSizePercent,
             min = IconBadgeConfig.MIN_SIZE_PERCENT,
             max = IconBadgeConfig.MAX_SIZE_PERCENT,

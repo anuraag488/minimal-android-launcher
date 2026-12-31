@@ -306,49 +306,6 @@ internal fun BoxScope.IconTileCornerBadges(
     }
 }
 
-@Composable
-fun CompactChipTrailingBadges(
-    chipScale: Float = 1f,
-    isPinned: Boolean = false,
-    notificationBadge: NotificationBadgeInfo? = null,
-    isLinked: Boolean = false,
-    showShortcutOwner: Boolean = false,
-    shortcutOwnerIcon: ImageBitmap? = null
-) {
-    val appearance = LocalIconBadgeAppearance.current
-    val pillScale = chipScale.coerceIn(0.75f, 1.35f)
-    val ordered = IconBadgeType.sanitizeOrder(appearance.badgeOrder)
-    val gapDp = (4f * pillScale).coerceIn(3f, 6f).dp
-    ordered.forEach { type ->
-        when (type) {
-            IconBadgeType.PIN -> if (isPinned) {
-                Spacer(modifier = Modifier.width(gapDp))
-                IconPinBadgePill(scaleMultiplier = pillScale)
-            }
-            IconBadgeType.LINK -> if (isLinked) {
-                Spacer(modifier = Modifier.width(gapDp))
-                IconLinkBadgePill(scaleMultiplier = pillScale)
-            }
-            IconBadgeType.SHORTCUT -> if (showShortcutOwner && appearance.showShortcutOwnerBadge) {
-                Spacer(modifier = Modifier.width(gapDp))
-                IconShortcutOwnerBadgePill(
-                    parentAppIcon = shortcutOwnerIcon,
-                    baseSizeDp = 17f,
-                    scaleMultiplier = pillScale
-                )
-            }
-            IconBadgeType.COUNT -> if (notificationBadge != null && notificationBadge.count > 0) {
-                Spacer(modifier = Modifier.width(gapDp))
-                NotificationCountBadge(
-                    count = notificationBadge.count,
-                    hasUnseen = notificationBadge.hasUnseen,
-                    scaleMultiplier = pillScale
-                )
-            }
-        }
-    }
-}
-
 internal fun aggregateAllNotificationsBadge(
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? {

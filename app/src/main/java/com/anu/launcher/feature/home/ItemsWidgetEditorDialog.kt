@@ -4,7 +4,6 @@ import com.anu.launcher.core.ui.GridStepperRow
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
 import com.anu.launcher.core.ui.LauncherPopupMenu
 import com.anu.launcher.core.ui.LauncherPopupMenuItem
-import com.anu.launcher.core.ui.SettingSliderRow
 import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.core.ui.SettingsFilterChip
 import com.anu.launcher.core.ui.launcherOutlinedTextFieldColors
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import com.anu.launcher.model.CompactChipConfig
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -522,40 +520,17 @@ fun ItemsWidgetEditorDialog(
                         otherItemsWidgets = otherItemsWidgets
                     )
 
-                    ItemsEditorSectionHeading("Layout style")
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ItemsWidgetStyle.entries.forEach { option ->
-                            val isSel = option == style
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
-                                    .border(
-                                        width = if (isSel) 1.5.dp else 1.dp,
-                                        color = if (isSel) palette.primary else palette.borderSubtle,
-                                        shape = MaterialTheme.shapes.medium
-                                    )
-                                    .clickable { style = option }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSel) palette.onPrimaryContainer else palette.textPrimary
-                                )
-                            }
-                        }
-                    }
+                    ItemsEditorSectionHeading("Scroll direction")
+                    ExpressiveConnectedButtonGroup(
+                        options = ItemsWidgetStyle.entries,
+                        selected = style,
+                        labelOf = { it.label },
+                        onSelect = { style = it }
+                    )
 
                     if (style == ItemsWidgetStyle.GRID) {
                         GridStepperRow(
-                            title = "Grid columns",
+                            title = "Columns",
                             value = columns,
                             min = ItemsWidgetDefaults.MIN_COLUMNS,
                             max = ItemsWidgetDefaults.MAX_COLUMNS,
@@ -567,57 +542,14 @@ fun ItemsWidgetEditorDialog(
                             checked = fitToHeight,
                             onCheckedChange = { fitToHeight = it }
                         )
-                    }
-
-                    if (style == ItemsWidgetStyle.HORIZONTAL_ROW) {
+                    } else {
                         GridStepperRow(
-                            title = "Horizontal rows",
+                            title = "Rows",
                             value = stripRows,
                             min = ItemsWidgetDefaults.MIN_STRIP_ROWS,
                             max = ItemsWidgetDefaults.MAX_STRIP_ROWS,
                             onChange = { stripRows = it }
                         )
-                    }
-
-                    if (style == ItemsWidgetStyle.CHIPS) {
-                        GridStepperRow(
-                            title = if (chipColumns == CompactChipConfig.AUTO_COLUMNS) "Chip columns (Auto)" else "Chip columns",
-                            value = chipColumns,
-                            min = CompactChipConfig.AUTO_COLUMNS,
-                            max = CompactChipConfig.MAX_COLUMNS,
-                            step = 1,
-                            onChange = { chipColumns = it }
-                        )
-                        val globalChipSize = launcherState.settings.compactChipSizePercent
-                        val effectiveChipSize = chipSizePercent ?: globalChipSize
-                        SettingSliderRow(
-                            title = "Compact chip size",
-                            subtitle = if (chipSizePercent == null) {
-                                "Using global chip size ($globalChipSize%)"
-                            } else {
-                                "Custom override for this widget (global is $globalChipSize%)"
-                            },
-                            value = effectiveChipSize,
-                            min = CompactChipConfig.MIN_SIZE_PERCENT,
-                            max = CompactChipConfig.MAX_SIZE_PERCENT,
-                            step = CompactChipConfig.SIZE_STEP_PERCENT,
-                            valueSuffix = "%",
-                            onValueChange = { chipSizePercent = it }
-                        )
-                        if (chipSizePercent != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                TextButton(onClick = { chipSizePercent = null }) {
-                                    Text(
-                                        text = "Use global ($globalChipSize%)",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.primary
-                                    )
-                                }
-                            }
-                        }
                     }
 
                     ItemsEditorSectionHeading("Horizontal alignment")
@@ -705,12 +637,6 @@ fun ItemsWidgetEditorDialog(
                                     excludeHomeApps = excludeHomeApps,
                                     excludeFolderItems = excludeFolderItems,
                                     excludedItemTokens = excludedItemTokens,
-                                    chipSizePercent = if (style == ItemsWidgetStyle.CHIPS) chipSizePercent else null,
-                                    chipColumns = if (style == ItemsWidgetStyle.CHIPS) {
-                                        CompactChipConfig.sanitizeColumns(chipColumns)
-                                    } else {
-                                        CompactChipConfig.DEFAULT_COLUMNS
-                                    },
                                     sourceMaxItems = if (selectedSources.size >= 2 && sourceMaxItems.isNotEmpty()) {
                                         if (maxItems > 0) {
                                             ItemsWidgetDefaults.rescaleSourceSplitToTotal(

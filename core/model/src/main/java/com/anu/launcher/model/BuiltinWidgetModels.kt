@@ -28,7 +28,7 @@ enum class BuiltinWidgetType(
         subtitle = "Horizontal or vertical apps, folders, notifications & frequent items",
         defaultHomeRowSpan = 2 * HomeGridConfig.SUBGRID_SCALE,
         pickerSubtitle = "4×2 cells • Horizontal/vertical folder contents, notifications, frequent & newly installed",
-        pickerSearchKeywords = "items apps folders folder contents notifications frequent frecency most used recent newly installed favourites strip grid chips dock"
+        pickerSearchKeywords = "items apps folders folder contents notifications frequent frecency most used recent newly installed favourites strip grid horizontal vertical dock"
     ),
     APP_DRAWER(
         defaultTitle = "App Drawer",

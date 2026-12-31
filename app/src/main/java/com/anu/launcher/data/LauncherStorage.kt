@@ -7,7 +7,6 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DockAppearanceConfig
 import com.anu.launcher.model.DockTokens
 import com.anu.launcher.model.DrawerBarTokens
@@ -318,8 +317,6 @@ private fun LauncherSettings.sanitized(): LauncherSettings = copy(
     folderColumns = FolderGridConfig.sanitizeColumns(folderColumns),
     folderRows = FolderGridConfig.sanitizeRows(folderRows),
     appLibraryFolderColumns = appLibraryFolderColumns.coerceIn(2, 3),
-    compactChipSizePercent = CompactChipConfig.sanitizeSizePercent(compactChipSizePercent),
-    compactChipCornerRadiusDp = CompactChipConfig.sanitizeCornerRadiusDp(compactChipCornerRadiusDp),
     drawerOneHandedHeightPercent = drawerOneHandedHeightPercent.coerceIn(
         DrawerLayoutConfig.MIN_ONE_HANDED_HEIGHT_PERCENT,
         DrawerLayoutConfig.MAX_ONE_HANDED_HEIGHT_PERCENT
@@ -494,8 +491,6 @@ private fun ItemsWidgetConfig.sanitized(fallbackId: String): ItemsWidgetConfig {
         excludedContainerIds = excludedContainerIds.filter { it.isNotBlank() && it != cleanId }.distinct(),
         excludedSources = excludedSources.distinct(),
         excludedItemTokens = excludedItemTokens.filter { it.isNotBlank() }.distinct(),
-        chipSizePercent = chipSizePercent?.let(CompactChipConfig::sanitizeSizePercent),
-        chipColumns = CompactChipConfig.sanitizeColumns(chipColumns),
         sourceMaxItems = sourceMaxItems.mapValues { (_, q) -> q.coerceIn(0, ItemsWidgetDefaults.MAX_MAX_ITEMS) },
         sourceSortModes = sourceSortModes
             .filterKeys { it in cleanSourceSet }

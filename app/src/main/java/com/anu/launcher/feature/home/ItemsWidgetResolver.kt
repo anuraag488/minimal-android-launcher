@@ -1,7 +1,4 @@
 package com.anu.launcher.feature.home
-import com.anu.launcher.core.ui.NotificationBadgeInfo
-import com.anu.launcher.core.ui.aggregateAllNotificationsBadge
-import com.anu.launcher.core.ui.aggregateFolderNotificationBadge
 
 
 
@@ -678,23 +675,5 @@ private fun itemsWidgetTileUsageScore(
     )
 }
 
-internal fun itemsWidgetChipBadgeInfo(
-    tile: ItemsWidgetTile,
-    state: LauncherState,
-    badgesByPackage: Map<String, NotificationBadgeInfo>
-): NotificationBadgeInfo? = when (tile) {
-    is ItemsWidgetTile.AppTile -> badgesByPackage[tile.app.notificationBadgeKey]
-    is ItemsWidgetTile.ShortcutTile -> if (LauncherBuiltinShortcuts.isAllNotifications(tile.shortcut)) {
-        aggregateAllNotificationsBadge(badgesByPackage)
-    } else {
-        null
-    }
-    is ItemsWidgetTile.FolderTile -> aggregateFolderNotificationBadge(
-        folder = tile.folder,
-        allFolders = state.folders,
-        badgesByPackage = badgesByPackage
-    )
-    else -> null
-}
 
 

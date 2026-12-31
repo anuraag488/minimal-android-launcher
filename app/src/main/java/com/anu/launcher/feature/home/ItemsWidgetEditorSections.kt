@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import com.anu.launcher.model.AppSearchMatcher
-import com.anu.launcher.model.CompactChipConfig
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -110,10 +109,6 @@ internal class ItemsWidgetEditorDraft(existing: ItemsWidgetConfig?) {
     var excludeHomeApps by mutableStateOf(existing?.excludeHomeApps ?: false)
     var excludeFolderItems by mutableStateOf(existing?.excludeFolderItems ?: false)
     var excludedItemTokens by mutableStateOf(existing?.excludedItemTokens ?: emptyList())
-    var chipSizePercent by mutableStateOf(existing?.chipSizePercent)
-    var chipColumns by mutableIntStateOf(
-        CompactChipConfig.sanitizeColumns(existing?.chipColumns ?: CompactChipConfig.DEFAULT_COLUMNS)
-    )
     var sourceMaxItems by mutableStateOf(
         if (existing != null && existing.sources.size >= 2 && existing.sourceMaxItems.isNotEmpty()) {
             existing.sourceMaxItems

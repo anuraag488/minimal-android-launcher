@@ -1,12 +1,8 @@
 package com.anu.launcher.feature.home
 import com.anu.launcher.core.ui.AppIconImage
-import com.anu.launcher.core.ui.CompactChipTrailingBadges
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.core.ui.GridTileLabel
-import com.anu.launcher.core.ui.LocalIconBadgeAppearance
 import com.anu.launcher.core.ui.LocalIconLabelStyle
-import com.anu.launcher.core.ui.LocalNotificationBadgesByPackage
-import com.anu.launcher.core.ui.NotificationBadgeInfo
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.core.ui.launcherLongPressDrag
 import com.anu.launcher.feature.folder.AppLibraryFolderCard
@@ -30,7 +26,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
@@ -88,10 +82,6 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.text.TextStyle
-import com.anu.launcher.model.CompactChipMetrics
-import com.anu.launcher.model.LauncherBuiltinShortcuts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.BuiltinWidgetType
@@ -401,11 +391,6 @@ internal fun ItemsWidgetCard(
         ItemsWidgetHorizontalAlignment.CENTER -> Alignment.CenterHorizontally
         ItemsWidgetHorizontalAlignment.END -> Alignment.End
     }
-    val vAlign: Alignment.Vertical = when (container.verticalAlignment) {
-        ItemsWidgetVerticalAlignment.TOP -> Alignment.Top
-        ItemsWidgetVerticalAlignment.CENTER -> Alignment.CenterVertically
-        ItemsWidgetVerticalAlignment.BOTTOM -> Alignment.Bottom
-    }
     val bodyBoxAlignment: Alignment = when (container.verticalAlignment) {
         ItemsWidgetVerticalAlignment.TOP -> when (container.horizontalAlignment) {
             ItemsWidgetHorizontalAlignment.START -> Alignment.TopStart
@@ -453,7 +438,7 @@ internal fun ItemsWidgetCard(
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp, hAlign),
-                    verticalAlignment = vAlign
+                    verticalAlignment = Alignment.Top
                 ) {
                     lazyRowItems(
                         stripCols,
@@ -461,7 +446,7 @@ internal fun ItemsWidgetCard(
                     ) { colItems ->
                         Column(
                             modifier = Modifier.width(stripCardWidth),
-                            verticalArrangement = Arrangement.spacedBy(10.dp, vAlign)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             colItems.forEach { tile ->
                                 key(tile.uniqueKey) {
@@ -487,56 +472,16 @@ internal fun ItemsWidgetCard(
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, hAlign),
-                    verticalAlignment = vAlign
+                    verticalAlignment = Alignment.Top
                 ) {
                     lazyRowItems(stripCols, key = { col -> "${container.id}_col_${col.first().uniqueKey}" }) { colItems ->
-                        Column(modifier = Modifier.width(tileWidth), verticalArrangement = Arrangement.spacedBy(8.dp, vAlign)) {
+                        Column(modifier = Modifier.width(tileWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             colItems.forEach { tile ->
                                 key(tile.uniqueKey) {
                                     ItemsWidgetStandardTile(tile, "${container.id}_row_${tile.uniqueKey}", "$cardId:${container.id}", tileWidth, iconSize, MaterialTheme.shapes.medium, bridge, iconShape, onTileActivated)
                                 }
                             }
                         }
-                    }
-                }
-            } else if (container.style == ItemsWidgetStyle.CHIPS) {
-                val chipMetrics = remember(container.chipSizePercent, state.settings.compactChipSizePercent, state.settings.compactChipCornerRadiusDp) {
-                    CompactChipConfig.metrics(container.chipSizePercent ?: state.settings.compactChipSizePercent, state.settings.compactChipCornerRadiusDp)
-                }
-                val chipCols = CompactChipConfig.sanitizeColumns(container.chipColumns)
-                val chipShape = remember(chipMetrics.cornerRadiusDp) { RoundedCornerShape(chipMetrics.cornerRadiusDp.dp) }
-                val badgesByPackage = LocalNotificationBadgesByPackage.current
-                val chipBg = palette.cardSurfaceElevated.copy(alpha = if (palette.isTransparentTheme) 0.78f else 0.95f)
-                val chipLabelStyle = MaterialTheme.typography.labelMedium.copy(fontSize = chipMetrics.textSizeSp.sp, lineHeight = (chipMetrics.textSizeSp + 3f).sp)
-                @Composable
-                fun RenderChip(tile: ItemsWidgetTile, fillLabelWeight: Boolean, mod: Modifier = Modifier) {
-                    key(tile.uniqueKey) {
-                        ItemsWidgetCompactChipItem(
-                            tile, bridge, iconShape, chipMetrics, chipShape, chipBg, chipLabelStyle,
-                            badgesByPackage, fillLabelWeight, "$cardId:${container.id}", onTileActivated, mod
-                        )
-                    }
-                }
-                if (chipCols > CompactChipConfig.AUTO_COLUMNS) {
-                    val chipRows = remember(items, chipCols) { items.chunked(chipCols) }
-                    val chipGap = chipMetrics.chipSpacingDp.dp
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val chipColW = ((maxWidth - chipGap * (chipCols - 1)) / chipCols).coerceAtLeast(48.dp)
-                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(chipGap)) {
-                            chipRows.forEach { rowTiles ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(chipGap, hAlign), verticalAlignment = Alignment.CenterVertically) {
-                                    rowTiles.forEach { tile -> RenderChip(tile, true, Modifier.width(chipColW)) }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp, hAlign),
-                        verticalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp)
-                    ) {
-                        items.forEach { tile -> RenderChip(tile, false) }
                     }
                 }
             } else if (isAppLibraryFoldersContainer) {
@@ -804,113 +749,6 @@ private fun ItemsWidgetAppLibraryFolderTile(
         ) {
             GridTileLabel(folderTile.label)
         }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ItemsWidgetCompactChipItem(
-    tile: ItemsWidgetTile,
-    bridge: BuiltinWidgetBridge,
-    iconShape: IconShapeOption,
-    chipMetrics: CompactChipMetrics,
-    chipShape: RoundedCornerShape,
-    chipBg: Color,
-    chipLabelStyle: TextStyle,
-    badgesByPackage: Map<String, NotificationBadgeInfo>,
-    fillLabelWeight: Boolean,
-    boundsKeyPrefix: String = "",
-    onAfterClick: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalLauncherPalette.current
-    val badgeAppearance = LocalIconBadgeAppearance.current
-    val tileBoundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
-    val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
-        tile = tile,
-        boundsKeyPrefix = boundsKeyPrefix,
-        bridge = bridge,
-        boundsHolder = tileBoundsHolder
-    )
-    val tileBadge = itemsWidgetChipBadgeInfo(tile, bridge.launcherState, badgesByPackage)
-    val isTilePinned = when (tile) {
-        is ItemsWidgetTile.AppTile -> tile.isPinned
-        is ItemsWidgetTile.ShortcutTile -> tile.isPinned
-        is ItemsWidgetTile.ContactTile -> tile.isPinned
-        else -> false
-    }
-    val isTileLinked = (tile as? ItemsWidgetTile.FolderTile)?.isLinked == true
-    val shortcutTile = tile as? ItemsWidgetTile.ShortcutTile
-    val hasShortcutOwner = shortcutTile != null && !LauncherBuiltinShortcuts.isBuiltin(shortcutTile.shortcut)
-    val shortcutOwnerIcon = if (hasShortcutOwner) {
-        bridge.appIconByPackage[shortcutTile.shortcut.packageName]
-    } else {
-        null
-    }
-    Row(
-        modifier = modifier
-            .onGloballyPositioned { coords ->
-                tileBoundsHolder.coords = coords
-                tileBoundsHolder.rootPosition = coords.positionInRoot()
-                onPositionedTile(coords.boundsInRoot())
-            }
-            .clip(chipShape)
-            .background(if (isDropHighlighted) palette.primaryContainer.copy(alpha = 0.78f) else chipBg)
-            .border(
-                width = if (isDropHighlighted) 1.5.dp else 0.75.dp,
-                color = if (isDropHighlighted) palette.primary else palette.borderSubtle,
-                shape = chipShape
-            )
-            .itemsWidgetTileClickAndDrag(
-                tileKey = "${boundsKeyPrefix}_chip_${tile.uniqueKey}",
-                tile = tile,
-                bridge = bridge,
-                boundsHolder = tileBoundsHolder,
-                onClick = {
-                    onAfterClick()
-                    triggerItemsWidgetTileClick(tile, tileBoundsHolder.rect, bridge)
-                },
-                onFallbackLongPress = {
-                    triggerItemsWidgetTileLongPress(tile, tileBoundsHolder.rect, bridge)
-                }
-            )
-            .padding(
-                start = chipMetrics.hPadStartDp.dp,
-                end = chipMetrics.hPadEndDp.dp,
-                top = chipMetrics.vPadDp.dp,
-                bottom = chipMetrics.vPadDp.dp
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CompositionLocalProvider(
-            LocalNotificationBadgesByPackage provides emptyMap(),
-            LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
-        ) {
-            ItemsWidgetTileIcon(
-                tile = tile,
-                size = chipMetrics.iconSizeDp.dp,
-                bridge = bridge,
-                iconShape = iconShape,
-                showBadges = false
-            )
-        }
-        Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
-        Text(
-            text = tile.label,
-            style = chipLabelStyle,
-            color = palette.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = fillLabelWeight)
-        )
-        CompactChipTrailingBadges(
-            chipScale = chipMetrics.sizePercent / 100f,
-            isPinned = isTilePinned,
-            notificationBadge = tileBadge,
-            isLinked = isTileLinked,
-            showShortcutOwner = hasShortcutOwner,
-            shortcutOwnerIcon = shortcutOwnerIcon
-        )
     }
 }
 

@@ -91,7 +91,7 @@ import com.anu.launcher.model.FolderPreviewStyle
 
 enum class LauncherSettingsSection(val title: String) {
     THEME("Theme & Surfaces"),
-    ICONS("Icons, Chips & Badges"),
+    ICONS("Icons & Badges"),
     HOME("Home Screen"),
     APP_DRAWER("App Drawer"),
     FOLDERS("Folders & Smart Lists"),
@@ -141,7 +141,6 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon label background", "pill backdrop text shadow"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square soft square teardrop system cookie clover burst sunny arch pentagon expressive"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
-    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Compact chip size & corner radius", "chips pill size scale roundness corners radius drawer recent"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "favourite favourites pin count link shortcut owner badge pill size scale order corner hide show"),
 
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Home columns & rows", "grid size layout density"),
@@ -280,7 +279,6 @@ private fun buildLauncherSettingsSummaries(
 
     val iconsSummary = buildString {
         append("${settings.iconSizePercent}% • ${settings.iconLabelSizeSp}sp • ${settings.iconShape.label}")
-        append(" • Chips ${settings.compactChipSizePercent}% (${settings.compactChipCornerRadiusDp}dp)")
         val hasCustomBadges = settings.iconBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
             IconBadgeType.sanitizeOrder(settings.iconBadgeOrder) != IconBadgeType.DEFAULT_ORDER ||
             settings.pinBadgeCorner != IconBadgeConfig.DEFAULT_PIN_CORNER ||

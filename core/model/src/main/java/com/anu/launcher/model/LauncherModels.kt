@@ -19,8 +19,6 @@ data class LauncherSettings(
     val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
     val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
-    val compactChipSizePercent: Int = CompactChipConfig.DEFAULT_SIZE_PERCENT,
-    val compactChipCornerRadiusDp: Int = CompactChipConfig.DEFAULT_CORNER_RADIUS_DP,
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
     val drawerKeyboardMode: DrawerKeyboardMode = DrawerKeyboardMode.SYSTEM,
     val drawerOneHandedEnabled: Boolean = false,

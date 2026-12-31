@@ -199,9 +199,8 @@ enum class ItemsWidgetSource(
 enum class ItemsWidgetStyle(
     val label: String
 ) {
-    GRID("Vertical grid"),
-    HORIZONTAL_ROW("Horizontal scroll"),
-    CHIPS("Vertical chips")
+    GRID("Vertical"),
+    HORIZONTAL_ROW("Horizontal")
 }
 
 @Serializable
@@ -402,8 +401,6 @@ data class ItemsWidgetConfig(
     val excludeHomeApps: Boolean = false,
     val excludeFolderItems: Boolean = false,
     val excludedItemTokens: List<String> = emptyList(),
-    val chipSizePercent: Int? = null,
-    val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
     val sourceMaxItems: Map<ItemsWidgetSource, Int> = emptyMap(),
     val sourceSortModes: Map<ItemsWidgetSource, ItemsWidgetSortMode> = emptyMap(),
     val sourceFolderIds: List<String> = emptyList(),
