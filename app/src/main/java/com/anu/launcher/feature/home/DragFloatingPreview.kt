@@ -280,6 +280,7 @@ fun DragFloatingPreview(
                             iconShape = iconShape
                         )
                     }
+                    is DraggedEntity.Widget, is DraggedEntity.BuiltinWidget -> Unit
                 }
             }
         }
