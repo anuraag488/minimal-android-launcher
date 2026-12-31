@@ -1146,11 +1146,12 @@ private fun WidgetResizeFloatingDoneChip(
 ) {
     val palette = LocalLauncherPalette.current
     val shape = PillShape
+    val useChipShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
     Surface(
         modifier = modifier,
         shape = shape,
         color = palette.dialogSurface,
-        shadowElevation = if (palette.isTransparentTheme) 0.dp else 6.dp
+        shadowElevation = if (useChipShadow) 6.dp else 0.dp
     ) {
         Row(
             modifier = Modifier

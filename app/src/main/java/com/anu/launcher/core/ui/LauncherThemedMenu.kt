@@ -2,6 +2,8 @@ package com.anu.launcher.core.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
+import android.view.View
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,7 +58,8 @@ private class LauncherMenuPositionProvider(
     private val preferAbove: Boolean,
     private val extraOffset: IntOffset,
     private val marginPx: Int,
-    private val gapPx: Int
+    private val gapPx: Int,
+    private val shadowPadPx: Int
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -62,33 +67,35 @@ private class LauncherMenuPositionProvider(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize
     ): IntOffset {
+        val cardWidth = (popupContentSize.width - shadowPadPx * 2).coerceAtLeast(1)
+        val cardHeight = (popupContentSize.height - shadowPadPx * 2).coerceAtLeast(1)
         val anchorCenterX = (anchorBounds.left + anchorBounds.right) / 2
-        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
-        val x = (anchorCenterX - popupContentSize.width / 2 + extraOffset.x)
-            .coerceIn(marginPx, maxX)
+        val maxCardX = (windowSize.width - cardWidth - marginPx).coerceAtLeast(marginPx)
+        val cardX = (anchorCenterX - cardWidth / 2 + extraOffset.x)
+            .coerceIn(marginPx, maxCardX)
 
-        val aboveY = anchorBounds.top - popupContentSize.height - gapPx + extraOffset.y
-        val belowY = anchorBounds.bottom + gapPx + extraOffset.y
-        val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
+        val aboveCardY = anchorBounds.top - cardHeight - gapPx + extraOffset.y
+        val belowCardY = anchorBounds.bottom + gapPx + extraOffset.y
+        val maxCardY = (windowSize.height - cardHeight - marginPx).coerceAtLeast(marginPx)
 
-        val y = if (preferAbove) {
-            if (aboveY >= marginPx) {
-                aboveY
-            } else if (belowY + popupContentSize.height <= windowSize.height - marginPx) {
-                belowY
+        val cardY = if (preferAbove) {
+            if (aboveCardY >= marginPx) {
+                aboveCardY
+            } else if (belowCardY + cardHeight <= windowSize.height - marginPx) {
+                belowCardY
             } else {
-                aboveY.coerceIn(marginPx, maxY)
+                aboveCardY.coerceIn(marginPx, maxCardY)
             }
         } else {
-            if (belowY + popupContentSize.height <= windowSize.height - marginPx) {
-                belowY
-            } else if (aboveY >= marginPx) {
-                aboveY
+            if (belowCardY + cardHeight <= windowSize.height - marginPx) {
+                belowCardY
+            } else if (aboveCardY >= marginPx) {
+                aboveCardY
             } else {
-                belowY.coerceIn(marginPx, maxY)
+                belowCardY.coerceIn(marginPx, maxCardY)
             }
         }
-        return IntOffset(x, y)
+        return IntOffset(cardX - shadowPadPx, cardY - shadowPadPx)
     }
 }
 
@@ -120,14 +127,18 @@ fun LauncherPopupMenu(
     val preferAbove = alignment == Alignment.BottomStart ||
         alignment == Alignment.BottomCenter ||
         alignment == Alignment.BottomEnd
+    val useElevationShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
+    val shadowPad = if (useElevationShadow) 12.dp else 0.dp
+    val shadowPadPx = with(density) { shadowPad.roundToPx() }
     val marginPx = with(density) { 12.dp.roundToPx() }
     val gapPx = with(density) { 6.dp.roundToPx() }
-    val positionProvider = remember(preferAbove, offset, marginPx, gapPx) {
+    val positionProvider = remember(preferAbove, offset, marginPx, gapPx, shadowPadPx) {
         LauncherMenuPositionProvider(
             preferAbove = preferAbove,
             extraOffset = offset,
             marginPx = marginPx,
-            gapPx = gapPx
+            gapPx = gapPx,
+            shadowPadPx = shadowPadPx
         )
     }
     val transitions = LocalLauncherTransitions.current
@@ -150,37 +161,50 @@ fun LauncherPopupMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
-        Surface(
-            modifier = Modifier
-                .widthIn(min = 188.dp, max = 264.dp)
-                .heightIn(max = 420.dp)
-                .graphicsLayer {
-                    val scale = 0.90f + 0.10f * scaleProgress.value
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = alphaProgress.value.coerceIn(0f, 1f)
-                    transformOrigin = TransformOrigin(0.5f, if (preferAbove) 0.95f else 0.05f)
-                },
-            shape = shape,
-            color = Color.Transparent,
-            shadowElevation = if (palette.isTransparentTheme) 0.dp else 14.dp
-        ) {
-            Column(
+        // Clear Android PopupLayout's hardcoded 8dp rectangular window elevation shadow so
+        // transparent/frosted menus stay crisp and solid menus only cast our padded Surface shadow.
+        val popupView = LocalView.current
+        SideEffect {
+            var current: View? = popupView
+            while (current != null) {
+                if (current.elevation != 0f) current.elevation = 0f
+                if (current.translationZ != 0f) current.translationZ = 0f
+                current = current.parent as? View
+            }
+        }
+        Box(modifier = Modifier.padding(shadowPad)) {
+            Surface(
                 modifier = Modifier
-                    .wallpaperBlurBackdrop(shape = shape, ignoreParentBlur = true)
-                    .frostedGlassSurface(
-                        palette = palette,
-                        shape = shape,
-                        surfaceColor = palette.dialogSurface,
-                        borderWidth = 1.dp,
-                        elevatedSheen = true
-                    )
-                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
-                    .padding(vertical = 6.dp)
+                    .widthIn(min = 188.dp, max = 264.dp)
+                    .heightIn(max = 420.dp)
+                    .graphicsLayer {
+                        val scale = 0.90f + 0.10f * scaleProgress.value
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = alphaProgress.value.coerceIn(0f, 1f)
+                        transformOrigin = TransformOrigin(0.5f, if (preferAbove) 0.95f else 0.05f)
+                    },
+                shape = shape,
+                color = if (useElevationShadow) palette.dialogSurface else Color.Transparent,
+                shadowElevation = if (useElevationShadow) 8.dp else 0.dp
             ) {
-                ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                    com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
-                        content()
+                Column(
+                    modifier = Modifier
+                        .wallpaperBlurBackdrop(shape = shape, ignoreParentBlur = true)
+                        .frostedGlassSurface(
+                            palette = palette,
+                            shape = shape,
+                            surfaceColor = palette.dialogSurface,
+                            borderWidth = 1.dp,
+                            elevatedSheen = true
+                        )
+                        .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
+                        .padding(vertical = 6.dp)
+                ) {
+                    ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
+                        com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
+                            content()
+                        }
                     }
                 }
             }

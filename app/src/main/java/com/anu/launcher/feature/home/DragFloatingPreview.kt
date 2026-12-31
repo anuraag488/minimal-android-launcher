@@ -159,6 +159,7 @@ fun DragFloatingPreview(
                     ic to entity.type.defaultTitle
                 }
             }
+            val usePreviewShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f && !isDangerHover
             Surface(
                 modifier = Modifier.graphicsLayer {
                     scaleX = liftScaleState.value
@@ -166,8 +167,8 @@ fun DragFloatingPreview(
                     alpha = if (isDangerHover) 0.78f else 0.94f
                 },
                 shape = previewShape,
-                color = palette.dialogSurface.copy(alpha = 0.94f),
-                shadowElevation = if (palette.isTransparentTheme) 0.dp else 14.dp
+                color = if (usePreviewShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.94f),
+                shadowElevation = if (usePreviewShadow) 14.dp else 0.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -190,6 +191,8 @@ fun DragFloatingPreview(
         } else {
             val iconSize = 56.dp
             val shaped = remember(iconShape) { iconComposeShape(iconShape) }
+            val useDragIconShadow = entity !is DraggedEntity.Folder ||
+                (!palette.isTransparentTheme && palette.folderIconSurface.alpha >= 0.99f)
             Box(
                 modifier = Modifier
                     .graphicsLayer {
@@ -197,7 +200,13 @@ fun DragFloatingPreview(
                         scaleY = liftScaleState.value
                         alpha = if (isDangerHover) 0.72f else 0.98f
                     }
-                    .shadow(elevation = 14.dp, shape = shaped, clip = false),
+                    .then(
+                        if (useDragIconShadow) {
+                            Modifier.shadow(elevation = 14.dp, shape = shaped, clip = false)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 when (entity) {

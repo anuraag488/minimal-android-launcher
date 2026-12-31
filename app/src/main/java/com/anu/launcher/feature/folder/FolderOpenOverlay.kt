@@ -483,14 +483,15 @@ fun FolderOpenOverlay(
         maxPopupHeightFraction = folderPopupHeightFraction,
         onDismiss = onDismiss
     ) { popupModifier ->
+        val useElevationShadow = !overlayPalette.isTransparentTheme && overlayPalette.dialogSurface.alpha >= 0.99f
         Surface(
             modifier = popupModifier
                 .fillMaxWidth()
                 .heightIn(max = folderPopupMaxHeightDp)
                 .onGloballyPositioned { folderPopupBoundsHolder.rect = it.boundsInRoot() },
             shape = folderPopupShape,
-            color = Color.Transparent,
-            shadowElevation = if (overlayPalette.isTransparentTheme) 0.dp else 16.dp
+            color = if (useElevationShadow) overlayPalette.dialogSurface else Color.Transparent,
+            shadowElevation = if (useElevationShadow) 16.dp else 0.dp
         ) {
             val folderHasWallpaperBlur = LocalWallpaperBlurRenderState.current.isEnabled
             ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {

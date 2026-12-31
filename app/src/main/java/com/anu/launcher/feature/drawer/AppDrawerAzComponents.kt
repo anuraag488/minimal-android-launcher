@@ -365,11 +365,12 @@ internal fun DrawerAzPadOverlay(
             ) {
                 @Composable
                 fun PadGridCard() {
+                    val usePadShadow = !palette.isTransparentTheme && padSurfaceColor.alpha >= 0.99f
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = padShape,
-                        color = Color.Transparent,
-                        shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
+                        color = if (usePadShadow) padSurfaceColor else Color.Transparent,
+                        shadowElevation = if (usePadShadow) 16.dp else 0.dp
                     ) {
                         BoxWithConstraints(
                             modifier = Modifier
@@ -536,10 +537,12 @@ private fun AzPadStatusPill(
     val isLetterHovered = hoveredLabel != null && !isAllHovered
     val pillShape = PillShape
 
+    val pillColor = if (isLetterHovered || isAllHovered) palette.primaryContainer else padSurfaceColor
+    val usePillShadow = !palette.isTransparentTheme && pillColor.alpha >= 0.99f
     Surface(
         shape = pillShape,
-        color = if (isLetterHovered || isAllHovered) palette.primaryContainer else padSurfaceColor,
-        shadowElevation = if (palette.isTransparentTheme) 0.dp else 8.dp,
+        color = pillColor,
+        shadowElevation = if (usePillShadow) 8.dp else 0.dp,
         modifier = Modifier.height(34.dp)
     ) {
         Box(

@@ -142,11 +142,12 @@ internal fun BoxScope.FreeformEditToolbar(
     }
 
     val barShape = MaterialTheme.shapes.large
+    val useBarShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
     Surface(
         modifier = containerModifier.fillMaxWidth(),
         shape = barShape,
-        color = palette.dialogSurface.copy(alpha = 0.96f),
-        shadowElevation = if (palette.isTransparentTheme) 0.dp else 10.dp
+        color = if (useBarShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.96f),
+        shadowElevation = if (useBarShadow) 10.dp else 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -711,6 +712,7 @@ internal fun BoxScope.ResizeModeBanner(
 ) {
     val palette = LocalLauncherPalette.current
     val barShape = MaterialTheme.shapes.large
+    val useBarShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
     Surface(
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -718,8 +720,8 @@ internal fun BoxScope.ResizeModeBanner(
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .fillMaxWidth(),
         shape = barShape,
-        color = palette.dialogSurface.copy(alpha = 0.96f),
-        shadowElevation = if (palette.isTransparentTheme) 0.dp else 10.dp
+        color = if (useBarShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.96f),
+        shadowElevation = if (useBarShadow) 10.dp else 0.dp
     ) {
         Row(
             modifier = Modifier

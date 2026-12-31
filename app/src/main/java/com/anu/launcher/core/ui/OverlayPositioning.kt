@@ -257,6 +257,7 @@ internal fun LauncherBottomSheetDialog(
             contentAlignment = Alignment.BottomCenter
         ) {
             val maxSheetHeight = maxHeight.coerceAtLeast(180.dp)
+            val useElevationShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -272,8 +273,8 @@ internal fun LauncherBottomSheetDialog(
                         onClick = {}
                     ),
                 shape = sheetShape,
-                color = Color.Transparent,
-                shadowElevation = if (palette.isTransparentTheme) 0.dp else 18.dp
+                color = if (useElevationShadow) palette.dialogSurface else Color.Transparent,
+                shadowElevation = if (useElevationShadow) 18.dp else 0.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -353,6 +354,7 @@ internal fun LauncherCenteredDialog(
                 .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
             contentAlignment = Alignment.Center
         ) {
+            val useElevationShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
             Surface(
                 modifier = Modifier
                     .fillMaxWidth(widthFraction)
@@ -364,8 +366,8 @@ internal fun LauncherCenteredDialog(
                         onClick = {}
                     ),
                 shape = dialogShape,
-                color = Color.Transparent,
-                shadowElevation = if (palette.isTransparentTheme) 0.dp else shadowElevation
+                color = if (useElevationShadow) palette.dialogSurface else Color.Transparent,
+                shadowElevation = if (useElevationShadow) shadowElevation else 0.dp
             ) {
                 ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
                     com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
@@ -424,11 +426,12 @@ internal fun AnchoredFrostedPopupCard(
         maxPopupHeightFraction = maxPopupHeightFraction,
         onDismiss = onDismiss
     ) { popupModifier ->
+        val useElevationShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
         Surface(
             modifier = popupModifier.fillMaxWidth(),
             shape = popupShape,
-            color = Color.Transparent,
-            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
+            color = if (useElevationShadow) palette.dialogSurface else Color.Transparent,
+            shadowElevation = if (useElevationShadow) 16.dp else 0.dp
         ) {
             ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
                 com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
