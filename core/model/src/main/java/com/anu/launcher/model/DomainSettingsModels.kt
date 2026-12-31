@@ -59,7 +59,8 @@ data class WeatherConfigSettings(
 data class IconStyleSettings(
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     val reshapeLegacyIcons: Boolean = true,
-    val normalizeIconSizes: Boolean = true
+    val normalizeIconSizes: Boolean = true,
+    val iconRenderDp: Int = IconAppearanceConfig.BASE_RENDER_ICON_DP
 )
 
 @Immutable
@@ -154,7 +155,8 @@ val LauncherSettings.iconStyleSettings: IconStyleSettings
     get() = IconStyleSettings(
         iconShape = iconShape,
         reshapeLegacyIcons = reshapeLegacyIcons,
-        normalizeIconSizes = normalizeIconSizes
+        normalizeIconSizes = normalizeIconSizes,
+        iconRenderDp = IconAppearanceConfig.resolveRenderTargetDp(iconSizePercent)
     )
 
 val LauncherSettings.systemBarSettings: SystemBarSettings

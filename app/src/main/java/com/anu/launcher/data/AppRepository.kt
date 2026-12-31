@@ -15,6 +15,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppShortcutItem
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
+import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.PinnedShortcut
 import kotlinx.coroutines.Dispatchers
@@ -112,19 +113,32 @@ object AppRepository {
         }.getOrDefault(Triple(0L, 0L, 0L))
     }
 
+    internal fun resolveIconRenderSizePx(
+        context: Context,
+        iconRenderDp: Int = IconAppearanceConfig.BASE_RENDER_ICON_DP
+    ): Int {
+        val safeDp = iconRenderDp.coerceIn(
+            IconAppearanceConfig.MIN_RENDER_ICON_DP,
+            IconAppearanceConfig.MAX_RENDER_ICON_DP
+        )
+        val rawPx = (safeDp * context.resources.displayMetrics.density).toInt()
+        val alignedPx = ((rawPx + 4) / 8) * 8
+        return alignedPx.coerceIn(72, 192)
+    }
+
     suspend fun loadLaunchableApps(
         context: Context,
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
         reshapeLegacyIcons: Boolean = false,
-        normalizeIconSizes: Boolean = true
+        normalizeIconSizes: Boolean = true,
+        iconRenderDp: Int = IconAppearanceConfig.BASE_RENDER_ICON_DP
     ): List<AppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val launcherApps = context.getSystemService(LauncherApps::class.java)
         val userManager = context.getSystemService(UserManager::class.java)
         val selfPackage = context.packageName
         val densityDpi = context.resources.displayMetrics.densityDpi
-        // Render up to 192px so scaled icons remain sharp while cutting bitmap RAM by ~64%
-        val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
+        val iconSizePx = resolveIconRenderSizePx(context, iconRenderDp)
         val styleKey = AppIconStyleKey(
             iconShape = iconShape,
             reshapeLegacyIcons = reshapeLegacyIcons,
@@ -367,6 +381,7 @@ object AppRepository {
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
         reshapeLegacyIcons: Boolean = false,
         normalizeIconSizes: Boolean = true,
+        iconRenderDp: Int = IconAppearanceConfig.BASE_RENDER_ICON_DP,
         userSerialNumber: Long = -1L,
         changedComponents: Set<String>? = null,
         existingPackageApps: List<AppInfo> = emptyList()
@@ -493,7 +508,7 @@ object AppRepository {
             return@withContext null
         }
 
-        val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
+        val iconSizePx = resolveIconRenderSizePx(context, iconRenderDp)
         val styleKey = AppIconStyleKey(
             iconShape = iconShape,
             reshapeLegacyIcons = reshapeLegacyIcons,
@@ -641,13 +656,15 @@ object AppRepository {
         shortcuts: Map<String, PinnedShortcut>,
         iconShape: IconShapeOption,
         reshapeLegacyIcons: Boolean,
-        normalizeIconSizes: Boolean = true
+        normalizeIconSizes: Boolean = true,
+        iconRenderDp: Int = IconAppearanceConfig.BASE_RENDER_ICON_DP
     ): Map<String, ImageBitmap?> = AppShortcutRepository.loadPinnedShortcutIcons(
         context = context,
         shortcuts = shortcuts,
         iconShape = iconShape,
         reshapeLegacyIcons = reshapeLegacyIcons,
-        normalizeIconSizes = normalizeIconSizes
+        normalizeIconSizes = normalizeIconSizes,
+        iconRenderDp = iconRenderDp
     )
 
     suspend fun loadAllAvailableAppShortcuts(

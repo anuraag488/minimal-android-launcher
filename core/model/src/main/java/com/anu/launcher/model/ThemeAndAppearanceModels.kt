@@ -622,6 +622,23 @@ object IconAppearanceConfig {
     const val MIN_LABEL_SIZE_SP = 8
     const val MAX_LABEL_SIZE_SP = 18
     const val LABEL_SIZE_STEP_SP = 1
+
+    const val BASE_RENDER_ICON_DP = 48
+    const val MIN_RENDER_ICON_DP = 40
+    const val MAX_RENDER_ICON_DP = 72
+    const val RENDER_ICON_DP_STEP = 8
+
+    /**
+     * Quantized dp render target derived from [iconSizePercent] so icon bitmaps match
+     * on-screen display size without thrashing cache invalidation on 5% slider steps.
+     */
+    fun resolveRenderTargetDp(iconSizePercent: Int): Int {
+        val clamped = iconSizePercent.coerceIn(MIN_SIZE_PERCENT, MAX_SIZE_PERCENT)
+        val rawDp = (BASE_RENDER_ICON_DP * (clamped / 100f))
+            .coerceIn(MIN_RENDER_ICON_DP.toFloat(), MAX_RENDER_ICON_DP.toFloat())
+        val quantized = (((rawDp + RENDER_ICON_DP_STEP / 2f).toInt()) / RENDER_ICON_DP_STEP) * RENDER_ICON_DP_STEP
+        return quantized.coerceIn(MIN_RENDER_ICON_DP, MAX_RENDER_ICON_DP)
+    }
 }
 
 @Serializable

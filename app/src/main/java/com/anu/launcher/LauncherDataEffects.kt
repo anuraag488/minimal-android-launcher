@@ -382,6 +382,7 @@ private fun LauncherPackageAndAppSyncEffects(
                                 iconShape = activeIconStyle.iconShape,
                                 reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
                                 normalizeIconSizes = activeIconStyle.normalizeIconSizes,
+                                iconRenderDp = activeIconStyle.iconRenderDp,
                                 userSerialNumber = userSerial,
                                 changedComponents = null,
                                 existingPackageApps = existingForPkg
@@ -411,6 +412,7 @@ private fun LauncherPackageAndAppSyncEffects(
                                 iconShape = activeIconStyle.iconShape,
                                 reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
                                 normalizeIconSizes = activeIconStyle.normalizeIconSizes,
+                                iconRenderDp = activeIconStyle.iconRenderDp,
                                 userSerialNumber = userSerial,
                                 changedComponents = safeEvent.components,
                                 existingPackageApps = existingForPkg
@@ -455,7 +457,8 @@ private fun LauncherPackageAndAppSyncEffects(
                         shortcuts = latestShortcuts,
                         iconShape = activeIconStyle.iconShape,
                         reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
-                        normalizeIconSizes = activeIconStyle.normalizeIconSizes
+                        normalizeIconSizes = activeIconStyle.normalizeIconSizes,
+                        iconRenderDp = activeIconStyle.iconRenderDp
                     )
                     ui.shortcutIcons = reloadedIcons
                     LauncherContainer.from(appCtx).updateShortcutIcons(
@@ -485,21 +488,22 @@ private fun LauncherPackageAndAppSyncEffects(
         ui.refreshTrigger,
         iconStyle
     ) {
-        if (ui.refreshTrigger > 0) {
+        if (ui.refreshTrigger > 0 || ui.allApps.isNotEmpty()) {
             delay(150L)
         }
         val loadedApps = AppRepository.loadLaunchableApps(
             context = appCtx,
             iconShape = iconStyle.iconShape,
             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-            normalizeIconSizes = iconStyle.normalizeIconSizes
+            normalizeIconSizes = iconStyle.normalizeIconSizes,
+            iconRenderDp = iconStyle.iconRenderDp
         )
         ui.allApps = loadedApps
         LauncherContainer.from(appCtx).updateInstalledApps(loadedApps, iconStyle)
         stateHolder.reconcileInstalledApps(loadedApps)
         LauncherLogger.d(
             "LauncherData",
-            "Loaded ${loadedApps.size} apps (shape=${iconStyle.iconShape.storageKey} reshape=${iconStyle.reshapeLegacyIcons} norm=${iconStyle.normalizeIconSizes})"
+            "Loaded ${loadedApps.size} apps (shape=${iconStyle.iconShape.storageKey} reshape=${iconStyle.reshapeLegacyIcons} norm=${iconStyle.normalizeIconSizes} renderDp=${iconStyle.iconRenderDp})"
         )
     }
 
@@ -514,7 +518,8 @@ private fun LauncherPackageAndAppSyncEffects(
             shortcuts = pinnedShortcuts,
             iconShape = iconStyle.iconShape,
             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-            normalizeIconSizes = iconStyle.normalizeIconSizes
+            normalizeIconSizes = iconStyle.normalizeIconSizes,
+            iconRenderDp = iconStyle.iconRenderDp
         )
         ui.shortcutIcons = loadedShortcutIcons
         LauncherContainer.from(appCtx).updateShortcutIcons(

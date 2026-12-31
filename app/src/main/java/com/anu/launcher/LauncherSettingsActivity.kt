@@ -61,6 +61,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class LauncherSettingsActivity : ComponentActivity() {
@@ -254,11 +255,15 @@ class LauncherSettingsActivity : ComponentActivity() {
             if (showThemeEditor) return@LaunchedEffect
             val snap = container.installedAppsFlow.value
             if (snap.apps.isEmpty() || snap.iconStyle != iconStyle) {
+                if (snap.apps.isNotEmpty()) {
+                    delay(220L)
+                }
                 val loaded = AppRepository.loadLaunchableApps(
                     context = applicationContext,
                     iconShape = iconStyle.iconShape,
                     reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-                    normalizeIconSizes = iconStyle.normalizeIconSizes
+                    normalizeIconSizes = iconStyle.normalizeIconSizes,
+                    iconRenderDp = iconStyle.iconRenderDp
                 )
                 container.updateInstalledApps(loaded, iconStyle)
             }
@@ -269,12 +274,16 @@ class LauncherSettingsActivity : ComponentActivity() {
             if (shortcuts.isEmpty()) return@LaunchedEffect
             val snap = container.shortcutIconsFlow.value
             if (snap.iconStyle != iconStyle || snap.shortcutKeys != shortcuts.keys) {
+                if (snap.icons.isNotEmpty()) {
+                    delay(220L)
+                }
                 val loaded = AppRepository.loadPinnedShortcutIcons(
                     context = applicationContext,
                     shortcuts = shortcuts,
                     iconShape = iconStyle.iconShape,
                     reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-                    normalizeIconSizes = iconStyle.normalizeIconSizes
+                    normalizeIconSizes = iconStyle.normalizeIconSizes,
+                    iconRenderDp = iconStyle.iconRenderDp
                 )
                 container.updateShortcutIcons(loaded, shortcuts.keys, iconStyle)
             }

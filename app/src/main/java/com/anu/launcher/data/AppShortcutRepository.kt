@@ -30,6 +30,7 @@ import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.AppShortcutItem
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
+import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
@@ -637,12 +638,13 @@ internal object AppShortcutRepository {
         shortcuts: Map<String, PinnedShortcut>,
         iconShape: IconShapeOption,
         reshapeLegacyIcons: Boolean,
-        normalizeIconSizes: Boolean = true
+        normalizeIconSizes: Boolean = true,
+        iconRenderDp: Int = IconAppearanceConfig.BASE_RENDER_ICON_DP
     ): Map<String, ImageBitmap?> = withContext(Dispatchers.IO) {
         if (shortcuts.isEmpty()) return@withContext emptyMap()
 
         val densityDpi = context.resources.displayMetrics.densityDpi
-        val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
+        val iconSizePx = AppRepository.resolveIconRenderSizePx(context, iconRenderDp)
         val systemMaskSig = if (iconShape == IconShapeOption.SYSTEM) AppRepository.readSystemIconMaskSignature() else ""
         val styleSuffix = "${iconShape.storageKey}|$reshapeLegacyIcons|$normalizeIconSizes|$iconSizePx|$systemMaskSig"
 
