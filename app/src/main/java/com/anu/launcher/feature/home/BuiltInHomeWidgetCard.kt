@@ -110,6 +110,7 @@ fun BuiltInHomeWidgetCard(
     azPadRows: List<List<DrawerAzPadCell>> = emptyList(),
     isResizing: Boolean,
     showOutlineHighlight: Boolean = false,
+    onTapSelectForResize: (() -> Unit)? = null,
     isOnScrollableHomePage: Boolean = false,
     showCloseButton: Boolean = true,
     closeButtonOnLeft: Boolean = false,
@@ -223,7 +224,8 @@ fun BuiltInHomeWidgetCard(
                 outerPad = effectivePadDp,
                 cornerRadius = effectiveCornerRadiusDp,
                 label = guideLabel,
-                centerLabel = item.type == BuiltinWidgetType.EMPTY
+                centerLabel = item.type == BuiltinWidgetType.EMPTY,
+                onClick = onTapSelectForResize
             )
         }
 

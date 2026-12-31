@@ -177,7 +177,17 @@ internal fun rememberLauncherCommandDispatcher(
                     }
                 }
 
-                LauncherCommand.FinishResizeWidget -> ui.resizingWidgetId = null
+                is LauncherCommand.SelectResizeItem -> {
+                    if (!latestHomeGridLockedForDispatch) {
+                        ui.activeContextMenu = null
+                        ui.isResizeModeActive = true
+                        ui.resizingWidgetId = cmd.itemId
+                    }
+                }
+                LauncherCommand.FinishResizeWidget -> {
+                    ui.resizingWidgetId = null
+                    ui.isResizeModeActive = false
+                }
                 is LauncherCommand.RebindHomeWidget -> {
                     cmd.widget.providerComponent?.let { comp ->
                         callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(cmd.widget.id))

@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
@@ -163,32 +164,45 @@ internal fun BoxScope.FreeformEditToolbar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(PillShape)
+                        .clip(MaterialTheme.shapes.medium)
                         .background(
                             if (showManualEditor) palette.primaryContainer else palette.cardSurfaceSubtle
                         )
                         .border(
                             width = 0.75.dp,
                             color = if (showManualEditor) palette.primary else palette.borderSubtle,
-                            shape = PillShape
+                            shape = MaterialTheme.shapes.medium
                         )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (showManualEditor) focusManager.clearFocus()
                             showManualEditor = !showManualEditor
                         }
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Text(
-                        text = "X ${xPct}% • Y ${yInt}dp • $sizeSummary",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (showManualEditor) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = "X ${xPct}% • Y ${yInt}dp",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 13.sp,
+                            color = if (showManualEditor) palette.onPrimaryContainer else palette.textPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = sizeSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 13.sp,
+                            color = if (showManualEditor) palette.onPrimaryContainer.copy(alpha = 0.85f) else palette.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 ToolbarIconBtn(
                     iconRes = R.drawable.ic_undo,
@@ -685,5 +699,73 @@ private fun NudgeChip(
             fontWeight = FontWeight.SemiBold,
             color = if (isPressed) palette.onPrimaryContainer else palette.textPrimary
         )
+    }
+}
+
+/**
+ * Compact banner shown when global Resize Mode is active without a specific item selected yet.
+ */
+@Composable
+internal fun BoxScope.ResizeModeBanner(
+    onDone: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val barShape = MaterialTheme.shapes.large
+    Surface(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .fillMaxWidth(),
+        shape = barShape,
+        color = palette.dialogSurface.copy(alpha = 0.96f),
+        shadowElevation = if (palette.isTransparentTheme) 0.dp else 10.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, palette.borderSubtle, barShape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_resize),
+                contentDescription = null,
+                tint = palette.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = "Resize mode • Tap any item to edit",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Row(
+                modifier = Modifier
+                    .clip(PillShape)
+                    .background(palette.primary)
+                    .clickable(onClick = onDone)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = "Exit resize mode",
+                    tint = palette.onPrimary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "Done",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.onPrimary
+                )
+            }
+        }
     }
 }

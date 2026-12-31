@@ -107,6 +107,7 @@ fun HomeScreen(
     val allApps = data.allApps
     val appsByKey = data.appsByKey
     val resizingWidgetId = drag.resizingWidgetId
+    val isResizeModeActive = drag.isResizeModeActive
     val draggedHomeItemId = drag.draggedHomeItemId
     val hoverTarget = drag.hoverTarget
     val isDropTargetActive = drag.isDropTargetActive
@@ -246,12 +247,12 @@ fun HomeScreen(
                     onTap = {
                         keyboardController?.hide()
                         focusManager.clearFocus()
-                        if (resizingWidgetId != null) {
+                        if (resizingWidgetId != null || isResizeModeActive) {
                             dispatch(LauncherCommand.FinishResizeWidget)
                         }
                     },
                     onLongPress = {
-                        if (resizingWidgetId != null) {
+                        if (resizingWidgetId != null || isResizeModeActive) {
                             dispatch(LauncherCommand.FinishResizeWidget)
                         } else if (!isDragActive) {
                             latestOnLongPressEmpty()
@@ -354,9 +355,10 @@ fun HomeScreen(
                 return HomePlacedItemDragState(
                     isResizing = resizingWidgetId == item.id,
                     anyWidgetResizing = resizingWidgetId != null,
+                    isResizeModeActive = isResizeModeActive,
                     isBeingDragged = draggedHomeItemId == item.id,
                     isMergeHighlighted = mergeHit,
-                    showOtherWidgetGuides = resizingWidgetId != null || isDragActive || drag.highlightWidgetBorders
+                    showOtherWidgetGuides = resizingWidgetId != null || isDragActive || isResizeModeActive
                 )
             }
             Box(
@@ -548,6 +550,7 @@ fun HomeScreen(
                         val gridViewportHeightDp = maxHeight
                         val showEditBuffer = !state.settings.lockLayoutEditing && (
                             (isDropTargetActive && isCurrentPage) ||
+                                (isResizeModeActive && isCurrentPage) ||
                                 (resizingWidgetId != null && page.items.any { it.id == resizingWidgetId })
                             )
                         val pageWidthDp = maxWidth

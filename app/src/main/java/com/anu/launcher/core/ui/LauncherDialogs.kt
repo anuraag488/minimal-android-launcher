@@ -244,7 +244,7 @@ fun HomeBackgroundMenuDialog(
     isVerticalScrollEnabled: Boolean = false,
     isRemovePaddingEnabled: Boolean = false,
     isOverlapEnabled: Boolean = false,
-    isHighlightWidgetBordersEnabled: Boolean = false,
+    isResizeModeActive: Boolean = false,
     isEditLocked: Boolean = false,
     onDismiss: () -> Unit,
     onAddItem: () -> Unit,
@@ -256,7 +256,7 @@ fun HomeBackgroundMenuDialog(
     onToggleVerticalScroll: (Boolean) -> Unit = {},
     onToggleRemovePadding: (Boolean) -> Unit = {},
     onToggleAllowOverlapping: (Boolean) -> Unit = {},
-    onToggleHighlightWidgetBorders: (Boolean) -> Unit = {},
+    onToggleResizeMode: () -> Unit = {},
     onToggleLockLayoutEditing: (Boolean) -> Unit = {},
     onRemoveCurrentPage: () -> Unit,
     onChangeWallpaper: () -> Unit,
@@ -377,16 +377,14 @@ fun HomeBackgroundMenuDialog(
                             onDismiss()
                         }
                     )
-                    HomeMenuToggleRow(
+                    ActionMenuRow(
                         iconRes = R.drawable.ic_resize,
-                        title = "Highlight widget borders",
-                        subtitle = "Show dashed outlines on Empty & borderless widgets (press Back to clear)",
-                        checked = isHighlightWidgetBordersEnabled,
-                        onCheckedChange = { enabled ->
-                            onToggleHighlightWidgetBorders(enabled)
-                            onDismiss()
-                        }
-                    )
+                        label = if (isResizeModeActive) "Exit resize mode" else "Enter resize mode",
+                        tint = menuPalette.primary
+                    ) {
+                        onDismiss()
+                        onToggleResizeMode()
+                    }
                     if (pageCount > 1) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_delete,

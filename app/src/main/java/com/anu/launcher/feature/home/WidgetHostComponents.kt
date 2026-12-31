@@ -341,6 +341,7 @@ fun GridWidgetCard(
     appWidgetManager: AppWidgetManager,
     isResizing: Boolean,
     showOutlineHighlight: Boolean = false,
+    onTapSelectForResize: (() -> Unit)? = null,
     paddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     suppressLongPress: () -> Boolean = { false },
     onLongPressWidget: () -> Unit,
@@ -448,7 +449,8 @@ fun GridWidgetCard(
             WidgetGuideOutlineOverlay(
                 outerPad = outerPad,
                 cornerRadius = guideCornerRadiusDp,
-                label = null
+                label = null,
+                onClick = onTapSelectForResize
             )
         }
 
@@ -1192,15 +1194,26 @@ internal fun WidgetGuideOutlineOverlay(
     outerPad: Dp,
     cornerRadius: Dp,
     label: String? = null,
-    centerLabel: Boolean = false
+    centerLabel: Boolean = false,
+    onClick: (() -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val outlineColor = palette.primary.copy(alpha = 0.72f)
     val fillColor = palette.primary.copy(alpha = if (centerLabel) 0.08f else 0.04f)
+    val clickShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(outerPad)
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(clickShape)
+                        .clickable(onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokePx = 1.5.dp.toPx()

@@ -200,7 +200,7 @@ internal class LauncherUiState {
     var drawerFilterMode by mutableStateOf(DrawerFilterMode.ALL)
     var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
-    var highlightWidgetBorders by mutableStateOf(false)
+    var isResizeModeActive by mutableStateOf(false)
 
     var activeContextMenu by mutableStateOf<ContextMenuTarget?>(null)
     val activeAppMenuTarget: AppMenuTarget?
@@ -326,6 +326,7 @@ internal class LauncherUiState {
         hasGlassBackdropOverlay ||
             activeDrag != null ||
             resizingWidgetId != null ||
+            isResizeModeActive ||
             activeContextMenu != null ||
             pendingReorderFolderId != null
 
@@ -336,6 +337,7 @@ internal class LauncherUiState {
         isPagesOverviewOpen = false
         activePopupWidgetShortcutId = null
         resizingWidgetId = null
+        isResizeModeActive = false
         activeWidgetAzPadOverlay = null
         pendingReorderFolderId = null
         activeDialogs = emptyList()

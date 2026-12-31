@@ -42,7 +42,7 @@ data class HomeScreenDragState(
     val hoverTarget: HoverTarget?,
     val isDropTargetActive: Boolean,
     val isDragActive: Boolean,
-    val highlightWidgetBorders: Boolean = false,
+    val isResizeModeActive: Boolean = false,
     val getDragPositionY: () -> Float? = { null }
 )
 

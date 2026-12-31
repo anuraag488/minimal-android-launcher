@@ -136,7 +136,7 @@ internal fun LauncherBackHandler(
             }
             scrolledWidgetAction != null -> scrolledWidgetAction()
             scrolledVerticalPageAction != null -> scrolledVerticalPageAction()
-            ui.highlightWidgetBorders -> ui.highlightWidgetBorders = false
+            ui.isResizeModeActive -> ui.isResizeModeActive = false
             pagerState.currentPage != launcherState.safePrimaryPageIndex -> scope.launch {
                 pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex)
             }

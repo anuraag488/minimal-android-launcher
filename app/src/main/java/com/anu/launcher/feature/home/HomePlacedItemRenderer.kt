@@ -78,6 +78,7 @@ private fun resolveFreeformIconSize(
 internal data class HomePlacedItemDragState(
     val isResizing: Boolean,
     val anyWidgetResizing: Boolean,
+    val isResizeModeActive: Boolean = false,
     val isBeingDragged: Boolean,
     val isMergeHighlighted: Boolean,
     val showOtherWidgetGuides: Boolean
@@ -152,6 +153,7 @@ internal fun HomePlacedItem(
         val showOtherWidgetGuides = itemDrag.showOtherWidgetGuides
         val isBeingDragged = itemDrag.isBeingDragged
         val anyWidgetResizing = itemDrag.anyWidgetResizing
+        val isResizeModeActive = itemDrag.isResizeModeActive
         val resizeMaxBottomDp = if (metrics.effectiveVerticalScroll && !item.pinMode.isPinned) {
             FreeformConfig.MAX_CANVAS_HEIGHT_DP
         } else {
@@ -174,8 +176,11 @@ internal fun HomePlacedItem(
             onCommitFreeformResizeHistory(item.id, beforeBounds)
         }
         val pageRemovePadding = state.pages.getOrNull(pageIndex)?.removePadding == true
-        fun dispatchOrFinishResize(cmd: LauncherCommand) =
-            dispatch(if (anyWidgetResizing) LauncherCommand.FinishResizeWidget else cmd)
+        fun dispatchOrFinishResize(cmd: LauncherCommand) = when {
+            isResizeModeActive -> dispatch(LauncherCommand.SelectResizeItem(item.id))
+            anyWidgetResizing -> dispatch(LauncherCommand.FinishResizeWidget)
+            else -> dispatch(cmd)
+        }
         fun resolveWidgetPaddingDp(removePadding: Boolean?): Int = when (removePadding) {
             true -> 0
             false -> state.settings.widgetPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
@@ -196,6 +201,7 @@ internal fun HomePlacedItem(
                         appWidgetManager = appWidgetManager,
                         isResizing = isWidgetResizing,
                         showOutlineHighlight = showOtherWidgetGuides && !isWidgetResizing && !isBeingDragged,
+                        onTapSelectForResize = if (isResizeModeActive && !isWidgetResizing && !isBeingDragged) ({ dispatch(LauncherCommand.SelectResizeItem(item.id)) }) else null,
                         paddingDp = resolveWidgetPaddingDp(item.removePadding),
                         suppressLongPress = isPageWidgetLongPressSuppressed,
                         onLongPressWidget = {
@@ -242,6 +248,7 @@ internal fun HomePlacedItem(
                         azPadRows = data.dockAzPadRows,
                         isResizing = isWidgetResizing,
                         showOutlineHighlight = showOtherWidgetGuides && !isWidgetResizing && !isBeingDragged,
+                        onTapSelectForResize = if (isResizeModeActive && !isWidgetResizing && !isBeingDragged) ({ dispatch(LauncherCommand.SelectResizeItem(item.id)) }) else null,
                         isOnScrollableHomePage = metrics.effectiveVerticalScroll,
                         showCloseButton = state.settings.showNotificationCloseButton,
                         closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
@@ -288,6 +295,13 @@ internal fun HomePlacedItem(
                             AppIconImage(app = app, size = itemIconSize, iconShape = iconShape, showNotificationBadge = true)
                             Spacer(modifier = Modifier.height(tileLabelGap))
                             GridTileLabel(app.label, onWallpaper = true)
+                        }
+                        if (!isAppResizing && isResizeModeActive && !isBeingDragged) {
+                            WidgetGuideOutlineOverlay(
+                                outerPad = 2.dp,
+                                cornerRadius = 12.dp,
+                                onClick = { dispatch(LauncherCommand.SelectResizeItem(item.id)) }
+                            )
                         }
                         if (isAppResizing) {
                             Box(
@@ -474,6 +488,13 @@ internal fun HomePlacedItem(
                                 GridTileLabel(folder.name, onWallpaper = true)
                             }
                         }
+                        if (!isFolderResizing && isResizeModeActive && !isBeingDragged) {
+                            WidgetGuideOutlineOverlay(
+                                outerPad = 2.dp,
+                                cornerRadius = 14.dp,
+                                onClick = { dispatch(LauncherCommand.SelectResizeItem(item.id)) }
+                            )
+                        }
                         if (isFolderResizing) {
                             Box(
                                 modifier = Modifier
@@ -546,6 +567,13 @@ internal fun HomePlacedItem(
                             Spacer(modifier = Modifier.height(tileLabelGap))
                             GridTileLabel(sc.label, onWallpaper = true)
                         }
+                        if (!isShortcutResizing && isResizeModeActive && !isBeingDragged) {
+                            WidgetGuideOutlineOverlay(
+                                outerPad = 2.dp,
+                                cornerRadius = 12.dp,
+                                onClick = { dispatch(LauncherCommand.SelectResizeItem(item.id)) }
+                            )
+                        }
                         if (isShortcutResizing) {
                             Box(
                                 modifier = Modifier
@@ -615,6 +643,13 @@ internal fun HomePlacedItem(
                             )
                             Spacer(modifier = Modifier.height(tileLabelGap))
                             GridTileLabel(contact.displayName, onWallpaper = true)
+                        }
+                        if (!isContactResizing && isResizeModeActive && !isBeingDragged) {
+                            WidgetGuideOutlineOverlay(
+                                outerPad = 2.dp,
+                                cornerRadius = 12.dp,
+                                onClick = { dispatch(LauncherCommand.SelectResizeItem(item.id)) }
+                            )
                         }
                         if (isContactResizing) {
                             Box(

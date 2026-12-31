@@ -630,7 +630,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             isVerticalScrollEnabled = activePage?.verticalScrollEnabled == true,
             isRemovePaddingEnabled = activePage?.removePadding == true,
             isOverlapEnabled = launcherState.settings.freeformShowGuides,
-            isHighlightWidgetBordersEnabled = ui.highlightWidgetBorders,
+            isResizeModeActive = ui.isResizeModeActive || ui.resizingWidgetId != null,
             isEditLocked = launcherState.settings.lockLayoutEditing,
             onDismiss = { ui.closeDialog<LauncherDialog.HomeMenu>() },
             onAddItem = { ui.openDialog(LauncherDialog.HomeAddItemPicker) },
@@ -675,12 +675,16 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     else "Snap & alignment guides hidden"
                 )
             },
-            onToggleHighlightWidgetBorders = { enabled ->
-                ui.highlightWidgetBorders = enabled
-                callbacks.onShowToast(
-                    if (enabled) "Widget borders highlighted (press Back to hide)"
-                    else "Widget border highlight off"
-                )
+            onToggleResizeMode = {
+                val active = ui.isResizeModeActive || ui.resizingWidgetId != null
+                if (active) {
+                    ui.resizingWidgetId = null
+                    ui.isResizeModeActive = false
+                } else {
+                    ui.activeContextMenu = null
+                    ui.resizingWidgetId = null
+                    ui.isResizeModeActive = true
+                }
             },
             onToggleLockLayoutEditing = { locked ->
                 stateHolder.updateSettings { copy(lockLayoutEditing = locked) }

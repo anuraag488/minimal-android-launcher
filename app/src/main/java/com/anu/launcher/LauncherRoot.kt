@@ -41,6 +41,7 @@ import com.anu.launcher.data.resizeHomeItemFreeform
 import com.anu.launcher.data.sendHomeItemToBack
 import com.anu.launcher.data.setFreeformSnapDp
 import com.anu.launcher.feature.home.FreeformEditToolbar
+import com.anu.launcher.feature.home.ResizeModeBanner
 import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.ActiveDrag
@@ -144,7 +145,7 @@ internal fun LauncherRoot(
     LaunchedEffect(isEditLocked) {
         if (isEditLocked) {
             ui.resizingWidgetId = null
-            ui.highlightWidgetBorders = false
+            ui.isResizeModeActive = false
             ui.activeContextMenu = null
             ui.activeDrag = null
         }
@@ -260,7 +261,7 @@ internal fun LauncherRoot(
             return@LaunchedEffect
         }
         ui.dismissAllModalOverlays()
-        ui.highlightWidgetBorders = false
+        ui.isResizeModeActive = false
         keyboardController?.hide()
         focusManager.clearFocus()
         if (
@@ -762,7 +763,7 @@ internal fun LauncherRoot(
                 hoverTarget = hoverTarget,
                 isDropTargetActive = activeDragFlags.isOverHomeCanvas && hoverTarget != HoverTarget.BottomCancelZone,
                 isDragActive = activeDragFlags.isDragActive,
-                highlightWidgetBorders = ui.highlightWidgetBorders,
+                isResizeModeActive = ui.isResizeModeActive,
                 getDragPositionY = getDragPositionY
             ),
             bounds = homeBoundsCallbacks,
@@ -843,7 +844,7 @@ internal fun LauncherRoot(
         }
 
         val activeResizeId = ui.resizingWidgetId
-        val isInteractiveLayoutEditing = activeResizeId != null || isDragSessionActive
+        val isInteractiveLayoutEditing = ui.isResizeModeActive || activeResizeId != null || isDragSessionActive
         DisposableEffect(stateHolder, isInteractiveLayoutEditing) {
             stateHolder.setDeferLayoutSaves(isInteractiveLayoutEditing)
             onDispose {
@@ -972,9 +973,19 @@ internal fun LauncherRoot(
                         stateHolder.sendHomeItemToBack(editingItem.id)
                         callbacks.onShowToast("Sent to back")
                     },
-                    onDone = { ui.resizingWidgetId = null }
+                    onDone = {
+                        ui.resizingWidgetId = null
+                        ui.isResizeModeActive = false
+                    }
                 )
             }
+        } else if (ui.isResizeModeActive && !isDragSessionActive) {
+            ResizeModeBanner(
+                onDone = {
+                    ui.resizingWidgetId = null
+                    ui.isResizeModeActive = false
+                }
+            )
         }
 
         AnimatedVisibility(

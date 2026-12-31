@@ -75,6 +75,7 @@ sealed interface LauncherCommand {
     data object RequestContactsPermission : LauncherCommand
     data class OpenHomeFolder(val folder: LauncherFolder) : LauncherCommand
     data class LongPressWidget(val itemId: String) : LauncherCommand
+    data class SelectResizeItem(val itemId: String) : LauncherCommand
     data object FinishResizeWidget : LauncherCommand
     data class RebindHomeWidget(val widget: HomeItem.Widget) : LauncherCommand
 
