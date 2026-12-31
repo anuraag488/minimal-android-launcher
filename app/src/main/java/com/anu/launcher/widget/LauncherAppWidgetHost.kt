@@ -79,7 +79,7 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val horizontalHandoffSlop = (touchSlop * 0.45f).coerceAtLeast(1f)
     private val verticalLockSlop = (touchSlop * 0.65f).coerceAtLeast(1f)
-    private val minMeaningfulOverflowPx = (12f * context.resources.displayMetrics.density).toInt().coerceAtLeast(8)
+    private val minMeaningfulOverflowPx = (1f * context.resources.displayMetrics.density).toInt().coerceAtLeast(2)
     private val longPressTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong()
     private var downRawX = 0f
     private var downRawY = 0f
