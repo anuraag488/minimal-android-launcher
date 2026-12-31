@@ -374,8 +374,28 @@ internal fun HomePlacedItem(
                             sourcePageIndex = pageIndex,
                             isEnlarged = isEnlargedCard
                         )
+                        val dynamicCfg = folder.dynamicConfig
                         val onHomeFolderTap = { dispatchOrFinishResize(LauncherCommand.OpenHomeFolder(folder)) }
-                        if (isEnlargedCard) {
+                        if (dynamicCfg != null && isEnlargedCard) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .alpha(if (isBeingDragged) 0.28f else 1f)
+                            ) {
+                                DynamicItemsCardSurface(
+                                    container = dynamicCfg,
+                                    cardId = item.id,
+                                    cornerRadiusDp = state.settings.cardCornerRadiusDp,
+                                    outerPaddingDp = resolveWidgetPaddingDp(null),
+                                    onLongPressCard = {
+                                        if (!isPageWidgetLongPressSuppressed()) {
+                                            onStartHomeDrag(homeFolderPayload, Offset.Zero)
+                                            onEndHomeDrag(true)
+                                        }
+                                    }
+                                )
+                            }
+                        } else if (isEnlargedCard) {
                             val enlargedHighlightShape = folderCardHighlightShape(iconShape)
                             Column(
                                 modifier = Modifier
@@ -472,8 +492,13 @@ internal fun HomePlacedItem(
                                 onStartDrag = onStartHomeDrag,
                                 onEndDrag = onEndHomeDrag
                             ) {
+                                val compactPreviewFolder = if (dynamicCfg != null) {
+                                    resolveDynamicFolderSnapshot(folder, LocalBuiltinWidgetBridge.current)
+                                } else {
+                                    folder
+                                }
                                 FolderPreviewIcon(
-                                    folder = folder,
+                                    folder = compactPreviewFolder,
                                     appsByKey = appsByKey,
                                     isLinked = state.isFolderLinked(folder.id),
                                     size = itemIconSize,

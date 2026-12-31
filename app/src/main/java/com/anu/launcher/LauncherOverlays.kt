@@ -446,6 +446,20 @@ private fun LauncherFolderMenuOverlay(
                     ui.openFolderTarget = target.copy(touchPosition = menuTouchPos)
                 }
             },
+            onConfigureDynamicFolder = if (folder.isDynamic) {
+                {
+                    ui.openDialog(
+                        LauncherDialog.ItemsWidgetEditor(
+                            pageIndex = currentPageIndex,
+                            editingFolderId = folder.id,
+                            isDynamicFolder = true,
+                            existing = folder.dynamicConfig
+                        )
+                    )
+                }
+            } else {
+                null
+            },
             onFolderSettings = { ui.openDialog(LauncherDialog.FolderSettings(folder.id)) },
             onCreateSubfolder = if (!isSmart) {
                 { ui.openDialog(LauncherDialog.CreateSubfolder(folder.id)) }

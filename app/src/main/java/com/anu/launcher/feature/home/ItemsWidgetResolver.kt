@@ -65,12 +65,21 @@ internal fun resolveItemsWidgetTiles(
     if (container.excludedContainerIds.isNotEmpty()) {
         val targetIds = container.excludedContainerIds.filterTo(HashSet()) { it !in nextVisited }
         if (targetIds.isNotEmpty()) {
-            state.pages.forEach { page ->
-                page.items.forEach { item ->
-                    val otherCfg = (item as? HomeItem.BuiltinWidget)
-                        ?.takeIf { it.type == BuiltinWidgetType.ITEMS }
-                        ?.itemsConfig
-                    if (otherCfg != null && otherCfg.id in targetIds) {
+            val candidateConfigs = buildList {
+                state.pages.forEach { page ->
+                    page.items.forEach { item ->
+                        val widgetCfg = (item as? HomeItem.BuiltinWidget)
+                            ?.takeIf { it.type == BuiltinWidgetType.ITEMS }
+                            ?.itemsConfig
+                        if (widgetCfg != null) add(widgetCfg)
+                    }
+                }
+                state.folders.values.forEach { f ->
+                    f.dynamicConfig?.let { add(it) }
+                }
+            }.distinctBy { it.id }
+            candidateConfigs.forEach { otherCfg ->
+                if (otherCfg.id in targetIds) {
                         val otherTiles = resolvedMemo.getOrPut(otherCfg.id) {
                             resolveItemsWidgetTiles(
                                 container = otherCfg,
@@ -82,8 +91,7 @@ internal fun resolveItemsWidgetTiles(
                                 resolvedMemo = resolvedMemo
                             )
                         }
-                        otherTiles.forEach { excludedKeys.add(it.uniqueKey) }
-                    }
+                    otherTiles.forEach { excludedKeys.add(it.uniqueKey) }
                 }
             }
         }
@@ -671,6 +679,55 @@ private fun itemsWidgetTileUsageScore(
     is ItemsWidgetTile.FolderTile -> maxOf(
         state.usageStats[UsageKeys.forFolder(tile.folder.id)]?.effectiveScore(nowMs) ?: 0.0,
         state.folderUsageScoreRecursive(tile.folder.id, nowMs)
+    )
+}
+
+/**
+ * Resolves a Dynamic Folder's live [ItemsWidgetConfig] into a populated [LauncherFolder] snapshot
+ * for compact 1×1 icon previews and the open folder popup.
+ */
+internal fun resolveDynamicFolderSnapshot(
+    folder: LauncherFolder,
+    bridge: BuiltinWidgetBridge
+): LauncherFolder {
+    val cfg = folder.dynamicConfig ?: return folder
+    val liveState = bridge.liveStateProvider()
+    val resolveBridge = if (liveState === bridge.launcherState) bridge else bridge.withLauncherState(liveState)
+    val tiles = resolveItemsWidgetTiles(container = cfg, bridge = resolveBridge)
+    val appKeys = ArrayList<String>()
+    val shortcutIds = ArrayList<String>()
+    val contactKeys = ArrayList<String>()
+    val childFolderIds = ArrayList<String>()
+    val orderTokens = ArrayList<String>(tiles.size)
+    tiles.forEach { tile ->
+        when (tile) {
+            is ItemsWidgetTile.AppTile -> {
+                appKeys.add(tile.app.key)
+                orderTokens.add("app:${tile.app.key}")
+            }
+            is ItemsWidgetTile.ShortcutTile -> {
+                shortcutIds.add(tile.shortcut.id)
+                orderTokens.add("shortcut:${tile.shortcut.id}")
+            }
+            is ItemsWidgetTile.ContactTile -> {
+                contactKeys.add(tile.contact.lookupKey)
+                orderTokens.add("contact:${tile.contact.lookupKey}")
+            }
+            is ItemsWidgetTile.FolderTile -> {
+                if (tile.folder.id != folder.id) {
+                    childFolderIds.add(tile.folder.id)
+                    orderTokens.add("folder:${tile.folder.id}")
+                }
+            }
+        }
+    }
+    return folder.copy(
+        appKeys = appKeys,
+        shortcutIds = shortcutIds,
+        contactLookupKeys = contactKeys,
+        childFolderIds = childFolderIds,
+        sortMode = FolderSortMode.USER_DEFINED,
+        customItemOrder = orderTokens
     )
 }
 

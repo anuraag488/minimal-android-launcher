@@ -205,7 +205,7 @@ internal fun ItemsWidgetCard(
         }
     val hasManualNotifSmartFolder = ItemsWidgetSource.MANUAL in container.sources &&
         container.manualItemTokens.any { token -> token == "folder:${SmartFolders.NOTIFICATIONS_ID}" }
-    val excludedContainerConfigs = remember(container.excludedContainerIds, baseState.pages) {
+    val excludedContainerConfigs = remember(container.excludedContainerIds, baseState.pages, baseState.folders) {
         if (container.excludedContainerIds.isEmpty()) {
             emptyList()
         } else {
@@ -221,7 +221,13 @@ internal fun ItemsWidgetCard(
                         }
                     }
                 }
-            }
+                baseState.folders.values.forEach { f ->
+                    val cfg = f.dynamicConfig
+                    if (cfg != null && cfg.id in targetIds) {
+                        add(cfg)
+                    }
+                }
+            }.distinctBy { it.id }
         }
     }
     val usesUsageStats = usesFrecency ||

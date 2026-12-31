@@ -869,6 +869,7 @@ private fun hitTestVisibleFolderBounds(
 
     fun isEligible(folderId: String, rect: Rect): Boolean =
         !SmartFolders.isSmartFolder(folderId) &&
+            state.folders[folderId]?.isDynamic != true &&
             folderId in state.folders &&
             folderId != srcFolderId &&
             folderId != draggedFolderId &&
@@ -1008,6 +1009,7 @@ private fun hitTestHomePageItems(
             is HomeItem.FolderRef -> {
                 if (
                     !SmartFolders.isSmartFolder(item.folderId) &&
+                    state.folders[item.folderId]?.isDynamic != true &&
                     item.folderId != srcFolderId &&
                     item.folderId != draggedFolderId &&
                     !(payload is DragPayload.HomeFolder && item.isEnlargedCard) &&

@@ -15,6 +15,8 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.feature.folder.FolderOpenOverlay
+import com.anu.launcher.feature.home.LocalBuiltinWidgetBridge
+import com.anu.launcher.feature.home.resolveDynamicFolderSnapshot
 import com.anu.launcher.feature.folder.FolderOverlayDragCallbacks
 import com.anu.launcher.feature.folder.FolderOverlayMenuCallbacks
 import com.anu.launcher.feature.folder.FolderOverlayWidgetCallbacks
@@ -111,9 +113,14 @@ internal fun LauncherFolderOverlayHost(
                     ui.activeDrag?.isDraggingOutOfFolder == true
                 }
             }.value
+            val displayFolder = if (folder.isDynamic) {
+                resolveDynamicFolderSnapshot(folder, LocalBuiltinWidgetBridge.current)
+            } else {
+                folder
+            }
             val parentFolderName = target.parentFolderId?.let { launcherState.folders[it]?.name }
             FolderOpenOverlay(
-                folder = folder,
+                folder = displayFolder,
                 launcherState = launcherState,
                 isLinked = isLinked,
                 location = target.location,
@@ -188,6 +195,21 @@ internal fun LauncherFolderOverlayHost(
                     onRename = { ui.openDialog(LauncherDialog.RenameFolder(folder.id)) },
                     onManageItems = { ui.openDialog(LauncherDialog.ManageFolderApps(folder.id)) },
                     onCreateSubfolder = if (!isSmart) ({ ui.openDialog(LauncherDialog.CreateSubfolder(folder.id)) }) else null,
+                    onConfigureDynamicFolder = if (folder.isDynamic) {
+                        {
+                            ui.openFolderTarget = null
+                            ui.openDialog(
+                                LauncherDialog.ItemsWidgetEditor(
+                                    pageIndex = currentPageIndex,
+                                    editingFolderId = folder.id,
+                                    isDynamicFolder = true,
+                                    existing = folder.dynamicConfig
+                                )
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     onFolderSettings = { ui.openDialog(LauncherDialog.FolderSettings(folder.id)) },
                     onUpdateCustomOrder = { tokens -> stateHolder.updateFolderCustomOrder(folder.id, tokens) },
                     onLinkToggle = {
