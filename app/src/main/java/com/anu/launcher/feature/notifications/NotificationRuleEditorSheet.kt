@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.notifications
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.ConfirmableDangerIconButton
 import com.anu.launcher.core.ui.ExpressiveOptionChip
 import com.anu.launcher.core.ui.GridStepperRow
@@ -41,7 +42,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -245,7 +245,7 @@ fun NotificationRulesSheetDialog(
                                 horizontalArrangement = Arrangement.End,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(
+                                CompactIconButton(
                                     onClick = { onEditRule(rule) },
                                     modifier = Modifier.size(28.dp)
                                 ) {

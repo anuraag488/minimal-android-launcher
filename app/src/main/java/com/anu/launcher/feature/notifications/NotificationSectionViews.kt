@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -820,7 +819,7 @@ private fun GroupedAppNotificationCard(
             ) / 100f
             @Composable
             fun RenderGroupCloseBtn() {
-                IconButton(
+                CompactIconButton(
                     onClick = { clearableKeys.forEach { key -> dispatch(LauncherCommand.DismissNotification(key)) } },
                     modifier = Modifier.size((26f * groupCloseScale).coerceIn(18f, 38f).dp)
                 ) {

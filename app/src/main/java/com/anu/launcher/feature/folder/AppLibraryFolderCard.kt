@@ -2,7 +2,6 @@ package com.anu.launcher.feature.folder
 import com.anu.launcher.core.ui.AppIconImage
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.core.ui.IconTileCornerBadges
-import com.anu.launcher.core.ui.LocalIconBadgeAppearance
 import com.anu.launcher.core.ui.LocalNotificationBadgesByPackage
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.core.ui.aggregateFolderNotificationBadge
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -46,8 +44,6 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -101,7 +97,6 @@ fun AppLibraryFolderCard(
     val palette = remember(basePalette, folderOverride) {
         basePalette.withSurfaceOverride(LauncherSurfaceTarget.FOLDER, folderOverride)
     }
-    val badgeAppearance = LocalIconBadgeAppearance.current
     val sortContext = LocalFolderPreviewConfig.current.sortContext
     val iconSizePercent = LocalFolderPreviewConfig.current.iconSizePercent
     val notificationBadges = if (showNotificationBadge) LocalNotificationBadgesByPackage.current else emptyMap()
@@ -358,15 +353,13 @@ fun AppLibraryFolderCard(
                 isLinked = isLinked
             )
 
-            if (!badgeAppearance.suppressIconOverlayBadges) {
-                FolderTypeCornerBadge(
-                    folderId = folder.id,
-                    hasWidgets = hasWidgets,
-                    badgeSize = smartBadgeSize,
-                    iconSize = (smartBadgeSize * 0.56f).coerceIn(10.dp, 13.dp),
-                    outerPadding = 3.dp
-                )
-            }
+            FolderTypeCornerBadge(
+                folderId = folder.id,
+                hasWidgets = hasWidgets,
+                badgeSize = smartBadgeSize,
+                iconSize = (smartBadgeSize * 0.56f).coerceIn(10.dp, 13.dp),
+                outerPadding = 3.dp
+            )
             }
             }
         }

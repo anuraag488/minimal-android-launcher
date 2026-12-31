@@ -26,7 +26,6 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.data.toShapedIconBitmap
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherFolder
@@ -41,9 +40,7 @@ import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.core.ui.HomeBackgroundMenuDialog
 import com.anu.launcher.core.ui.iconComposeShape
 import com.anu.launcher.core.ui.PinnedShortcutIcon
-import com.anu.launcher.core.ui.ReorderPinnedDrawerItemsDialog
 import com.anu.launcher.data.WeatherUiState
-import com.anu.launcher.feature.weather.WeatherConfigDialog
 import com.anu.launcher.feature.weather.WeatherForecastSheetDialog
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.withFrameNanos
@@ -62,11 +59,7 @@ import com.anu.launcher.data.deleteShortcutEverywhere
 import com.anu.launcher.data.removeHomePage
 import com.anu.launcher.data.setPageRemovePadding
 import com.anu.launcher.data.setPageVerticalScrollEnabled
-import com.anu.launcher.data.setPinnedDrawerItemOrder
 import com.anu.launcher.data.setPrimaryHomePage
-import com.anu.launcher.data.setWeatherConfig
-import com.anu.launcher.data.togglePinAppInDrawer
-import com.anu.launcher.data.togglePinShortcutInDrawer
 import com.anu.launcher.model.PinnedShortcut
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -76,11 +69,7 @@ import com.anu.launcher.model.ContactActionDetails
 import com.anu.launcher.core.ui.ContactActionsDialog
 import com.anu.launcher.model.ContactPhoneEntry
 import com.anu.launcher.data.setContactDefaultAction
-import com.anu.launcher.data.setAppLocked
-import com.anu.launcher.data.AppLockSessionStore
-import com.anu.launcher.feature.settings.ManageLockedAppsDialog
 import com.anu.launcher.data.hydrateShortcutIconAsync
-import com.anu.launcher.data.togglePinContactInDrawer
 
 @Composable
 internal fun LauncherDialogsHost(

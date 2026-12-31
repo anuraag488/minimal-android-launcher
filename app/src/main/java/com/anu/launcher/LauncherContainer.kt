@@ -11,7 +11,9 @@ import com.anu.launcher.data.LauncherStateRegistry
 import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.data.WeatherForecastRepository
 import com.anu.launcher.data.WeatherRepository
+import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.IconStyleSettings
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.ui.theme.WallpaperBlurRepository
 import com.anu.launcher.ui.theme.clearGlassSurfaceBrushCache
@@ -19,6 +21,9 @@ import com.anu.launcher.ui.theme.clearTonalPaletteCache
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Process-scoped manual DI container owned by [MinimalLauncherApp].
@@ -41,8 +46,41 @@ internal class LauncherContainer(
     @Volatile
     private var appWidgetManagerInstance: AppWidgetManager? = null
 
-    @Volatile
-    var cachedInstalledApps: List<AppInfo> = emptyList()
+    internal data class CachedInstalledAppsSnapshot(
+        val apps: List<AppInfo> = emptyList(),
+        val iconStyle: IconStyleSettings? = null
+    )
+
+    internal data class CachedShortcutIconsSnapshot(
+        val icons: Map<String, ImageBitmap?> = emptyMap(),
+        val shortcutKeys: Set<String> = emptySet(),
+        val iconStyle: IconStyleSettings? = null
+    )
+
+    private val _installedAppsFlow = MutableStateFlow(CachedInstalledAppsSnapshot())
+    val installedAppsFlow: StateFlow<CachedInstalledAppsSnapshot> = _installedAppsFlow.asStateFlow()
+
+    private val _shortcutIconsFlow = MutableStateFlow(CachedShortcutIconsSnapshot())
+    val shortcutIconsFlow: StateFlow<CachedShortcutIconsSnapshot> = _shortcutIconsFlow.asStateFlow()
+
+    val cachedInstalledApps: List<AppInfo>
+        get() = _installedAppsFlow.value.apps
+
+    fun updateInstalledApps(apps: List<AppInfo>, iconStyle: IconStyleSettings) {
+        _installedAppsFlow.value = CachedInstalledAppsSnapshot(apps = apps, iconStyle = iconStyle)
+    }
+
+    fun updateShortcutIcons(
+        icons: Map<String, ImageBitmap?>,
+        shortcutKeys: Set<String>,
+        iconStyle: IconStyleSettings
+    ) {
+        _shortcutIconsFlow.value = CachedShortcutIconsSnapshot(
+            icons = icons,
+            shortcutKeys = shortcutKeys,
+            iconStyle = iconStyle
+        )
+    }
 
     private val pendingRestartFlag = AtomicBoolean(false)
 
@@ -104,7 +142,8 @@ internal class LauncherContainer(
             clearGlassSurfaceBrushCache()
             clearTonalPaletteCache()
             AppRepository.clearRenderedIconCache()
-            cachedInstalledApps = emptyList()
+            _installedAppsFlow.value = CachedInstalledAppsSnapshot()
+            _shortcutIconsFlow.value = CachedShortcutIconsSnapshot()
         }
     }
 

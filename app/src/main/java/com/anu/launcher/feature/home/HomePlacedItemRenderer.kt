@@ -2,7 +2,6 @@ package com.anu.launcher.feature.home
 
 import androidx.compose.material3.MaterialTheme
 import com.anu.launcher.core.ui.folderCardHighlightShape
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -48,8 +46,6 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.feature.folder.AppLibraryFolderCard
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.RectangleShape
-import com.anu.launcher.model.IconShapeOption
 
 @Immutable
 internal data class HomePageRenderMetrics(

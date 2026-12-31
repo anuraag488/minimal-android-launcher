@@ -111,9 +111,12 @@ fun LauncherPopupMenu(
         basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
     }
     val density = LocalDensity.current
-    val shape = menuOverride.cornerRadiusDp?.let {
-        androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.medium
+    val defaultMenuShape = MaterialTheme.shapes.medium
+    val shape = remember(menuOverride.cornerRadiusDp, defaultMenuShape) {
+        menuOverride.cornerRadiusDp?.let {
+            androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
+        } ?: defaultMenuShape
+    }
     val preferAbove = alignment == Alignment.BottomStart ||
         alignment == Alignment.BottomCenter ||
         alignment == Alignment.BottomEnd

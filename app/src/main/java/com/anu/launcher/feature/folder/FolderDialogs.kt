@@ -1,5 +1,6 @@
 package com.anu.launcher.feature.folder
 import com.anu.launcher.core.ui.ActionMenuRow
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.AnchoredFrostedPopupCard
 import com.anu.launcher.core.ui.FolderPickerWithCreateSection
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
@@ -28,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.OutlinedTextField
@@ -285,7 +285,7 @@ fun FolderSettingsDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                CompactIconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.done),
@@ -435,7 +435,7 @@ fun FolderSettingsDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                IconButton(
+                                CompactIconButton(
                                     onClick = { onForgetUninstalledApp(appKey) },
                                     modifier = Modifier.size(28.dp)
                                 ) {
@@ -583,7 +583,7 @@ private fun FolderGridStepperRow(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
+                CompactIconButton(
                     onClick = onDecrease,
                     enabled = canDecrease,
                     modifier = Modifier.size(34.dp)
@@ -602,7 +602,7 @@ private fun FolderGridStepperRow(
                     color = palette.primary,
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
-                IconButton(
+                CompactIconButton(
                     onClick = onIncrease,
                     enabled = canIncrease,
                     modifier = Modifier.size(34.dp)

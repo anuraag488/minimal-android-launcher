@@ -1,6 +1,7 @@
 package com.anu.launcher.feature.themeeditor
 
 import android.content.ClipData
+import com.anu.launcher.core.ui.CompactIconButton
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -24,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -289,7 +289,7 @@ internal fun ThemeEditorPresetsTab(
                         onClick = { dialogState = PresetDialogState.Rename(preset) }
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    IconButton(
+                    CompactIconButton(
                         onClick = { dialogState = PresetDialogState.ConfirmDelete(preset) },
                         modifier = Modifier.size(30.dp)
                     ) {

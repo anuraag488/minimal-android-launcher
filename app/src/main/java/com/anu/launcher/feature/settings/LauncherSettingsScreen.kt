@@ -1,5 +1,6 @@
 package com.anu.launcher.feature.settings
 import com.anu.launcher.core.ui.formatHomeGestureLabel
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
 import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.feature.themeeditor.ThemeAndSystemBarsSettingsSection
@@ -591,7 +592,7 @@ private fun LauncherSettingsHeaderBar(
             )
         }
 
-        IconButton(
+        CompactIconButton(
             onClick = onOpenThemeEditor,
             modifier = Modifier.size(36.dp)
         ) {
@@ -678,7 +679,7 @@ private fun LauncherSettingsSearchBar(
                 )
             }
             if (searchQuery.isNotEmpty()) {
-                IconButton(
+                CompactIconButton(
                     onClick = { searchState.clearText() },
                     modifier = Modifier.size(30.dp)
                 ) {

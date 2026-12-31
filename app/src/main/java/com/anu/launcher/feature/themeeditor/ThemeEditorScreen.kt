@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.themeeditor
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.ConfirmDeleteItemDialog
 import com.anu.launcher.core.ui.ExpressiveConnectedButtonGroup
 
@@ -418,7 +419,7 @@ fun ThemeEditorScreen(
                 )
             }
             if (undoStack.isNotEmpty()) {
-                IconButton(onClick = { performUndo() }, modifier = Modifier.size(36.dp)) {
+                CompactIconButton(onClick = { performUndo() }, modifier = Modifier.size(36.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_restore),
                         contentDescription = "Undo",
@@ -428,7 +429,7 @@ fun ThemeEditorScreen(
                 }
             }
             if (redoStack.isNotEmpty()) {
-                IconButton(onClick = { performRedo() }, modifier = Modifier.size(36.dp)) {
+                CompactIconButton(onClick = { performRedo() }, modifier = Modifier.size(36.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_refresh),
                         contentDescription = "Redo",

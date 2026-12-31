@@ -110,6 +110,12 @@ class LauncherStateHolder(
 
 
 
+    @Volatile
+    private var deferLayoutSaves: Boolean = false
+
+    @Volatile
+    private var hasDeferredLayoutSave: Boolean = false
+
     private val diskWriter = CoalescingDiskWriter<LauncherState>(
         onWrite = { snapshot ->
             storage.save(snapshot)
@@ -174,6 +180,20 @@ class LauncherStateHolder(
         return withContext(Dispatchers.Main.immediate) { state }
     }
 
+    /**
+     * Suspends layout JSON disk writes while interactive Home editing (resizing, moving,
+     * nudging, or slider adjustments) is in progress. When turned off, writes a single
+     * consolidated JSON snapshot if any layout edit occurred during the session.
+     */
+    fun setDeferLayoutSaves(defer: Boolean) {
+        if (deferLayoutSaves == defer) return
+        deferLayoutSaves = defer
+        if (!defer && hasDeferredLayoutSave && isStateLoaded) {
+            hasDeferredLayoutSave = false
+            diskWriter.enqueue(state, debounceMs = 0L)
+        }
+    }
+
     private fun enqueueSave(
         nextState: LauncherState,
         debounceMs: Long = 0L,
@@ -181,7 +201,12 @@ class LauncherStateHolder(
         saveTelemetry: Boolean = true
     ) {
         if (saveLayout) {
-            diskWriter.enqueue(nextState, debounceMs = debounceMs)
+            if (deferLayoutSaves) {
+                hasDeferredLayoutSave = true
+            } else {
+                hasDeferredLayoutSave = false
+                diskWriter.enqueue(nextState, debounceMs = debounceMs)
+            }
         }
         if (saveTelemetry) {
             telemetryWriter.enqueue(nextState, debounceMs = debounceMs)
@@ -190,6 +215,10 @@ class LauncherStateHolder(
 
     fun flushPendingSave(awaitCompletion: Boolean = false) {
         if (!isStateLoaded) return
+        if (hasDeferredLayoutSave) {
+            hasDeferredLayoutSave = false
+            diskWriter.enqueue(state, debounceMs = 0L)
+        }
         diskWriter.flush(awaitCompletion = awaitCompletion)
         telemetryWriter.flush(awaitCompletion = awaitCompletion)
     }

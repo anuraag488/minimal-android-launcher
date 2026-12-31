@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -469,9 +468,12 @@ fun FolderOpenOverlay(
     }
     val folderPopupHeightFraction = if (effectiveRows >= 6) 0.84f else 0.74f
 
-    val folderPopupShape = folderSurfaceOverride.cornerRadiusDp?.let {
-        RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.extraLarge
+    val defaultFolderPopupShape = MaterialTheme.shapes.extraLarge
+    val folderPopupShape = remember(folderSurfaceOverride.cornerRadiusDp, defaultFolderPopupShape) {
+        folderSurfaceOverride.cornerRadiusDp?.let {
+            RoundedCornerShape(it.coerceIn(0, 32).dp)
+        } ?: defaultFolderPopupShape
+    }
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = heldFolderTileKey != null || inFolderDragToken != null,
@@ -518,7 +520,7 @@ fun FolderOpenOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     if (parentFolderName != null && onNavigateBackToParent != null) {
-                        IconButton(
+                        CompactIconButton(
                             onClick = {
                                 isReordering = false
                                 selectedReorderToken = null
@@ -631,7 +633,7 @@ fun FolderOpenOverlay(
 
                     Box {
                         val palette = LocalLauncherPalette.current
-                        IconButton(
+                        CompactIconButton(
                             onClick = { overflowMenuExpanded = true },
                             modifier = Modifier.size(36.dp)
                         ) {

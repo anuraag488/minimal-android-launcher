@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.themeeditor
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.ExpressiveConnectedButtonGroup
 import com.anu.launcher.core.ui.ExpressiveOptionChip
 import com.anu.launcher.core.ui.SettingSliderRow
@@ -22,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -184,7 +184,7 @@ internal fun ThemeEditorKeyColorsTab(
                     }
                 }
                 if (roleOverrideCount > 0) {
-                    IconButton(onClick = { onResetRole(role) }, modifier = Modifier.size(30.dp)) {
+                    CompactIconButton(onClick = { onResetRole(role) }, modifier = Modifier.size(30.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_refresh),
                             contentDescription = "Reset ${role.label}",

@@ -281,9 +281,6 @@ object LauncherBuiltinShortcuts {
         intentUri = NOTIFICATION_HISTORY_URI
     )
 
-    fun isAllNotifications(shortcut: PinnedShortcut): Boolean =
-        resolveAction(shortcut) == LauncherActionType.NOTIFICATIONS
-
     fun isNotificationHistory(shortcut: PinnedShortcut): Boolean =
         shortcut.intentUri == NOTIFICATION_HISTORY_URI || shortcut.id == NOTIFICATION_HISTORY_ID
 

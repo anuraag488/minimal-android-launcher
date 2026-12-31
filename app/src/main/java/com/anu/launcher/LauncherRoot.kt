@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -842,6 +843,15 @@ internal fun LauncherRoot(
         }
 
         val activeResizeId = ui.resizingWidgetId
+        val isInteractiveLayoutEditing = activeResizeId != null || isDragSessionActive
+        DisposableEffect(stateHolder, isInteractiveLayoutEditing) {
+            stateHolder.setDeferLayoutSaves(isInteractiveLayoutEditing)
+            onDispose {
+                if (isInteractiveLayoutEditing) {
+                    stateHolder.setDeferLayoutSaves(false)
+                }
+            }
+        }
         LaunchedEffect(isDragSessionActive, activeResizeId) {
             if (activeResizeId == null) {
                 resizeDragStartBounds = null

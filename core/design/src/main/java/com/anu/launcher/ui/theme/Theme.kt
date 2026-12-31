@@ -1,5 +1,4 @@
 package com.anu.launcher.ui.theme
-import com.anu.launcher.core.runQuietly
 
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -7,9 +6,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
 import androidx.compose.ui.platform.LocalWindowInfo
-import android.app.WallpaperManager
 import android.os.Build
-import android.database.ContentObserver
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
@@ -30,9 +27,9 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,21 +43,17 @@ import androidx.compose.ui.unit.sp
 import com.anu.launcher.model.HomeTextColorMode
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.ThemeAppearanceConfig
-import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
-import com.anu.launcher.model.ThemeModeAdjustments
 import com.anu.launcher.model.LauncherThemeConfig
 import com.anu.launcher.model.ThemeModeOption
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.anu.launcher.model.ThemeSchemeStyleOption
-import com.anu.launcher.core.SharedMainHandler
 import android.content.Context
 import androidx.compose.ui.unit.IntSize
 
@@ -535,29 +528,10 @@ fun MinimalLauncherTheme(
     }
 
     val settingsAppCtx = remember(context) { context.applicationContext }
-    var systemSettingsObserverTick by remember { mutableIntStateOf(0) }
+    val systemSettingsObserverTick by ThemeSystemObservers.systemSettingsTick.collectAsState()
     DisposableEffect(settingsAppCtx) {
-        val resolver = settingsAppCtx.contentResolver
-        val observer = object : ContentObserver(SharedMainHandler) {
-            override fun onChange(selfChange: Boolean) {
-                systemSettingsObserverTick++
-            }
-        }
-        val animUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
-        val timeFmtUri = Settings.System.getUriFor(Settings.System.TIME_12_24)
-        val regAnim = animUri != null && runCatching {
-            resolver.registerContentObserver(animUri, false, observer)
-            true
-        }.getOrDefault(false)
-        val regTime = timeFmtUri != null && runCatching {
-            resolver.registerContentObserver(timeFmtUri, false, observer)
-            true
-        }.getOrDefault(false)
-        onDispose {
-            if (regAnim || regTime) {
-                runQuietly { resolver.unregisterContentObserver(observer) }
-            }
-        }
+        val release = ThemeSystemObservers.acquireSystemSettingsObserver(settingsAppCtx)
+        onDispose(release)
     }
     val systemReducedMotion = remember(settingsAppCtx, systemSettingsObserverTick, themeRefreshTick) {
         runCatching {
@@ -765,44 +739,18 @@ private fun rememberWallpaperColorState(
     resumeTick: Int,
     needQuantizedSwatches: Boolean
 ): WallpaperColorThemeState {
-    var wallpaperTick by remember { mutableIntStateOf(0) }
-    var wallpaperColors by remember { mutableStateOf(cachedWallpaperColors) }
+    val appCtx = remember(context) { context.applicationContext }
+    val wallpaperTick by ThemeSystemObservers.wallpaperColorsTick.collectAsState()
+    val wallpaperColors by ThemeSystemObservers.latestWallpaperColors.collectAsState()
 
-    DisposableEffect(context.applicationContext) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            val wm = runCatching { WallpaperManager.getInstance(context.applicationContext) }.getOrNull()
-            val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
-                if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
-                    WallpaperBlurRepository.invalidateCache()
-                    invalidateQuantizedWallpaperSwatchCache()
-                    if (colors != null) {
-                        cachedWallpaperColors = colors
-                        wallpaperColors = colors
-                    }
-                    wallpaperTick++
-                }
-            }
-            if (wm != null) {
-                runQuietly {
-                    wm.addOnColorsChangedListener(listener, SharedMainHandler)
-                }
-            }
-            onDispose {
-                if (wm != null) {
-                    runQuietly { wm.removeOnColorsChangedListener(listener) }
-                }
-            }
-        } else {
-            onDispose {}
-        }
+    DisposableEffect(appCtx) {
+        val release = ThemeSystemObservers.acquireWallpaperColorsObserver(appCtx)
+        onDispose(release)
     }
 
-    val appCtx = remember(context) { context.applicationContext }
     LaunchedEffect(appCtx, wallpaperTick, themeRefreshTick) {
         val loaded = readWallpaperColorsAsync(appCtx)
-        if (loaded != null || wallpaperColors == null) {
-            wallpaperColors = loaded
-        }
+        ThemeSystemObservers.publishWallpaperColors(loaded)
     }
     val systemWallpaperSwatches = remember(wallpaperColors) {
         extractWallpaperSwatchList(wallpaperColors)

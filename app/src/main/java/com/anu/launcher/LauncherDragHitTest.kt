@@ -65,7 +65,6 @@ import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal fun handleLauncherDragEnd(
@@ -240,30 +239,6 @@ private class DragDropExecutor(
             targetBounds = ffHover.bounds,
             viewportHeightDp = ui.layout.resolveViewportHeightDp(livePageIndex)
         )
-    }
-
-    private fun isAlreadyPlacedOnTarget(): Boolean {
-        val targetPage = stateHolder.state.pages.getOrNull(livePageIndex) ?: return false
-        return when (val e = entity) {
-            is DraggedEntity.Folder -> stateHolder.state.isFolderOnHome(e.folderId)
-            is DraggedEntity.App -> targetPage.items.any { it is HomeItem.AppShortcut && it.appKey == e.appKey }
-            is DraggedEntity.Shortcut -> targetPage.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == e.shortcutId }
-            is DraggedEntity.Contact -> targetPage.items.any { it is HomeItem.ContactRef && it.lookupKey == e.lookupKey }
-            is DraggedEntity.SearchContact -> {
-                val canonicalKey = e.contact.toCachedContact().lookupKey
-                targetPage.items.any { it is HomeItem.ContactRef && it.lookupKey == canonicalKey }
-            }
-            is DraggedEntity.SearchShortcut -> {
-                val scInfo = e.shortcut.shortcutInfo
-                val matchId = stateHolder.state.pinnedShortcuts.values.firstOrNull {
-                    it.packageName == scInfo.`package` && it.shortcutId == scInfo.id
-                }?.id
-                matchId != null && targetPage.items.any {
-                    it is HomeItem.PinnedShortcutRef && it.shortcutId == matchId
-                }
-            }
-            else -> false
-        }
     }
 
     private fun closeDrawerAfterDrop(clearAutoFocus: Boolean = true) {

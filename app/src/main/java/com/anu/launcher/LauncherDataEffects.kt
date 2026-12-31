@@ -445,17 +445,23 @@ private fun LauncherPackageAndAppSyncEffects(
                     currentApps = currentApps.sortedBy { it.label.lowercase() }
                     ContactsRepository.invalidateSearchCache()
                     ui.allApps = currentApps
-                    LauncherContainer.from(appCtx).cachedInstalledApps = currentApps
+                    LauncherContainer.from(appCtx).updateInstalledApps(currentApps, activeIconStyle)
                     stateHolder.reconcileInstalledApps(currentApps)
                 }
                 val latestShortcuts = stateHolder.state.pinnedShortcuts
                 if (updatedPackages.isNotEmpty() && latestShortcuts.values.any { it.packageName in updatedPackages }) {
-                    ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
+                    val reloadedIcons = AppRepository.loadPinnedShortcutIcons(
                         context = appCtx,
                         shortcuts = latestShortcuts,
                         iconShape = activeIconStyle.iconShape,
                         reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
                         normalizeIconSizes = activeIconStyle.normalizeIconSizes
+                    )
+                    ui.shortcutIcons = reloadedIcons
+                    LauncherContainer.from(appCtx).updateShortcutIcons(
+                        icons = reloadedIcons,
+                        shortcutKeys = latestShortcuts.keys,
+                        iconStyle = activeIconStyle
                     )
                 }
                 updatedWidgetPackages.forEach { pkg ->
@@ -489,7 +495,7 @@ private fun LauncherPackageAndAppSyncEffects(
             normalizeIconSizes = iconStyle.normalizeIconSizes
         )
         ui.allApps = loadedApps
-        LauncherContainer.from(appCtx).cachedInstalledApps = loadedApps
+        LauncherContainer.from(appCtx).updateInstalledApps(loadedApps, iconStyle)
         stateHolder.reconcileInstalledApps(loadedApps)
         LauncherLogger.d(
             "LauncherData",
@@ -503,12 +509,18 @@ private fun LauncherPackageAndAppSyncEffects(
         shortcutChangeTick,
         iconStyle
     ) {
-        ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
+        val loadedShortcutIcons = AppRepository.loadPinnedShortcutIcons(
             context = appCtx,
             shortcuts = pinnedShortcuts,
             iconShape = iconStyle.iconShape,
             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
             normalizeIconSizes = iconStyle.normalizeIconSizes
+        )
+        ui.shortcutIcons = loadedShortcutIcons
+        LauncherContainer.from(appCtx).updateShortcutIcons(
+            icons = loadedShortcutIcons,
+            shortcutKeys = pinnedShortcuts.keys,
+            iconStyle = iconStyle
         )
     }
 

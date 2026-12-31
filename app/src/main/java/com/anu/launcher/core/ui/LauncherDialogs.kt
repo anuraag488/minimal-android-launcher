@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -288,7 +287,7 @@ fun HomeBackgroundMenuDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                CompactIconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.cancel),
@@ -797,7 +796,7 @@ fun ReorderPinnedDrawerItemsDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                CompactIconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.done),
@@ -986,7 +985,7 @@ fun ReorderPinnedDrawerItemsDialog(
                                     color = palette.textMuted
                                 )
                             }
-                            IconButton(
+                            CompactIconButton(
                                 onClick = { onUnpinToken(token) },
                                 modifier = Modifier.size(32.dp)
                             ) {

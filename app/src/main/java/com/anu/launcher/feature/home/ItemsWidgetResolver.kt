@@ -20,7 +20,6 @@ import com.anu.launcher.model.NewlyInstalledConfig
 import com.anu.launcher.model.ItemsWidgetSortMode
 import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.FolderSortMode
 import kotlin.math.ln
 import kotlin.math.pow

@@ -213,9 +213,12 @@ internal fun LauncherBottomSheetDialog(
         basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
     }
     val density = LocalDensity.current
-    val sheetShape = menuOverride.cornerRadiusDp?.let {
-        androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.extraLarge
+    val defaultSheetShape = MaterialTheme.shapes.extraLarge
+    val sheetShape = remember(menuOverride.cornerRadiusDp, defaultSheetShape) {
+        menuOverride.cornerRadiusDp?.let {
+            androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
+        } ?: defaultSheetShape
+    }
 
     val transitions = LocalLauncherTransitions.current
     val initialProgress = if (transitions.enabled) 0f else 1f

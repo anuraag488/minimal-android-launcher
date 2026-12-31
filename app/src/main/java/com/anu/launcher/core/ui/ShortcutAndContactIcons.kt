@@ -200,7 +200,7 @@ fun ContactAvatarIcon(
             }
         }
 
-        if (showBadge && !LocalIconBadgeAppearance.current.suppressIconOverlayBadges) {
+        if (showBadge) {
             val palette = LocalLauncherPalette.current
             val savedDefault = contactLookupKey?.let { LocalContactDefaultActions.current[it] }
             val badgeIconRes = when (savedDefault?.type) {
@@ -316,24 +316,22 @@ private fun PopupWidgetShortcutIcon(
                     .fillMaxSize()
                     .clip(containerShape)
             )
-            if (!LocalIconBadgeAppearance.current.suppressIconOverlayBadges) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(badgeSize)
-                        .clip(CircleShape)
-                        .background(palette.dialogSurface.copy(alpha = 0.94f))
-                        .border(1.dp, palette.primary.copy(alpha = 0.7f), CircleShape)
-                        .padding(2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_widgets),
-                        contentDescription = null,
-                        tint = palette.primary,
-                        modifier = Modifier.fillMaxSize(0.85f)
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(badgeSize)
+                    .clip(CircleShape)
+                    .background(palette.dialogSurface.copy(alpha = 0.94f))
+                    .border(1.dp, palette.primary.copy(alpha = 0.7f), CircleShape)
+                    .padding(2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_widgets),
+                    contentDescription = null,
+                    tint = palette.primary,
+                    modifier = Modifier.fillMaxSize(0.85f)
+                )
             }
         } else {
             Box(

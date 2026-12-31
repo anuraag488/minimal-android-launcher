@@ -19,7 +19,6 @@ import com.anu.launcher.model.BuiltinWidgetType
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
@@ -29,15 +28,9 @@ import com.anu.launcher.feature.notifications.AppNotificationsPreviewDialog
 import com.anu.launcher.feature.settings.LauncherLogViewerDialog
 import com.anu.launcher.feature.notifications.NotificationRowDisplayConfig
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
-import com.anu.launcher.feature.notifications.NotificationRuleEditorSheetDialog
 import com.anu.launcher.feature.notifications.RuleEditorSheetSeed
-import com.anu.launcher.feature.notifications.NotificationHistoryDialog
-import com.anu.launcher.feature.notifications.NotificationRulesSheetDialog
 import com.anu.launcher.feature.home.NotificationsWidgetSettingsDialog
 import com.anu.launcher.feature.home.WeatherCalendarWidgetSettingsDialog
-import com.anu.launcher.data.addOrUpdateNotificationRule
-import com.anu.launcher.data.deleteNotificationRule
-import com.anu.launcher.data.toggleNotificationRuleEnabled
 import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.launcher.data.AppLockSessionStore

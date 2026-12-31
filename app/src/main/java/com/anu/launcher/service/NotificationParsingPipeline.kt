@@ -303,7 +303,9 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                                 val clipboard = cm ?: return@runQuietly
                                 clipboard.setPrimaryClip(clip)
                                 Toast.makeText(appCtx, "Verification code copied", Toast.LENGTH_SHORT).show()
-                                mainHandler.postDelayed({
+                                pendingOtpClearRunnable?.let { mainHandler.removeCallbacks(it) }
+                                val clearRunnable = Runnable {
+                                    pendingOtpClearRunnable = null
                                     runQuietly {
                                         val current = clipboard.primaryClip
                                         val currentText = if (current != null && current.itemCount > 0) {
@@ -317,7 +319,9 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                                             }
                                         }
                                     }
-                                }, 60_000L)
+                                }
+                                pendingOtpClearRunnable = clearRunnable
+                                mainHandler.postDelayed(clearRunnable, 60_000L)
                             }
                         }
                     }

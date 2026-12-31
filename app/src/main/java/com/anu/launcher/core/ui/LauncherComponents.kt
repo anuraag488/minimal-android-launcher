@@ -100,7 +100,7 @@ fun AppIconImage(
             isPinned = isPinnedBadge
         )
         val badgeAppearance = LocalIconBadgeAppearance.current
-        if (!badgeAppearance.suppressIconOverlayBadges && app.key in LocalLockedAppKeys.current) {
+        if (app.key in LocalLockedAppKeys.current) {
             val palette = LocalLauncherPalette.current
             val lockScale = IconBadgeConfig.sanitizeSizePercent(badgeAppearance.badgeSizePercent) / 100f
             val lockPillSize = (15f * lockScale).coerceIn(10f, 24f).dp

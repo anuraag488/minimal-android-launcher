@@ -308,10 +308,12 @@ internal fun BoxScope.LauncherDragEdgeIndicator(
         val canCreateNew = !canHopExisting && pages.size < HomeGridConfig.MAX_PAGES && currentPageHasItems
         if (canHopExisting || canCreateNew) {
             val edgeCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 22).dp
-            val edgeShape = if (dragEdgeDirection < 0) {
-                RoundedCornerShape(topEnd = edgeCornerDp, bottomEnd = edgeCornerDp)
-            } else {
-                RoundedCornerShape(topStart = edgeCornerDp, bottomStart = edgeCornerDp)
+            val edgeShape = remember(dragEdgeDirection, edgeCornerDp) {
+                if (dragEdgeDirection < 0) {
+                    RoundedCornerShape(topEnd = edgeCornerDp, bottomEnd = edgeCornerDp)
+                } else {
+                    RoundedCornerShape(topStart = edgeCornerDp, bottomStart = edgeCornerDp)
+                }
             }
             Box(
                 modifier = Modifier

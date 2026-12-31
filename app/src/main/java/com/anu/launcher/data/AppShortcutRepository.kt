@@ -23,7 +23,6 @@ import android.util.Base64
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.core.LauncherLogger
-import com.anu.launcher.core.runQuietly
 import com.anu.launcher.service.PendingIntentCompat
 import java.net.URISyntaxException
 import com.anu.launcher.model.AppInfo

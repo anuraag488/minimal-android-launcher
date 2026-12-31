@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -141,7 +140,7 @@ internal fun BoxScope.FreeformEditToolbar(
             .padding(horizontal = 12.dp, vertical = 10.dp)
     }
 
-    val barShape = RoundedCornerShape(18.dp)
+    val barShape = MaterialTheme.shapes.large
     Surface(
         modifier = containerModifier.fillMaxWidth(),
         shape = barShape,
@@ -159,9 +158,9 @@ internal fun BoxScope.FreeformEditToolbar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .clip(PillShape)
@@ -178,22 +177,16 @@ internal fun BoxScope.FreeformEditToolbar(
                             if (showManualEditor) focusManager.clearFocus()
                             showManualEditor = !showManualEditor
                         }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_edit),
-                        contentDescription = "Edit exact position & size",
-                        tint = if (showManualEditor) palette.onPrimaryContainer else palette.primary,
-                        modifier = Modifier.size(12.dp)
-                    )
                     Text(
                         text = "X ${xPct}% • Y ${yInt}dp • $sizeSummary",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = if (showManualEditor) palette.onPrimaryContainer else palette.textPrimary,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -223,7 +216,7 @@ internal fun BoxScope.FreeformEditToolbar(
                             focusManager.clearFocus()
                             onDone()
                         }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -522,13 +515,14 @@ private fun ManualMetricSliderRow(
                 .weight(1f)
                 .height(30.dp)
         )
+        val inputShape = MaterialTheme.shapes.small
         Row(
             modifier = Modifier
                 .width(68.dp)
                 .height(28.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(inputShape)
                 .background(palette.cardSurfaceSubtle)
-                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(8.dp))
+                .border(0.75.dp, palette.borderSubtle, inputShape)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -615,15 +609,16 @@ private fun NudgeChip(
     val latestOnEnd by rememberUpdatedState(onPressEnd)
     var isPressed by remember { mutableStateOf(false) }
 
+    val chipShape = MaterialTheme.shapes.medium
     Box(
         modifier = Modifier
             .height(30.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(chipShape)
             .background(if (isPressed) palette.primaryContainer else palette.cardSurfaceElevated)
             .border(
                 width = if (isPressed) 1.dp else 0.75.dp,
                 color = if (isPressed) palette.primary else palette.borderSubtle,
-                shape = RoundedCornerShape(10.dp)
+                shape = chipShape
             )
             .pointerInput(label) {
                 val touchSlop = viewConfiguration.touchSlop

@@ -285,9 +285,12 @@ internal fun DrawerAzPadOverlay(
     )
     val showPillBelow = anchorButtonRect != null &&
         anchorButtonRect.top < (statusTopPx + with(density) { 240.dp.toPx() })
-    val padShape = azPadOverride.cornerRadiusDp?.let {
-        RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.large
+    val defaultPadShape = MaterialTheme.shapes.large
+    val padShape = remember(azPadOverride.cornerRadiusDp, defaultPadShape) {
+        azPadOverride.cornerRadiusDp?.let {
+            RoundedCornerShape(it.coerceIn(0, 32).dp)
+        } ?: defaultPadShape
+    }
     val readHoveredLabel: () -> String? = hoveredLabelProvider ?: { hoveredLabel }
 
     val padSurfaceColor = palette.dialogSurface

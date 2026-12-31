@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.home
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.ExpressiveConnectedButtonGroup
 import com.anu.launcher.core.ui.GridStepperRow
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
@@ -31,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -118,7 +118,7 @@ fun ItemsWidgetEditorDialog(
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    CompactIconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = stringResource(R.string.cancel),
@@ -286,7 +286,7 @@ fun ItemsWidgetEditorDialog(
                                             }
                                         }
                                         Spacer(modifier = Modifier.width(2.dp))
-                                        IconButton(
+                                        CompactIconButton(
                                             onClick = {
                                                 if (idx > 0) {
                                                     val mut = selectedSources.toMutableList()
@@ -304,7 +304,7 @@ fun ItemsWidgetEditorDialog(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
-                                        IconButton(
+                                        CompactIconButton(
                                             onClick = {
                                                 if (idx < selectedSources.lastIndex) {
                                                     val mut = selectedSources.toMutableList()

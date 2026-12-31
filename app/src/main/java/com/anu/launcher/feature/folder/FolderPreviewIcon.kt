@@ -1,6 +1,5 @@
 package com.anu.launcher.feature.folder
 import com.anu.launcher.core.ui.IconTileCornerBadges
-import com.anu.launcher.core.ui.LocalIconBadgeAppearance
 import com.anu.launcher.core.ui.LocalNotificationBadgesByPackage
 import com.anu.launcher.core.ui.aggregateFolderNotificationBadge
 import com.anu.launcher.core.ui.builtinIconPlateBackground
@@ -228,7 +227,6 @@ fun FolderPreviewIcon(
     previewStyle: FolderPreviewStyle = LocalFolderPreviewConfig.current.previewStyle,
     modifier: Modifier = Modifier
 ) {
-    val badgeAppearance = LocalIconBadgeAppearance.current
     val notificationBadges = if (showNotificationBadge) LocalNotificationBadgesByPackage.current else emptyMap()
     val folderBadgeInfo = remember(
         showNotificationBadge,
@@ -430,15 +428,13 @@ fun FolderPreviewIcon(
             isLinked = isLinked
         )
 
-        if (!badgeAppearance.suppressIconOverlayBadges) {
-            FolderTypeCornerBadge(
-                folderId = folder.id,
-                hasWidgets = hasWidgets,
-                badgeSize = 17.dp,
-                iconSize = 10.dp,
-                outerPadding = 0.dp
-            )
-        }
+        FolderTypeCornerBadge(
+            folderId = folder.id,
+            hasWidgets = hasWidgets,
+            badgeSize = 17.dp,
+            iconSize = 10.dp,
+            outerPadding = 0.dp
+        )
     }
     }
     }

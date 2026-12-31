@@ -20,7 +20,6 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherConfigSettings
 import com.anu.launcher.model.withWeatherConfig
 import java.util.UUID

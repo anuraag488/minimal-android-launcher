@@ -3,8 +3,6 @@ package com.anu.launcher.data
 import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.HomeItemPinMode
-import com.anu.launcher.model.LauncherState
 
 /**
  * Total Launcher-style freeform placement, resize, auto-packing, and precision nudge operations
@@ -128,7 +126,8 @@ fun LauncherStateHolder.moveHomeItemFreeform(
 fun LauncherStateHolder.resizeHomeItemFreeform(
     itemId: String,
     targetBounds: FreeformBounds,
-    viewportHeightDp: Float = FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
+    viewportHeightDp: Float = FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP,
+    debounceSaveMs: Long = 350L
 ): Boolean {
     val pageIdx = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
     if (pageIdx == -1) return false
@@ -147,7 +146,7 @@ fun LauncherStateHolder.resizeHomeItemFreeform(
     if (cleanBounds == existing.freeform) return false
 
     val resized = withFreeformBounds(item = existing, bounds = cleanBounds)
-    update { current ->
+    update(debounceSaveMs = debounceSaveMs) { current ->
         current.copy(
             pages = current.pages.mapIndexed { idx, p ->
                 if (idx != pageIdx) p

@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -525,7 +524,7 @@ fun AllNotificationsSheetDialog(
                     "Notification access required"
                 },
                 trailingActions = {
-                    IconButton(
+                    CompactIconButton(
                         onClick = { dismissAndDispatch(LauncherCommand.OpenNotificationRules) },
                         modifier = Modifier.size(32.dp)
                     ) {
@@ -536,7 +535,7 @@ fun AllNotificationsSheetDialog(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    IconButton(
+                    CompactIconButton(
                         onClick = { dismissAndDispatch(LauncherCommand.OpenSettings(LauncherSettingsSection.NOTIFICATIONS)) },
                         modifier = Modifier.size(32.dp)
                     ) {

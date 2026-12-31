@@ -80,6 +80,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private val pendingDeltas = ConcurrentHashMap<String, PendingNotifDelta>()
     private val pendingMediaKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     internal val mainHandler = Handler(Looper.getMainLooper())
+    internal var pendingOtpClearRunnable: Runnable? = null
     private val syncQueue = SerializedIoQueue()
     @Volatile
     internal var isServiceDestroyed: Boolean = false
@@ -442,6 +443,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         clearIncrementalState()
         clearDisposableCaches()
         clearRuleFingerprints()
+        pendingOtpClearRunnable = null
         mainHandler.removeCallbacksAndMessages(null)
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
@@ -530,6 +532,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         clearMediaSessions()
         clearDisposableCaches()
         clearRuleFingerprints()
+        pendingOtpClearRunnable = null
         mainHandler.removeCallbacksAndMessages(null)
         syncPending.set(false)
         incrementalFlushPending.set(false)

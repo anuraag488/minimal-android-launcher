@@ -2,6 +2,7 @@ package com.anu.launcher.feature.notifications
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.AppIconImage
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
 import com.anu.launcher.core.ui.PickerStatusPlaceholder
 
@@ -25,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -132,7 +132,7 @@ fun AppNotificationsPreviewDialog(
                     Spacer(modifier = Modifier.width(4.dp))
                 }
 
-                IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                CompactIconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = "Close",

@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.drawer
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -183,7 +183,7 @@ internal fun AppShortcutSearchResultRow(
             )
         }
 
-        IconButton(
+        CompactIconButton(
             onClick = onPin,
             modifier = Modifier.size(36.dp)
         ) {
@@ -293,7 +293,7 @@ internal fun ContactSearchResultRow(
                 }
             }
             if (!contact.primaryPhone.isNullOrBlank()) {
-                IconButton(
+                CompactIconButton(
                     onClick = onDial,
                     modifier = Modifier.size(36.dp)
                 ) {
@@ -304,7 +304,7 @@ internal fun ContactSearchResultRow(
                         modifier = Modifier.size(19.dp)
                     )
                 }
-                IconButton(
+                CompactIconButton(
                     onClick = onMessage,
                     modifier = Modifier.size(36.dp)
                 ) {

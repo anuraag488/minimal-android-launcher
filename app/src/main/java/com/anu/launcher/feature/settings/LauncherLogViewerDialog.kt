@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.settings
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.ConfirmableDangerIconButton
 import com.anu.launcher.core.ui.ExpressiveOptionChip
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
@@ -28,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -202,7 +202,7 @@ fun LauncherLogViewerDialog(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
+                    CompactIconButton(
                         onClick = { refreshNonce++ },
                         modifier = Modifier.size(32.dp)
                     ) {
@@ -240,7 +240,7 @@ fun LauncherLogViewerDialog(
                             }
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    CompactIconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = stringResource(R.string.done),
@@ -263,7 +263,7 @@ fun LauncherLogViewerDialog(
                 modifier = Modifier.fillMaxWidth(),
                 trailingIcon = if (searchQuery.isNotEmpty()) {
                     {
-                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
+                        CompactIconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_close),
                                 contentDescription = "Clear search",
@@ -409,7 +409,7 @@ fun LauncherLogViewerDialog(
                                     color = palette.textHint,
                                     maxLines = 1
                                 )
-                                IconButton(
+                                CompactIconButton(
                                     onClick = {
                                         copyTextToClipboard("Launcher Log", formatEntryForCopy(entry), "Copied log entry")
                                     },

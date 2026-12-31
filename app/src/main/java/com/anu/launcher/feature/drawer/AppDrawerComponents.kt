@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.drawer
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.core.runQuietly
 
@@ -33,7 +34,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -560,7 +560,7 @@ internal fun DrawerSearchAndOverflowRow(
                     )
                 }
             }
-            IconButton(
+            CompactIconButton(
                 onClick = {
                     if (searchQuery.isNotEmpty()) {
                         onSearchQueryChange("")

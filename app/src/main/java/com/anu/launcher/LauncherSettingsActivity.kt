@@ -37,7 +37,6 @@ import com.anu.launcher.core.runQuietly
 import com.anu.launcher.core.ui.LocalLockedAppKeys
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
-import com.anu.launcher.model.IconStyleSettings
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.assignPinnedShortcutToGesture
@@ -241,47 +240,43 @@ class LauncherSettingsActivity : ComponentActivity() {
             }
         }
 
-        var allApps by remember { mutableStateOf(LauncherContainer.from(applicationContext).cachedInstalledApps) }
-        var shortcutIcons by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
+        val container = remember { LauncherContainer.from(applicationContext) }
+        val installedAppsSnapshot by container.installedAppsFlow.collectAsStateWithLifecycle()
+        val shortcutIconsSnapshot by container.shortcutIconsFlow.collectAsStateWithLifecycle()
+        val allApps = installedAppsSnapshot.apps
+        val shortcutIcons = if (launcherState.pinnedShortcuts.isEmpty()) emptyMap() else shortcutIconsSnapshot.icons
         var cachedContactPhotos by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
         var availableAppShortcuts by remember { mutableStateOf<List<AvailableAppShortcutItem>>(emptyList()) }
         var availableCreateShortcuts by remember { mutableStateOf<List<CreateShortcutActivityItem>>(emptyList()) }
         var isLoadingShortcuts by remember { mutableStateOf(false) }
 
-        val lastLoadedIconStyleRef = remember {
-            arrayOf<IconStyleSettings?>(if (allApps.isNotEmpty()) iconStyle else null)
-        }
         LaunchedEffect(showThemeEditor, iconStyle) {
             if (showThemeEditor) return@LaunchedEffect
-            val cached = LauncherContainer.from(applicationContext).cachedInstalledApps
-            val styleChanged = lastLoadedIconStyleRef[0] != null && lastLoadedIconStyleRef[0] != iconStyle
-            if (!styleChanged && cached.isNotEmpty() && allApps.isEmpty()) {
-                allApps = cached
-                lastLoadedIconStyleRef[0] = iconStyle
-            } else if (styleChanged || allApps.isEmpty()) {
+            val snap = container.installedAppsFlow.value
+            if (snap.apps.isEmpty() || snap.iconStyle != iconStyle) {
                 val loaded = AppRepository.loadLaunchableApps(
                     context = applicationContext,
                     iconShape = iconStyle.iconShape,
                     reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
                     normalizeIconSizes = iconStyle.normalizeIconSizes
                 )
-                allApps = loaded
-                lastLoadedIconStyleRef[0] = iconStyle
-                LauncherContainer.from(applicationContext).cachedInstalledApps = loaded
+                container.updateInstalledApps(loaded, iconStyle)
             }
         }
         LaunchedEffect(showThemeEditor, dialogs.showReorderFavourites, launcherState.pinnedShortcuts, iconStyle) {
             if (showThemeEditor && !dialogs.showReorderFavourites) return@LaunchedEffect
-            shortcutIcons = if (launcherState.pinnedShortcuts.isNotEmpty()) {
-                AppRepository.loadPinnedShortcutIcons(
+            val shortcuts = launcherState.pinnedShortcuts
+            if (shortcuts.isEmpty()) return@LaunchedEffect
+            val snap = container.shortcutIconsFlow.value
+            if (snap.iconStyle != iconStyle || snap.shortcutKeys != shortcuts.keys) {
+                val loaded = AppRepository.loadPinnedShortcutIcons(
                     context = applicationContext,
-                    shortcuts = launcherState.pinnedShortcuts,
+                    shortcuts = shortcuts,
                     iconShape = iconStyle.iconShape,
                     reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
                     normalizeIconSizes = iconStyle.normalizeIconSizes
                 )
-            } else {
-                emptyMap()
+                container.updateShortcutIcons(loaded, shortcuts.keys, iconStyle)
             }
         }
         LaunchedEffect(dialogs.showReorderFavourites, launcherState.cachedContacts, iconStyle.iconShape, permissionTick) {

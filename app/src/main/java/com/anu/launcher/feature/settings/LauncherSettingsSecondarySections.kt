@@ -3,6 +3,7 @@ import com.anu.launcher.core.ui.SettingsGroupSubheader
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.ActionMenuRow
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.BoundSettingSliderRow
 import com.anu.launcher.core.ui.CollapsibleSettingsSection
 import com.anu.launcher.core.ui.GridStepperRow
@@ -40,7 +41,6 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.IconButton
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
@@ -518,7 +518,7 @@ internal fun AppDrawerSettingsSection(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(
+                        CompactIconButton(
                             onClick = { stateHolder.toggleDrawerSectionHidden(section) },
                             modifier = Modifier.size(34.dp)
                         ) {
@@ -685,7 +685,7 @@ private fun OrderMoveArrowButtons(
     onMoveDown: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(34.dp)) {
+    CompactIconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(34.dp)) {
         Icon(
             painter = painterResource(R.drawable.ic_arrow_up),
             contentDescription = upDescription,
@@ -693,7 +693,7 @@ private fun OrderMoveArrowButtons(
             modifier = Modifier.size(15.dp)
         )
     }
-    IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(34.dp)) {
+    CompactIconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(34.dp)) {
         Icon(
             painter = painterResource(R.drawable.ic_arrow_down),
             contentDescription = downDescription,
