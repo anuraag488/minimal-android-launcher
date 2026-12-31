@@ -53,7 +53,7 @@ internal object ThemeSystemObservers {
         val appCtx = context.applicationContext
         synchronized(settingsLock) {
             settingsRefCount++
-            if (settingsRefCount == 1) {
+            if (settingsObserver == null) {
                 val resolver = appCtx.contentResolver
                 val observer = object : ContentObserver(SharedMainHandler) {
                     override fun onChange(selfChange: Boolean) {
@@ -102,7 +102,7 @@ internal object ThemeSystemObservers {
         val appCtx = context.applicationContext
         synchronized(wallpaperLock) {
             wallpaperRefCount++
-            if (wallpaperRefCount == 1) {
+            if (wallpaperListener == null) {
                 val wm = runCatching { WallpaperManager.getInstance(appCtx) }.getOrNull()
                 if (wm != null) {
                     val listener = WallpaperManager.OnColorsChangedListener { colors, which ->

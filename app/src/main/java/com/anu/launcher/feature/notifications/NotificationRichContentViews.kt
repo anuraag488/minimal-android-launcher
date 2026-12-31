@@ -40,8 +40,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.anu.launcher.R
@@ -83,6 +86,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private fun themedRemoteViewsContext(base: Context, isDark: Boolean): Context {
     val desiredNight = if (isDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
@@ -644,6 +648,62 @@ private fun MessageBubbleBody(
     }
 }
 
+@Composable
+private fun rememberMediaPlaybackClock(
+    isMediaActive: Boolean,
+    notificationKey: String,
+    progress: MediaProgressInfo
+): State<Long> {
+    val nowElapsedState = remember(
+        notificationKey,
+        progress.positionMs,
+        progress.updateTimeElapsedMs,
+        progress.durationMs
+    ) {
+        mutableLongStateOf(SystemClock.elapsedRealtime())
+    }
+    LaunchedEffect(
+        isMediaActive,
+        notificationKey,
+        progress.isPlaying,
+        progress.positionMs,
+        progress.updateTimeElapsedMs,
+        progress.durationMs,
+        progress.playbackSpeed
+    ) {
+        nowElapsedState.longValue = SystemClock.elapsedRealtime()
+        if (
+            isMediaActive &&
+            progress.isTimeBased &&
+            progress.isPlaying &&
+            progress.playbackSpeed > 0f &&
+            progress.durationMs > 0L
+        ) {
+            while (true) {
+                val curPos = progress.currentPositionMs(nowElapsedState.longValue)
+                if (curPos >= progress.durationMs) break
+                val remInSecMs = 1_000L - (curPos % 1_000L)
+                val waitMs = (remInSecMs / progress.playbackSpeed).toLong().coerceIn(250L, 1_000L)
+                delay(waitMs)
+                nowElapsedState.longValue = SystemClock.elapsedRealtime()
+            }
+        }
+    }
+    return nowElapsedState
+}
+
+@Composable
+private fun MediaElapsedTimeText(
+    currentPositionMs: () -> Long,
+    color: Color
+) {
+    Text(
+        text = formatMediaTime(currentPositionMs()),
+        style = MaterialTheme.typography.labelSmall,
+        color = color
+    )
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MediaProgressSection(
@@ -652,7 +712,7 @@ internal fun MediaProgressSection(
     onSeek: (Long) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val barWidthPxRef = remember { floatArrayOf(1f) }
+    val trackWidthPxState = remember { mutableIntStateOf(0) }
     var optimisticPosMs by remember(
         notificationKey,
         progress.positionMs,
@@ -668,51 +728,24 @@ internal fun MediaProgressSection(
         }
     }
 
-    var nowElapsedMs by remember(
-        notificationKey,
-        progress.positionMs,
-        progress.updateTimeElapsedMs,
-        progress.durationMs
-    ) {
-        mutableLongStateOf(SystemClock.elapsedRealtime())
-    }
-
     val isLauncherStarted = LocalIsLauncherStarted.current
     val isCurrentHomePage = LocalIsCurrentHomePage.current
     val isMediaActive = isLauncherStarted && isCurrentHomePage
-    LaunchedEffect(
-        isMediaActive,
-        notificationKey,
-        progress.isPlaying,
-        progress.positionMs,
-        progress.updateTimeElapsedMs,
-        progress.durationMs,
-        progress.playbackSpeed
-    ) {
-        nowElapsedMs = SystemClock.elapsedRealtime()
-        if (
-            isMediaActive &&
-            progress.isTimeBased &&
-            progress.isPlaying &&
-            progress.playbackSpeed > 0f &&
-            progress.durationMs > 0L
-        ) {
-            while (true) {
-                val curPos = progress.currentPositionMs(nowElapsedMs)
-                if (curPos >= progress.durationMs) break
-                val remInSecMs = 1_000L - (curPos % 1_000L)
-                val waitMs = (remInSecMs / progress.playbackSpeed).toLong().coerceIn(250L, 1_000L)
-                delay(waitMs)
-                nowElapsedMs = SystemClock.elapsedRealtime()
-            }
-        }
-    }
+    val nowElapsedState = rememberMediaPlaybackClock(
+        isMediaActive = isMediaActive,
+        notificationKey = notificationKey,
+        progress = progress
+    )
 
-    val currentPos = optimisticPosMs ?: progress.currentPositionMs(nowElapsedMs)
-    val fraction = if (progress.durationMs > 0L) {
-        (currentPos.toFloat() / progress.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
+    val currentPositionMs: () -> Long = {
+        optimisticPosMs ?: progress.currentPositionMs(nowElapsedState.value)
+    }
+    val currentFraction: () -> Float = {
+        if (progress.durationMs > 0L) {
+            (currentPositionMs().toFloat() / progress.durationMs.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
     }
 
     val transitions = LocalLauncherTransitions.current
@@ -725,12 +758,12 @@ internal fun MediaProgressSection(
 
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(modifier = Modifier.fillMaxWidth()) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(18.dp)
                 .semantics {
-                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    progressBarRangeInfo = ProgressBarRangeInfo(currentFraction(), 0f..1f)
                     if (progress.canSeek && progress.durationMs > 0L) {
                         setProgress { target ->
                             val targetMs = (target.coerceIn(0f, 1f) * progress.durationMs).toLong()
@@ -740,12 +773,13 @@ internal fun MediaProgressSection(
                         }
                     }
                 }
-                .onSizeChanged { barWidthPxRef[0] = it.width.toFloat().coerceAtLeast(1f) }
+                .onSizeChanged { trackWidthPxState.intValue = it.width }
                 .then(
                     if (progress.canSeek && progress.durationMs > 0L) {
                         Modifier.pointerInput(notificationKey, progress.durationMs, isRtl) {
                             detectTapGestures { offset ->
-                                val rawRatio = (offset.x / barWidthPxRef[0]).coerceIn(0f, 1f)
+                                val widthPx = trackWidthPxState.intValue.toFloat().coerceAtLeast(1f)
+                                val rawRatio = (offset.x / widthPx).coerceIn(0f, 1f)
                                 val ratio = if (isRtl) 1f - rawRatio else rawRatio
                                 val targetMs = (ratio * progress.durationMs).toLong()
                                 optimisticPosMs = targetMs
@@ -758,9 +792,8 @@ internal fun MediaProgressSection(
                 ),
             contentAlignment = Alignment.CenterStart
         ) {
-            val trackWidth = maxWidth
             LinearWavyProgressIndicator(
-                progress = { fraction },
+                progress = currentFraction,
                 modifier = Modifier.fillMaxWidth(),
                 color = palette.primary,
                 trackColor = palette.borderSubtle,
@@ -771,10 +804,13 @@ internal fun MediaProgressSection(
 
             if (progress.canSeek) {
                 val thumbSize = 10.dp
-                val thumbOffsetX = ((trackWidth - thumbSize) * fraction).coerceAtLeast(0.dp)
                 Box(
                     modifier = Modifier
-                        .offset(x = thumbOffsetX)
+                        .offset {
+                            val thumbPx = thumbSize.roundToPx()
+                            val availablePx = (trackWidthPxState.intValue - thumbPx).coerceAtLeast(0)
+                            IntOffset(x = (availablePx * currentFraction()).roundToInt(), y = 0)
+                        }
                         .size(thumbSize)
                         .clip(CircleShape)
                         .background(palette.primary)
@@ -783,18 +819,20 @@ internal fun MediaProgressSection(
         }
 
         if (progress.isTimeBased) {
+            val durationText = remember(progress.durationMs) {
+                formatMediaTime(progress.durationMs)
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = formatMediaTime(currentPos),
-                    style = MaterialTheme.typography.labelSmall,
+                MediaElapsedTimeText(
+                    currentPositionMs = currentPositionMs,
                     color = palette.textMuted
                 )
                 Text(
-                    text = formatMediaTime(progress.durationMs),
+                    text = durationText,
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted
                 )
@@ -884,6 +922,29 @@ internal fun LiveChronometerBadge(
     textStyle: TextStyle = MaterialTheme.typography.labelSmall
 ) {
     val palette = LocalLauncherPalette.current
+    val bgColor = if (chronometer.isCountDown) palette.warningContainer else palette.primaryContainer
+    val fgColor = if (chronometer.isCountDown) palette.onWarningContainer else palette.onPrimaryContainer
+
+    Box(
+        modifier = Modifier
+            .clip(badgeShape)
+            .background(bgColor)
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+    ) {
+        LiveChronometerText(
+            chronometer = chronometer,
+            textStyle = textStyle,
+            color = fgColor
+        )
+    }
+}
+
+@Composable
+private fun LiveChronometerText(
+    chronometer: NotificationChronometerInfo,
+    textStyle: TextStyle,
+    color: Color
+) {
     val isLauncherStarted = LocalIsLauncherStarted.current
     val isCurrentHomePage = LocalIsCurrentHomePage.current
     val isChronoActive = isLauncherStarted && isCurrentHomePage
@@ -920,23 +981,12 @@ internal fun LiveChronometerBadge(
     } else {
         (nowMillis - chronometer.baseWhenMillis).coerceAtLeast(0L)
     }
-    val formatted = formatMediaTime(displayMillis)
-    val bgColor = if (chronometer.isCountDown) palette.warningContainer else palette.primaryContainer
-    val fgColor = if (chronometer.isCountDown) palette.onWarningContainer else palette.onPrimaryContainer
-
-    Box(
-        modifier = Modifier
-            .clip(badgeShape)
-            .background(bgColor)
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-    ) {
-        Text(
-            text = formatted,
-            style = textStyle,
-            fontWeight = FontWeight.SemiBold,
-            color = fgColor
-        )
-    }
+    Text(
+        text = formatMediaTime(displayMillis),
+        style = textStyle,
+        fontWeight = FontWeight.SemiBold,
+        color = color
+    )
 }
 
 @Composable

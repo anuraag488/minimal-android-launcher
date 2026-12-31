@@ -274,13 +274,17 @@ internal fun BoxScope.LauncherSystemBarScrims(
     transparentStatusBar: Boolean,
     transparentNavigationBar: Boolean
 ) {
+    if (transparentStatusBar && transparentNavigationBar) return
+    val palette = LocalLauncherPalette.current
+    val scrimColor = if (palette.isDark) Color.Black else palette.dialogSurface
+
     if (!transparentStatusBar) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .windowInsetsTopHeight(WindowInsets.statusBars)
-                .background(Color.Black)
+                .background(scrimColor)
         )
     }
 
@@ -290,7 +294,7 @@ internal fun BoxScope.LauncherSystemBarScrims(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                .background(Color.Black)
+                .background(scrimColor)
         )
     }
 }
@@ -302,46 +306,46 @@ internal fun BoxScope.LauncherDragEdgeIndicator(
     pages: List<HomePage>
 ) {
     val palette = LocalLauncherPalette.current
-        val canHopExisting = (dragEdgeDirection < 0 && currentPageIndex > 0) ||
-            (dragEdgeDirection > 0 && currentPageIndex < pages.lastIndex)
-        val currentPageHasItems = pages.getOrNull(currentPageIndex)?.items?.isNotEmpty() == true
-        val canCreateNew = !canHopExisting && pages.size < HomeGridConfig.MAX_PAGES && currentPageHasItems
-        if (canHopExisting || canCreateNew) {
-            val edgeCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 22).dp
-            val edgeShape = remember(dragEdgeDirection, edgeCornerDp) {
-                if (dragEdgeDirection < 0) {
-                    RoundedCornerShape(topEnd = edgeCornerDp, bottomEnd = edgeCornerDp)
-                } else {
-                    RoundedCornerShape(topStart = edgeCornerDp, bottomStart = edgeCornerDp)
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .align(if (dragEdgeDirection < 0) Alignment.CenterStart else Alignment.CenterEnd)
-                    .width(34.dp)
-                    .height(112.dp)
-                    .clip(edgeShape)
-                    .background(palette.primary.copy(alpha = 0.90f))
-                    .border(1.5.dp, palette.onPrimary.copy(alpha = 0.8f), edgeShape)
-                    .padding(horizontal = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                Text(
-                    text = when {
-                        canCreateNew -> "+"
-                        dragEdgeDirection < 0 -> if (isRtl) "P$currentPageIndex›" else "‹P$currentPageIndex"
-                        else -> if (isRtl) "‹P${currentPageIndex + 2}" else "P${currentPageIndex + 2}›"
-                    },
-                    style = (if (canCreateNew) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium).copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = palette.onPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+    val canHopExisting = (dragEdgeDirection < 0 && currentPageIndex > 0) ||
+        (dragEdgeDirection > 0 && currentPageIndex < pages.lastIndex)
+    val currentPageHasItems = pages.getOrNull(currentPageIndex)?.items?.isNotEmpty() == true
+    val canCreateNew = !canHopExisting && pages.size < HomeGridConfig.MAX_PAGES && currentPageHasItems
+    if (canHopExisting || canCreateNew) {
+        val edgeCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 22).dp
+        val edgeShape = remember(dragEdgeDirection, edgeCornerDp) {
+            if (dragEdgeDirection < 0) {
+                RoundedCornerShape(topEnd = edgeCornerDp, bottomEnd = edgeCornerDp)
+            } else {
+                RoundedCornerShape(topStart = edgeCornerDp, bottomStart = edgeCornerDp)
             }
         }
+        Box(
+            modifier = Modifier
+                .align(if (dragEdgeDirection < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                .width(34.dp)
+                .height(112.dp)
+                .clip(edgeShape)
+                .background(palette.primary.copy(alpha = 0.90f))
+                .border(1.5.dp, palette.onPrimary.copy(alpha = 0.8f), edgeShape)
+                .padding(horizontal = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            Text(
+                text = when {
+                    canCreateNew -> "+"
+                    dragEdgeDirection < 0 -> if (isRtl) "P$currentPageIndex›" else "‹P$currentPageIndex"
+                    else -> if (isRtl) "‹P${currentPageIndex + 2}" else "P${currentPageIndex + 2}›"
+                },
+                style = (if (canCreateNew) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium).copy(
+                    fontWeight = FontWeight.Bold
+                ),
+                color = palette.onPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 @Composable

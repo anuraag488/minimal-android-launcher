@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import com.anu.launcher.core.runQuietly
+import com.anu.launcher.data.AppLockSessionStore
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.LauncherStateHolder
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.IconStyleSettings
 import com.anu.launcher.model.LauncherState
+import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.theme.WallpaperBlurRepository
 import com.anu.launcher.ui.theme.clearGlassSurfaceBrushCache
 import com.anu.launcher.ui.theme.clearTonalPaletteCache
@@ -133,6 +135,7 @@ internal class LauncherContainer(
     fun onTrimMemory(level: Int) {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             WallpaperBlurRepository.clearPreviewThumbnailCache()
+            AppLockSessionStore.pruneExpiredSessions()
         }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             ContactsRepository.clearMemoryCaches()
@@ -142,6 +145,7 @@ internal class LauncherContainer(
             clearGlassSurfaceBrushCache()
             clearTonalPaletteCache()
             AppRepository.clearRenderedIconCache()
+            NotificationRuleEngine.clearMemoryCaches()
             _installedAppsFlow.value = CachedInstalledAppsSnapshot()
             _shortcutIconsFlow.value = CachedShortcutIconsSnapshot()
         }

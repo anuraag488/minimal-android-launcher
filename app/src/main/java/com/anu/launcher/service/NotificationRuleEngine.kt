@@ -26,6 +26,10 @@ object NotificationRuleEngine {
     private const val MAX_REGEX_INPUT_LENGTH = 2_000
     private val regexCache = LruCache<String, Regex>(MAX_CACHED_REGEX)
 
+    fun clearMemoryCaches() {
+        regexCache.evictAll()
+    }
+
     fun matches(
         rule: NotificationRule,
         packageName: String,

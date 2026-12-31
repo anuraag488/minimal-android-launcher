@@ -92,14 +92,18 @@ internal fun LauncherWeatherSyncEffects(
                 }
 
                 val isCachedRecheck = loaded.usedCachedLocationFallback && weatherRuntime.cachedLocationRecheckCount < 2
+                var wokeForCachedRecheck = false
                 if (isCachedRecheck) {
                     val recheckDelay = if (weatherRuntime.cachedLocationRecheckCount == 0) 30_000L else 90_000L
-                    if (recheckDelay < remaining) remaining = recheckDelay
+                    if (recheckDelay < remaining) {
+                        remaining = recheckDelay
+                        wokeForCachedRecheck = true
+                    }
                 }
 
                 delay(remaining)
                 if (isActivityStarted && isScreenInteractive()) {
-                    if (isCachedRecheck) {
+                    if (wokeForCachedRecheck) {
                         weatherRuntime.cachedLocationRecheckCount++
                     }
                     ui.weatherScheduleTick++
@@ -452,6 +456,7 @@ internal fun LauncherCalendarSyncEffects(
             ui.upcomingCalendarEvents = emptyList()
             return@LaunchedEffect
         }
+        if (!isActivityStarted) return@LaunchedEffect
         ui.upcomingCalendarEvents = CalendarRepository.loadUpcomingEvents(
             context = context.applicationContext,
             limit = calendarSlice.eventCount
