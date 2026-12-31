@@ -7,7 +7,9 @@ import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.FolderSortMode
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.FolderWidget
+import com.anu.launcher.model.ItemsWidgetConfig
 import kotlin.math.roundToInt
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
@@ -232,6 +234,100 @@ fun LauncherStateHolder.createHomeFolder(
                 freeform = bounds
             )
         }
+    }
+    return folder
+}
+
+fun LauncherStateHolder.createDynamicHomeFolder(
+    config: ItemsWidgetConfig,
+    pageIndex: Int,
+    addToDrawer: Boolean = false
+): LauncherFolder {
+    val folderId = UUID.randomUUID().toString()
+    val cleanTitle = config.title.trim().ifEmpty { "Dynamic Folder" }
+    val normalizedCfg = config.copy(id = folderId, title = cleanTitle, enabled = true)
+    val folder = LauncherFolder(
+        id = folderId,
+        name = cleanTitle,
+        dynamicConfig = normalizedCfg
+    )
+    update { current ->
+        val withFolder = current.copy(
+            folders = current.folders + (folder.id to folder),
+            drawerFolderIds = if (addToDrawer && folder.id !in current.drawerFolderIds) {
+                current.drawerFolderIds + folder.id
+            } else {
+                current.drawerFolderIds
+            }
+        )
+        placeFreeformItem(
+            current = withFolder,
+            targetPageIndex = pageIndex,
+            desiredWFrac = 0.50f,
+            desiredHDp = 190f
+        ) { bounds ->
+            HomeItem.FolderRef(
+                id = UUID.randomUUID().toString(),
+                folderId = folder.id,
+                freeform = bounds
+            )
+        }
+    }
+    return folder
+}
+
+fun LauncherStateHolder.updateDynamicFolderConfig(
+    folderId: String,
+    config: ItemsWidgetConfig
+) {
+    if (folderId !in state.folders) return
+    val cleanTitle = config.title.trim().ifEmpty { "Dynamic Folder" }
+    val normalizedCfg = config.copy(id = folderId, title = cleanTitle, enabled = true)
+    update { current ->
+        val existing = current.folders[folderId] ?: return@update current
+        current.copy(
+            folders = current.folders + (
+                folderId to existing.copy(
+                    name = cleanTitle,
+                    dynamicConfig = normalizedCfg
+                )
+            )
+        )
+    }
+}
+
+fun LauncherStateHolder.convertItemsWidgetToDynamicFolder(itemId: String): LauncherFolder? {
+    val existingWidget = state.pages.asSequence()
+        .flatMap { it.items.asSequence() }
+        .filterIsInstance<HomeItem.BuiltinWidget>()
+        .firstOrNull { it.id == itemId && it.type == BuiltinWidgetType.ITEMS }
+        ?: return null
+    val folderId = UUID.randomUUID().toString()
+    val rawCfg = existingWidget.itemsConfig ?: defaultItemsWidgetConfig(folderId)
+    val cleanTitle = rawCfg.title.trim().ifEmpty { "Dynamic Folder" }
+    val normalizedCfg = rawCfg.copy(id = folderId, title = cleanTitle, enabled = true)
+    val folder = LauncherFolder(
+        id = folderId,
+        name = cleanTitle,
+        dynamicConfig = normalizedCfg
+    )
+    val replacement = HomeItem.FolderRef(
+        id = existingWidget.id,
+        folderId = folderId,
+        pinMode = existingWidget.pinMode,
+        freeform = existingWidget.freeform
+    )
+    update { current ->
+        current.copy(
+            folders = current.folders + (folderId to folder),
+            pages = current.pages.map { page ->
+                if (page.items.none { it.id == itemId }) {
+                    page
+                } else {
+                    page.copy(items = page.items.map { if (it.id == itemId) replacement else it })
+                }
+            }
+        )
     }
     return folder
 }

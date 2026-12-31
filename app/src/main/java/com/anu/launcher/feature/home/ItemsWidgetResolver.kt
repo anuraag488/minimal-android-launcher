@@ -4,6 +4,9 @@ package com.anu.launcher.feature.home
 
 
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.CachedContact
@@ -65,12 +68,21 @@ internal fun resolveItemsWidgetTiles(
     if (container.excludedContainerIds.isNotEmpty()) {
         val targetIds = container.excludedContainerIds.filterTo(HashSet()) { it !in nextVisited }
         if (targetIds.isNotEmpty()) {
-            state.pages.forEach { page ->
-                page.items.forEach { item ->
-                    val otherCfg = (item as? HomeItem.BuiltinWidget)
-                        ?.takeIf { it.type == BuiltinWidgetType.ITEMS }
-                        ?.itemsConfig
-                    if (otherCfg != null && otherCfg.id in targetIds) {
+            val candidateConfigs = buildList {
+                state.pages.forEach { page ->
+                    page.items.forEach { item ->
+                        val widgetCfg = (item as? HomeItem.BuiltinWidget)
+                            ?.takeIf { it.type == BuiltinWidgetType.ITEMS }
+                            ?.itemsConfig
+                        if (widgetCfg != null) add(widgetCfg)
+                    }
+                }
+                state.folders.values.forEach { f ->
+                    f.dynamicConfig?.let { add(it) }
+                }
+            }.distinctBy { it.id }
+            candidateConfigs.forEach { otherCfg ->
+                if (otherCfg.id in targetIds) {
                         val otherTiles = resolvedMemo.getOrPut(otherCfg.id) {
                             resolveItemsWidgetTiles(
                                 container = otherCfg,
@@ -82,8 +94,7 @@ internal fun resolveItemsWidgetTiles(
                                 resolvedMemo = resolvedMemo
                             )
                         }
-                        otherTiles.forEach { excludedKeys.add(it.uniqueKey) }
-                    }
+                    otherTiles.forEach { excludedKeys.add(it.uniqueKey) }
                 }
             }
         }
@@ -672,6 +683,142 @@ private fun itemsWidgetTileUsageScore(
         state.usageStats[UsageKeys.forFolder(tile.folder.id)]?.effectiveScore(nowMs) ?: 0.0,
         state.folderUsageScoreRecursive(tile.folder.id, nowMs)
     )
+}
+
+/**
+ * Resolves a Dynamic Folder's live [ItemsWidgetConfig] into a populated [LauncherFolder] snapshot
+ * preserving exact dynamic sort order via [FolderSortMode.USER_DEFINED] + [LauncherFolder.customItemOrder].
+ */
+internal fun resolveDynamicFolderSnapshot(
+    folder: LauncherFolder,
+    bridge: BuiltinWidgetBridge
+): LauncherFolder {
+    val cfg = folder.dynamicConfig ?: return folder
+    val tiles = resolveItemsWidgetTiles(container = cfg, bridge = bridge)
+    val appKeys = ArrayList<String>()
+    val shortcutIds = ArrayList<String>()
+    val contactKeys = ArrayList<String>()
+    val childFolderIds = ArrayList<String>()
+    val orderTokens = ArrayList<String>(tiles.size)
+    tiles.forEach { tile ->
+        when (tile) {
+            is ItemsWidgetTile.AppTile -> {
+                appKeys.add(tile.app.key)
+                orderTokens.add("app:${tile.app.key}")
+            }
+            is ItemsWidgetTile.ShortcutTile -> {
+                shortcutIds.add(tile.shortcut.id)
+                orderTokens.add("shortcut:${tile.shortcut.id}")
+            }
+            is ItemsWidgetTile.ContactTile -> {
+                contactKeys.add(tile.contact.lookupKey)
+                orderTokens.add("contact:${tile.contact.lookupKey}")
+            }
+            is ItemsWidgetTile.FolderTile -> {
+                if (tile.folder.id != folder.id) {
+                    childFolderIds.add(tile.folder.id)
+                    orderTokens.add("folder:${tile.folder.id}")
+                }
+            }
+        }
+    }
+    return folder.copy(
+        appKeys = appKeys,
+        shortcutIds = shortcutIds,
+        contactLookupKeys = contactKeys,
+        childFolderIds = childFolderIds,
+        sortMode = FolderSortMode.USER_DEFINED,
+        customItemOrder = orderTokens
+    )
+}
+
+/**
+ * Reactive, memoized live resolver for Dynamic Folders.
+ * Returns [folder] directly with zero overhead when `!folder.isDynamic`.
+ */
+@Composable
+internal fun rememberResolvedDynamicFolder(folder: LauncherFolder): LauncherFolder {
+    val container = folder.dynamicConfig ?: return folder
+    val bridge = LocalBuiltinWidgetBridge.current
+    val baseState = bridge.launcherState
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    val usesFrecency = container.sortMode == ItemsWidgetSortMode.FRECENCY ||
+        (container.sortMode == ItemsWidgetSortMode.SOURCE_ORDER &&
+            container.sourceSortModes.values.any { it == ItemsWidgetSortMode.FRECENCY })
+    val hasManualUsageSmartFolder = ItemsWidgetSource.MANUAL in container.sources &&
+        container.manualItemTokens.any { token ->
+            val fid = token.removePrefix("folder:")
+            token.startsWith("folder:") && (fid == SmartFolders.FREQUENT_ID || fid == SmartFolders.OTHER_APPS_ID)
+        }
+    val hasManualNotifSmartFolder = ItemsWidgetSource.MANUAL in container.sources &&
+        container.manualItemTokens.any { token -> token == "folder:${SmartFolders.NOTIFICATIONS_ID}" }
+    val usesUsageStats = usesFrecency ||
+        ItemsWidgetSource.FREQUENT in container.sources ||
+        ItemsWidgetSource.FREQUENT in container.excludedSources ||
+        ItemsWidgetSource.NEWLY_INSTALLED in container.sources ||
+        (ItemsWidgetSource.FOLDERS in container.sources && container.includeSmartFolders &&
+            (baseState.settings.showFrequentFolderInDrawer || baseState.settings.showOtherAppsFolderInDrawer)) ||
+        (ItemsWidgetSource.FOLDERS in container.excludedSources &&
+            (baseState.settings.showFrequentFolderInDrawer || baseState.settings.showOtherAppsFolderInDrawer)) ||
+        ItemsWidgetSource.FOLDER_CONTENTS in container.sources ||
+        hasManualUsageSmartFolder ||
+        container.excludedContainerIds.isNotEmpty() ||
+        container.sortMode == ItemsWidgetSortMode.MOST_RECENT ||
+        container.sortMode == ItemsWidgetSortMode.MOST_USED ||
+        container.sourceSortModes.values.any {
+            it == ItemsWidgetSortMode.MOST_RECENT || it == ItemsWidgetSortMode.MOST_USED
+        }
+    val state = if (usesUsageStats) bridge.liveStateProvider() else baseState
+    val resolveBridge = remember(bridge, state) {
+        if (state === bridge.launcherState) bridge else bridge.withLauncherState(state)
+    }
+    val usesNotifications = usesFrecency ||
+        ItemsWidgetSource.NOTIFICATIONS in container.sources ||
+        ItemsWidgetSource.NOTIFICATIONS in container.excludedSources ||
+        (ItemsWidgetSource.FOLDERS in container.sources && container.includeSmartFolders &&
+            baseState.settings.showNotificationsFolderInDrawer) ||
+        ItemsWidgetSource.FOLDERS in container.excludedSources ||
+        (ItemsWidgetSource.FOLDER_CONTENTS in container.sources &&
+            SmartFolders.NOTIFICATIONS_ID in container.sourceFolderIds) ||
+        hasManualNotifSmartFolder ||
+        container.excludedContainerIds.isNotEmpty()
+    val frecencyRefreshKey = if (usesFrecency) isLauncherStarted else false
+    val usageKey = if (usesUsageStats) state.usageStats else null
+    val notifiedKey = if (usesNotifications) resolveBridge.notifiedAppKeys else null
+    val pagesKey = if (container.excludedContainerIds.isNotEmpty()) state.pages else null
+    val homePlacedKey = if (container.excludeHomeApps || container.excludedContainerIds.isNotEmpty()) {
+        resolveBridge.homeScreenPlacedItems
+    } else {
+        null
+    }
+    return remember(
+        folder,
+        container,
+        state.folders,
+        pagesKey,
+        state.pinnedShortcuts,
+        state.cachedContacts,
+        usageKey,
+        state.pinnedDrawerItemOrder,
+        state.drawerFolderIds,
+        state.drawerShortcutIds,
+        state.drawerContactLookupKeys,
+        state.hiddenDrawerItemKeys,
+        state.settings.folderSortMode,
+        state.settings.frequentFolderSortMode,
+        state.settings.notificationsFolderSortMode,
+        state.settings.otherAppsFolderSortMode,
+        state.settings.showFrequentFolderInDrawer,
+        state.settings.showNotificationsFolderInDrawer,
+        state.settings.showOtherAppsFolderInDrawer,
+        resolveBridge.allApps,
+        resolveBridge.appsByKey,
+        notifiedKey,
+        homePlacedKey,
+        frecencyRefreshKey
+    ) {
+        resolveDynamicFolderSnapshot(folder, resolveBridge)
+    }
 }
 
 

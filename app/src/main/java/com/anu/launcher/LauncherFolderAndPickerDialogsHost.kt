@@ -448,6 +448,23 @@ internal fun LauncherItemPickerDialogsHost(
                     }
                 ),
                 LauncherBuiltinWidgetOption(
+                    id = "dynamic_folder",
+                    label = "Dynamic Folder",
+                    subtitle = "App Library-style resizable folder populated from live sources",
+                    iconRes = R.drawable.ic_folder_add,
+                    searchKeywords = "dynamic folder app library live sources notifications frequent recent newly installed favourites",
+                    onSelect = {
+                        ui.closeDialog<LauncherDialog.WidgetPicker>()
+                        ui.openDialog(
+                            LauncherDialog.ItemsWidgetEditor(
+                                pageIndex = dest.pageIndex,
+                                isDynamicFolder = true,
+                                existing = null
+                            )
+                        )
+                    }
+                ),
+                LauncherBuiltinWidgetOption(
                     id = "builtin_items",
                     label = BuiltinWidgetType.ITEMS.defaultTitle,
                     subtitle = BuiltinWidgetType.ITEMS.pickerSubtitle,

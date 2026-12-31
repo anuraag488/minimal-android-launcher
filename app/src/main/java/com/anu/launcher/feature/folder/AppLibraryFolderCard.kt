@@ -64,6 +64,7 @@ private class AppLibrarySlotBoundsHolder {
  * Scales its 3 (or 4) full-size icons to match the global icon size, stays live-sorted by folder
  * sort mode (including usage), and opens each icon's own long-click menu on long press.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppLibraryFolderCard(
     folder: LauncherFolder,
@@ -112,7 +113,7 @@ fun AppLibraryFolderCard(
         else aggregateFolderNotificationBadge(folder, allFolders, notificationBadges)
     }
 
-    val slotFetchLimit = if (fillContainer) 36 else 7
+    val slotFetchLimit = if (fillContainer) 40 else 7
     val effectiveSort = resolveEffectiveFolderPreviewSort(folder, sortContext.defaultSortMode)
     val needsUsageStats = effectiveSort == FolderSortMode.USAGE && !SmartFolders.isNotificationsFolder(folder.id)
     val usageStatsForSort = if (needsUsageStats) {
@@ -198,9 +199,9 @@ fun AppLibraryFolderCard(
             val stepPitch = (desiredIconSize + quadGap).coerceAtLeast(32.dp)
             val rawCols = ((availW + quadGap) / stepPitch).toInt().coerceIn(1, 6)
             val rawRows = ((availH + quadGap) / stepPitch).toInt().coerceIn(1, 6)
-            // Keep at least 2 slots along the longer axis so enlarged cards always feel like a folder card
-            gridCols = if (cardWidth >= cardHeight && rawCols < 2 && availW >= 56.dp) 2 else rawCols
-            gridRows = if (cardHeight >= cardWidth && rawRows < 2 && availH >= 56.dp) 2 else rawRows
+            // Keep a balanced 2x2 App Library grid on compact square cards and at least 2 slots along the longer axis
+            gridCols = if ((isNearSquare || cardWidth >= cardHeight) && rawCols < 2 && availW >= 50.dp) 2 else rawCols
+            gridRows = if ((isNearSquare || cardHeight >= cardWidth) && rawRows < 2 && availH >= 50.dp) 2 else rawRows
             val cellW = (availW - quadGap * (gridCols - 1)) / gridCols.toFloat()
             val cellH = (availH - quadGap * (gridRows - 1)) / gridRows.toFloat()
             quadSize = minOf(cellW, cellH, desiredIconSize * 1.15f).coerceAtLeast(22.dp)
@@ -278,7 +279,8 @@ fun AppLibraryFolderCard(
                         folderName = folder.name,
                         folderId = folder.id,
                         hasWidgets = hasWidgets,
-                        iconSize = emptyIconSize
+                        iconSize = emptyIconSize,
+                        isDynamic = folder.isDynamic
                     )
                 } else {
                     Column(
@@ -299,11 +301,20 @@ fun AppLibraryFolderCard(
                                         } else {
                                             palette.cardSurfaceSubtle
                                         }
+                                        val miniClusterClickMod = if (onLongPressFolder != null) {
+                                            Modifier.combinedClickable(
+                                                onClick = onOpenFolder,
+                                                onLongClick = onLongPressFolder
+                                            )
+                                        } else {
+                                            Modifier.clickable(onClick = onOpenFolder)
+                                        }
                                         Box(
                                             modifier = Modifier
                                                 .size(quadSize)
                                                 .clip(iconCellShape)
                                                 .background(clusterBg)
+                                                .then(miniClusterClickMod)
                                                 .padding(subPad),
                                             contentAlignment = Alignment.Center
                                         ) {

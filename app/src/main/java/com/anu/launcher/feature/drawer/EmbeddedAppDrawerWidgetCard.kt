@@ -59,6 +59,7 @@ import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.core.ui.AppIconImage
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.feature.folder.FolderPreviewIcon
+import com.anu.launcher.feature.home.rememberResolvedDynamicFolder
 import com.anu.launcher.core.ui.GridTileLabel
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.feature.settings.LauncherSettingsSection
@@ -702,7 +703,7 @@ private fun LazyGridScope.embeddedTileItems(
                     isPinnedBadge = state.isContactPinnedInDrawer(tile.contact.lookupKey)
                 )
                 is DrawerTile.FolderTile -> FolderPreviewIcon(
-                    folder = tile.folder,
+                    folder = rememberResolvedDynamicFolder(tile.folder),
                     appsByKey = ctx.bridge.appsByKey,
                     isLinked = state.isFolderLinked(tile.folder.id),
                     size = ctx.iconSize,

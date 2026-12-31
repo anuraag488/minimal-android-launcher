@@ -359,10 +359,14 @@ internal fun HomePlacedItem(
                     notifiedAppKeys = notifiedAppKeys
                 )
                 if (folder != null) {
+                    val displayFolder = rememberResolvedDynamicFolder(folder)
                     val isHighlighted = itemDrag.isMergeHighlighted
                     val isFolderResizing = itemDrag.isResizing
-                    val isEnlargedCard = item.isEnlargedCard
+                    val isDynamicFolder = folder.isDynamic
+                    val isEnlargedCard = item.isEnlargedCard || isDynamicFolder
                     val isSmartFolder = SmartFolders.isSmartFolder(folder.id)
+                    val isReadOnlyFolder = isSmartFolder || isDynamicFolder
+                    val showFolderLabel = !isDynamicFolder || folder.dynamicConfig?.showHeader != false
                     Box(
                         modifier = itemModifier
                             .zIndex(if (isFolderResizing) 10f else 0f),
@@ -374,7 +378,7 @@ internal fun HomePlacedItem(
                             sourcePageIndex = pageIndex,
                             isEnlarged = isEnlargedCard
                         )
-                        val onHomeFolderTap = { dispatchOrFinishResize(LauncherCommand.OpenHomeFolder(folder)) }
+                        val onHomeFolderTap = { dispatchOrFinishResize(LauncherCommand.OpenHomeFolder(displayFolder)) }
                         if (isEnlargedCard) {
                             val enlargedHighlightShape = folderCardHighlightShape(iconShape)
                             Column(
@@ -405,7 +409,7 @@ internal fun HomePlacedItem(
                                         onEndHomeDrag(true)
                                     }
                                     AppLibraryFolderCard(
-                                        folder = folder,
+                                        folder = displayFolder,
                                         appsByKey = appsByKey,
                                         isLinked = state.isFolderLinked(folder.id),
                                         iconShape = iconShape,
@@ -423,16 +427,19 @@ internal fun HomePlacedItem(
                                         onOpenContact = { c -> dispatchOrFinishResize(LauncherCommand.OpenContact(c)) },
                                         onOpenSubfolder = { child -> dispatchOrFinishResize(LauncherCommand.OpenHomeFolder(child)) },
                                         onLongPressApp = { app, rect ->
-                                            triggerFolderItemMenuDrag(DragPayload.FolderApp(folder.id, app.key, FolderLocation.HOME, isSmartFolder), rect)
+                                            triggerFolderItemMenuDrag(DragPayload.FolderApp(folder.id, app.key, FolderLocation.HOME, isReadOnlyFolder), rect)
                                         },
                                         onLongPressShortcut = { sc, rect ->
-                                            triggerFolderItemMenuDrag(DragPayload.FolderShortcut(folder.id, sc.id, FolderLocation.HOME, isSmartFolder), rect)
+                                            triggerFolderItemMenuDrag(DragPayload.FolderShortcut(folder.id, sc.id, FolderLocation.HOME, isReadOnlyFolder), rect)
                                         },
                                         onLongPressContact = { c, rect ->
-                                            triggerFolderItemMenuDrag(DragPayload.FolderContact(folder.id, c.lookupKey, FolderLocation.HOME, isSmartFolder), rect)
+                                            triggerFolderItemMenuDrag(DragPayload.FolderContact(folder.id, c.lookupKey, FolderLocation.HOME, isReadOnlyFolder), rect)
                                         },
                                         onLongPressSubfolder = { child, rect ->
                                             triggerFolderItemMenuDrag(DragPayload.FolderSubfolder(folder.id, child.id, FolderLocation.HOME), rect)
+                                        },
+                                        onLongPressFolder = {
+                                            triggerFolderItemMenuDrag(homeFolderPayload, null)
                                         },
                                         folderSurfaceModifier = Modifier.homeTileClickAndDrag(
                                             dragKey = "${item.id}:card",
@@ -443,21 +450,23 @@ internal fun HomePlacedItem(
                                         )
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(tileLabelGap))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(MaterialTheme.shapes.small)
-                                        .homeTileClickAndDrag(
-                                            dragKey = "${item.id}:label",
-                                            payload = homeFolderPayload,
-                                            onClick = onHomeFolderTap,
-                                            onStartDrag = onStartHomeDrag,
-                                            onEndDrag = onEndHomeDrag
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    GridTileLabel(folder.name, onWallpaper = true)
+                                if (showFolderLabel) {
+                                    Spacer(modifier = Modifier.height(tileLabelGap))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(MaterialTheme.shapes.small)
+                                            .homeTileClickAndDrag(
+                                                dragKey = "${item.id}:label",
+                                                payload = homeFolderPayload,
+                                                onClick = onHomeFolderTap,
+                                                onStartDrag = onStartHomeDrag,
+                                                onEndDrag = onEndHomeDrag
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        GridTileLabel(folder.name, onWallpaper = true)
+                                    }
                                 }
                             }
                         } else {

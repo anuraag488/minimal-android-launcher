@@ -15,6 +15,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.core.ui.AppIconImage
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.feature.folder.FolderPreviewIcon
+import com.anu.launcher.feature.home.rememberResolvedDynamicFolder
 import com.anu.launcher.core.ui.GridTileLabel
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 
@@ -196,7 +197,7 @@ internal fun LazyGridScope.drawerTileGridItems(
                     isPinnedBadge = ctx.state.isContactPinnedInDrawer(tile.contact.lookupKey)
                 )
                 is DrawerTile.FolderTile -> FolderPreviewIcon(
-                    folder = tile.folder,
+                    folder = rememberResolvedDynamicFolder(tile.folder),
                     appsByKey = ctx.appsByKey,
                     isLinked = ctx.state.isFolderLinked(tile.folder.id),
                     size = ctx.iconSize,

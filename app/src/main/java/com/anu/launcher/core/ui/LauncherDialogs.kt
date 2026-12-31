@@ -250,6 +250,7 @@ fun HomeBackgroundMenuDialog(
     onAddItem: () -> Unit,
     onAddWidget: () -> Unit,
     onAddFolder: () -> Unit,
+    onAddDynamicFolder: () -> Unit = {},
     onAddPageLeft: () -> Unit,
     onAddPageRight: () -> Unit,
     onSetAsPrimaryPage: () -> Unit,
@@ -330,6 +331,10 @@ fun HomeBackgroundMenuDialog(
                     ActionMenuRow(R.drawable.ic_folder_add, "Create folder") {
                         onDismiss()
                         onAddFolder()
+                    }
+                    ActionMenuRow(R.drawable.ic_apps, "Create dynamic folder") {
+                        onDismiss()
+                        onAddDynamicFolder()
                     }
                     if (pageCount < HomeGridConfig.MAX_PAGES) {
                         ActionMenuRow(R.drawable.ic_page_add, "Add page to left") {

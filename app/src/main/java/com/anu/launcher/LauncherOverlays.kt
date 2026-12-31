@@ -27,6 +27,7 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.core.ui.AppLongPressMenuOverlay
 import com.anu.launcher.core.ui.ContactOptionsOverlay
 import com.anu.launcher.feature.folder.FolderOptionsOverlay
+import com.anu.launcher.feature.home.rememberResolvedDynamicFolder
 import com.anu.launcher.core.ui.PinnedShortcutOptionsOverlay
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.data.addAppToFolder
@@ -415,8 +416,9 @@ private fun LauncherFolderMenuOverlay(
                 null
             }
         }
+        val displayFolder = rememberResolvedDynamicFolder(folder)
         FolderOptionsOverlay(
-            folder = folder,
+            folder = displayFolder,
             location = target.location,
             isLinked = launcherState.isFolderLinked(folder.id),
             parentFolderName = parentFolder?.name,
@@ -445,6 +447,20 @@ private fun LauncherFolderMenuOverlay(
                 } else {
                     ui.openFolderTarget = target.copy(touchPosition = menuTouchPos)
                 }
+            },
+            onConfigureDynamicFolder = if (folder.isDynamic) {
+                {
+                    ui.openDialog(
+                        LauncherDialog.ItemsWidgetEditor(
+                            pageIndex = currentPageIndex,
+                            editingFolderId = folder.id,
+                            isDynamicFolder = true,
+                            existing = folder.dynamicConfig
+                        )
+                    )
+                }
+            } else {
+                null
             },
             onFolderSettings = { ui.openDialog(LauncherDialog.FolderSettings(folder.id)) },
             onCreateSubfolder = if (!isSmart) {

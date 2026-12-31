@@ -636,6 +636,15 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onAddItem = { ui.openDialog(LauncherDialog.HomeAddItemPicker) },
             onAddWidget = { ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.HomePageTarget(currentPageIndex))) },
             onAddFolder = { ui.openDialog(LauncherDialog.CreateFolder(FolderLocation.HOME)) },
+            onAddDynamicFolder = {
+                ui.openDialog(
+                    LauncherDialog.ItemsWidgetEditor(
+                        pageIndex = currentPageIndex,
+                        isDynamicFolder = true,
+                        existing = null
+                    )
+                )
+            },
             onAddPageLeft = {
                 if (stateHolder.addHomePageAtLeft()) {
                     scope.launch {

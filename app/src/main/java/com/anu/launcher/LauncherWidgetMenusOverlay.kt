@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.bringHomeItemToFront
+import com.anu.launcher.data.convertItemsWidgetToDynamicFolder
 import com.anu.launcher.data.removeHomeItem
 import com.anu.launcher.data.sendHomeItemToBack
 import com.anu.launcher.data.setHomeItemPinMode
@@ -198,6 +199,17 @@ internal fun LauncherWidgetMenusOverlay(
                 BuiltinWidgetType.EMPTY -> null
             }
             val secondaryToggle: Triple<String, Int, () -> Unit>? = when (item.type) {
+                BuiltinWidgetType.ITEMS -> {
+                    Triple(
+                        "Convert to Dynamic Folder",
+                        R.drawable.ic_folder_add
+                    ) {
+                        val converted = stateHolder.convertItemsWidgetToDynamicFolder(item.id)
+                        if (converted != null) {
+                            callbacks.onShowToast("Converted '${converted.name}' to Dynamic Folder")
+                        }
+                    }
+                }
                 BuiltinWidgetType.APP_DRAWER -> {
                     val hidden = launcherState.settings.hideAppDrawerWidgetMenuBar
                     Triple(

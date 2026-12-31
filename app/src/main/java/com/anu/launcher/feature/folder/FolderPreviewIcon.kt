@@ -338,7 +338,8 @@ fun FolderPreviewIcon(
                     folderName = folder.name,
                     folderId = folder.id,
                     hasWidgets = hasWidgets,
-                    iconSize = emptyIconSize
+                    iconSize = emptyIconSize,
+                    isDynamic = folder.isDynamic
                 )
             } else {
                 when (previewStyle) {
@@ -490,7 +491,8 @@ internal fun EmptyFolderPreviewGlyph(
     folderName: String,
     folderId: String,
     hasWidgets: Boolean,
-    iconSize: Dp
+    iconSize: Dp,
+    isDynamic: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
     val isNotificationsSmart = SmartFolders.isNotificationsFolder(folderId)
@@ -501,6 +503,7 @@ internal fun EmptyFolderPreviewGlyph(
         isNotificationsSmart -> R.drawable.ic_notifications to palette.primary
         isOtherSmart -> R.drawable.ic_apps to palette.secondary
         isSmart -> R.drawable.ic_star to palette.tertiary
+        isDynamic -> R.drawable.ic_apps to palette.primary
         else -> R.drawable.ic_folder to palette.textSecondary
     }
     Icon(

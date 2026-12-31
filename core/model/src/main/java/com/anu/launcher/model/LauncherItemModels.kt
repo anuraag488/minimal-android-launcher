@@ -452,8 +452,11 @@ data class LauncherFolder(
     val gridColumns: Int? = null,
     val gridRows: Int? = null,
     val showSections: Boolean? = null,
-    val customItemOrder: List<String> = emptyList()
-)
+    val customItemOrder: List<String> = emptyList(),
+    val dynamicConfig: ItemsWidgetConfig? = null
+) {
+    val isDynamic: Boolean get() = dynamicConfig != null
+}
 
 /**
  * All [col], [row], [colSpan], [rowSpan] values are stored in sub-grid units

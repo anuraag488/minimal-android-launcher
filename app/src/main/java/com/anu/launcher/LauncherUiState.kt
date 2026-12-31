@@ -103,6 +103,8 @@ internal sealed interface LauncherDialog {
     data class ItemsWidgetEditor(
         val pageIndex: Int,
         val editingItemId: String? = null,
+        val editingFolderId: String? = null,
+        val isDynamicFolder: Boolean = false,
         val existing: ItemsWidgetConfig? = null
     ) : LauncherDialog
     data object DockEditor : LauncherDialog
