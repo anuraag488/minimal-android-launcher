@@ -49,6 +49,7 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
+import com.anu.launcher.ui.theme.outerElevationShadow
 
 /**
  * AOSP Launcher3-style lifted DragView: lifts the actual icon directly above the user's thumb
@@ -159,16 +160,32 @@ fun DragFloatingPreview(
                     ic to entity.type.defaultTitle
                 }
             }
-            val usePreviewShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f && !isDangerHover
+            val useOpaquePreviewShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f && !isDangerHover
             Surface(
-                modifier = Modifier.graphicsLayer {
-                    scaleX = liftScaleState.value
-                    scaleY = liftScaleState.value
-                    alpha = if (isDangerHover) 0.78f else 0.94f
-                },
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = liftScaleState.value
+                        scaleY = liftScaleState.value
+                        if (useOpaquePreviewShadow) {
+                            alpha = 0.94f
+                        }
+                    }
+                    .then(
+                        if (!useOpaquePreviewShadow) {
+                            Modifier.outerElevationShadow(
+                                elevation = 12.dp,
+                                shape = previewShape,
+                                isDark = palette.isDark,
+                                isTransparentTheme = palette.isTransparentTheme,
+                                alphaProvider = { if (isDangerHover) 0.78f else 0.94f }
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
                 shape = previewShape,
-                color = if (usePreviewShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.94f),
-                shadowElevation = if (usePreviewShadow) 14.dp else 0.dp
+                color = if (useOpaquePreviewShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = if (isDangerHover) 0.78f else 0.94f),
+                shadowElevation = if (useOpaquePreviewShadow) 14.dp else 0.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -191,20 +208,28 @@ fun DragFloatingPreview(
         } else {
             val iconSize = 56.dp
             val shaped = remember(iconShape) { iconComposeShape(iconShape) }
-            val useDragIconShadow = entity !is DraggedEntity.Folder ||
+            val useOpaqueDragIconShadow = entity !is DraggedEntity.Folder ||
                 (!palette.isTransparentTheme && palette.folderIconSurface.alpha >= 0.99f)
             Box(
                 modifier = Modifier
                     .graphicsLayer {
                         scaleX = liftScaleState.value
                         scaleY = liftScaleState.value
-                        alpha = if (isDangerHover) 0.72f else 0.98f
+                        if (useOpaqueDragIconShadow) {
+                            alpha = if (isDangerHover) 0.72f else 0.98f
+                        }
                     }
                     .then(
-                        if (useDragIconShadow) {
+                        if (useOpaqueDragIconShadow) {
                             Modifier.shadow(elevation = 14.dp, shape = shaped, clip = false)
                         } else {
-                            Modifier
+                            Modifier.outerElevationShadow(
+                                elevation = 12.dp,
+                                shape = shaped,
+                                isDark = palette.isDark,
+                                isTransparentTheme = palette.isTransparentTheme,
+                                alphaProvider = { if (isDangerHover) 0.72f else 0.98f }
+                            )
                         }
                     ),
                 contentAlignment = Alignment.Center

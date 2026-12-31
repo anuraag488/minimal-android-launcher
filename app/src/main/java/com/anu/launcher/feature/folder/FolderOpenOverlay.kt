@@ -84,6 +84,7 @@ import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.outerElevationShadow
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import androidx.compose.ui.layout.boundsInRoot
@@ -483,15 +484,27 @@ fun FolderOpenOverlay(
         maxPopupHeightFraction = folderPopupHeightFraction,
         onDismiss = onDismiss
     ) { popupModifier ->
-        val useElevationShadow = !overlayPalette.isTransparentTheme && overlayPalette.dialogSurface.alpha >= 0.99f
+        val useOpaqueNativeShadow = !overlayPalette.isTransparentTheme && overlayPalette.dialogSurface.alpha >= 0.99f
         Surface(
             modifier = popupModifier
                 .fillMaxWidth()
                 .heightIn(max = folderPopupMaxHeightDp)
+                .then(
+                    if (!useOpaqueNativeShadow) {
+                        Modifier.outerElevationShadow(
+                            elevation = 14.dp,
+                            shape = folderPopupShape,
+                            isDark = overlayPalette.isDark,
+                            isTransparentTheme = overlayPalette.isTransparentTheme
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 .onGloballyPositioned { folderPopupBoundsHolder.rect = it.boundsInRoot() },
             shape = folderPopupShape,
-            color = if (useElevationShadow) overlayPalette.dialogSurface else Color.Transparent,
-            shadowElevation = if (useElevationShadow) 16.dp else 0.dp
+            color = if (useOpaqueNativeShadow) overlayPalette.dialogSurface else Color.Transparent,
+            shadowElevation = if (useOpaqueNativeShadow) 16.dp else 0.dp
         ) {
             val folderHasWallpaperBlur = LocalWallpaperBlurRenderState.current.isEnabled
             ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {

@@ -1,5 +1,8 @@
 package com.anu.launcher.ui.theme
 
+import android.graphics.BlurMaskFilter
+import android.graphics.Color as AndroidColor
+import android.graphics.Paint as AndroidPaint
 import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,11 +17,19 @@ import androidx.compose.ui.unit.Density
 import com.anu.launcher.model.LauncherSurfaceTarget
 import kotlin.math.abs
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -354,4 +365,80 @@ private fun resolveGlassSurfaceBrushes(
     )
     glassSurfaceBrushCache.put(key, created)
     return created
+}
+
+/**
+ * Draws a soft, Material-style outer-only elevation drop shadow (ambient + downward key shadow)
+ * clipped strictly OUTSIDE [shape] via [ClipOp.Difference].
+ *
+ * Unlike native RenderNode elevation, this never bleeds dark shadow through translucent or
+ * transparent frosted-glass card interiors while preserving crisp elevation depth in every theme.
+ */
+fun Modifier.outerElevationShadow(
+    elevation: Dp,
+    shape: Shape,
+    isDark: Boolean,
+    isTransparentTheme: Boolean = false,
+    alphaProvider: (() -> Float)? = null
+): Modifier {
+    if (elevation <= 0.dp) return this
+    return this.drawWithCache {
+        if (size.width <= 0f || size.height <= 0f) {
+            return@drawWithCache onDrawBehind {}
+        }
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val composePath = Path().apply { addOutline(outline) }
+        val androidPath = composePath.asAndroidPath()
+
+        val elevPx = elevation.toPx()
+        val ambientBlurPx = (elevPx * 0.72f).coerceIn(2f, 36f)
+        val ambientOffsetY = (elevPx * 0.12f).coerceIn(0.5f, 4f)
+        val keyBlurPx = (elevPx * 1.15f).coerceIn(4f, 52f)
+        val keyOffsetY = (elevPx * 0.36f).coerceIn(1.5f, 12f)
+
+        val ambientBaseAlpha = when {
+            isTransparentTheme && isDark -> 0.22f
+            isTransparentTheme -> 0.11f
+            isDark -> 0.28f
+            else -> 0.12f
+        }
+        val keyBaseAlpha = when {
+            isTransparentTheme && isDark -> 0.32f
+            isTransparentTheme -> 0.16f
+            isDark -> 0.40f
+            else -> 0.18f
+        }
+
+        val ambientPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.FILL
+            color = AndroidColor.BLACK
+            maskFilter = BlurMaskFilter(ambientBlurPx, BlurMaskFilter.Blur.NORMAL)
+        }
+        val keyPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.FILL
+            color = AndroidColor.BLACK
+            maskFilter = BlurMaskFilter(keyBlurPx, BlurMaskFilter.Blur.NORMAL)
+        }
+
+        onDrawBehind {
+            val mult = (alphaProvider?.invoke() ?: 1f).coerceIn(0f, 1f)
+            if (mult <= 0.005f) return@onDrawBehind
+            clipPath(composePath, clipOp = ClipOp.Difference) {
+                drawIntoCanvas { canvas ->
+                    val nc = canvas.nativeCanvas
+                    ambientPaint.alpha = (ambientBaseAlpha * mult * 255f).toInt().coerceIn(0, 255)
+                    nc.save()
+                    nc.translate(0f, ambientOffsetY)
+                    nc.drawPath(androidPath, ambientPaint)
+                    nc.restore()
+
+                    keyPaint.alpha = (keyBaseAlpha * mult * 255f).toInt().coerceIn(0, 255)
+                    nc.save()
+                    nc.translate(0f, keyOffsetY)
+                    nc.drawPath(androidPath, keyPaint)
+                    nc.restore()
+                }
+            }
+        }
+    }
 }

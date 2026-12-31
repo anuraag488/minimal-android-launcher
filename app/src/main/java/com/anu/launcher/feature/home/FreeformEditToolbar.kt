@@ -63,6 +63,7 @@ import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.PillShape
+import com.anu.launcher.ui.theme.outerElevationShadow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -142,12 +143,25 @@ internal fun BoxScope.FreeformEditToolbar(
     }
 
     val barShape = MaterialTheme.shapes.large
-    val useBarShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
+    val useOpaqueBarShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
     Surface(
-        modifier = containerModifier.fillMaxWidth(),
+        modifier = containerModifier
+            .fillMaxWidth()
+            .then(
+                if (!useOpaqueBarShadow) {
+                    Modifier.outerElevationShadow(
+                        elevation = 10.dp,
+                        shape = barShape,
+                        isDark = palette.isDark,
+                        isTransparentTheme = palette.isTransparentTheme
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = barShape,
-        color = if (useBarShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.96f),
-        shadowElevation = if (useBarShadow) 10.dp else 0.dp
+        color = if (useOpaqueBarShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.96f),
+        shadowElevation = if (useOpaqueBarShadow) 10.dp else 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -712,16 +726,28 @@ internal fun BoxScope.ResizeModeBanner(
 ) {
     val palette = LocalLauncherPalette.current
     val barShape = MaterialTheme.shapes.large
-    val useBarShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
+    val useOpaqueBarShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
     Surface(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .then(
+                if (!useOpaqueBarShadow) {
+                    Modifier.outerElevationShadow(
+                        elevation = 10.dp,
+                        shape = barShape,
+                        isDark = palette.isDark,
+                        isTransparentTheme = palette.isTransparentTheme
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = barShape,
-        color = if (useBarShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.96f),
-        shadowElevation = if (useBarShadow) 10.dp else 0.dp
+        color = if (useOpaqueBarShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.96f),
+        shadowElevation = if (useOpaqueBarShadow) 10.dp else 0.dp
     ) {
         Row(
             modifier = Modifier

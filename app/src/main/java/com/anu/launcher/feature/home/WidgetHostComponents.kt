@@ -85,6 +85,7 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import androidx.compose.ui.graphics.toArgb
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.outerElevationShadow
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -1146,12 +1147,23 @@ private fun WidgetResizeFloatingDoneChip(
 ) {
     val palette = LocalLauncherPalette.current
     val shape = PillShape
-    val useChipShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
+    val useOpaqueChipShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
     Surface(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (!useOpaqueChipShadow) {
+                Modifier.outerElevationShadow(
+                    elevation = 6.dp,
+                    shape = shape,
+                    isDark = palette.isDark,
+                    isTransparentTheme = palette.isTransparentTheme
+                )
+            } else {
+                Modifier
+            }
+        ),
         shape = shape,
         color = palette.dialogSurface,
-        shadowElevation = if (useChipShadow) 6.dp else 0.dp
+        shadowElevation = if (useOpaqueChipShadow) 6.dp else 0.dp
     ) {
         Row(
             modifier = Modifier

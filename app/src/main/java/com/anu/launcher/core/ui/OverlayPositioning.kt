@@ -55,6 +55,7 @@ import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.outerElevationShadow
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -257,28 +258,50 @@ internal fun LauncherBottomSheetDialog(
             contentAlignment = Alignment.BottomCenter
         ) {
             val maxSheetHeight = maxHeight.coerceAtLeast(180.dp)
-            val useElevationShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
+            val useOpaqueNativeShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
                     .heightIn(max = maxSheetHeight)
                     .graphicsLayer {
-                        alpha = alphaProgress.value.coerceIn(0f, 1f)
+                        if (useOpaqueNativeShadow) {
+                            alpha = alphaProgress.value.coerceIn(0f, 1f)
+                        }
                         translationY = slideDistancePx * (1f - slideProgress.value)
                     }
+                    .then(
+                        if (!useOpaqueNativeShadow) {
+                            Modifier.outerElevationShadow(
+                                elevation = 16.dp,
+                                shape = sheetShape,
+                                isDark = palette.isDark,
+                                isTransparentTheme = palette.isTransparentTheme,
+                                alphaProvider = { alphaProgress.value }
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
                     ),
                 shape = sheetShape,
-                color = if (useElevationShadow) palette.dialogSurface else Color.Transparent,
-                shadowElevation = if (useElevationShadow) 18.dp else 0.dp
+                color = if (useOpaqueNativeShadow) palette.dialogSurface else Color.Transparent,
+                shadowElevation = if (useOpaqueNativeShadow) 18.dp else 0.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (!useOpaqueNativeShadow) {
+                                Modifier.graphicsLayer { alpha = alphaProgress.value.coerceIn(0f, 1f) }
+                            } else {
+                                Modifier
+                            }
+                        )
                         .wallpaperBlurBackdrop(shape = sheetShape, ignoreParentBlur = true)
                         .frostedGlassSurface(
                             palette = palette,
@@ -354,20 +377,32 @@ internal fun LauncherCenteredDialog(
                 .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
             contentAlignment = Alignment.Center
         ) {
-            val useElevationShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
+            val useOpaqueNativeShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
             Surface(
                 modifier = Modifier
                     .fillMaxWidth(widthFraction)
                     .widthIn(max = maxWidth)
                     .then(if (maxHeight != Dp.Unspecified) Modifier.heightIn(max = maxHeight) else Modifier)
+                    .then(
+                        if (!useOpaqueNativeShadow) {
+                            Modifier.outerElevationShadow(
+                                elevation = shadowElevation,
+                                shape = dialogShape,
+                                isDark = palette.isDark,
+                                isTransparentTheme = palette.isTransparentTheme
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
                     ),
                 shape = dialogShape,
-                color = if (useElevationShadow) palette.dialogSurface else Color.Transparent,
-                shadowElevation = if (useElevationShadow) shadowElevation else 0.dp
+                color = if (useOpaqueNativeShadow) palette.dialogSurface else Color.Transparent,
+                shadowElevation = if (useOpaqueNativeShadow) shadowElevation else 0.dp
             ) {
                 ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
                     com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
@@ -426,12 +461,25 @@ internal fun AnchoredFrostedPopupCard(
         maxPopupHeightFraction = maxPopupHeightFraction,
         onDismiss = onDismiss
     ) { popupModifier ->
-        val useElevationShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
+        val useOpaqueNativeShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
         Surface(
-            modifier = popupModifier.fillMaxWidth(),
+            modifier = popupModifier
+                .fillMaxWidth()
+                .then(
+                    if (!useOpaqueNativeShadow) {
+                        Modifier.outerElevationShadow(
+                            elevation = 14.dp,
+                            shape = popupShape,
+                            isDark = palette.isDark,
+                            isTransparentTheme = palette.isTransparentTheme
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
             shape = popupShape,
-            color = if (useElevationShadow) palette.dialogSurface else Color.Transparent,
-            shadowElevation = if (useElevationShadow) 16.dp else 0.dp
+            color = if (useOpaqueNativeShadow) palette.dialogSurface else Color.Transparent,
+            shadowElevation = if (useOpaqueNativeShadow) 16.dp else 0.dp
         ) {
             ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
                 com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {

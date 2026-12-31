@@ -317,7 +317,6 @@ internal class LauncherUiState {
     fun shouldBlurHomeBackdrop(blurBehindFolder: Boolean, blurBehindAppDrawer: Boolean): Boolean =
         (blurBehindAppDrawer && isDrawerOpen) ||
             (blurBehindFolder && openFolderTarget != null) ||
-            activeWidgetAzPadOverlay != null ||
             isPagesOverviewOpen ||
             activePopupWidgetShortcutId != null ||
             activeDialogs.isNotEmpty()

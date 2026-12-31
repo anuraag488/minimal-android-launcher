@@ -62,6 +62,7 @@ import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.outerElevationShadow
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlin.math.roundToInt
 
@@ -365,12 +366,25 @@ internal fun DrawerAzPadOverlay(
             ) {
                 @Composable
                 fun PadGridCard() {
-                    val usePadShadow = !palette.isTransparentTheme && padSurfaceColor.alpha >= 0.99f
+                    val useOpaquePadShadow = !palette.isTransparentTheme && padSurfaceColor.alpha >= 0.99f
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (!useOpaquePadShadow) {
+                                    Modifier.outerElevationShadow(
+                                        elevation = 14.dp,
+                                        shape = padShape,
+                                        isDark = palette.isDark,
+                                        isTransparentTheme = palette.isTransparentTheme
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
                         shape = padShape,
-                        color = if (usePadShadow) padSurfaceColor else Color.Transparent,
-                        shadowElevation = if (usePadShadow) 16.dp else 0.dp
+                        color = if (useOpaquePadShadow) padSurfaceColor else Color.Transparent,
+                        shadowElevation = if (useOpaquePadShadow) 16.dp else 0.dp
                     ) {
                         BoxWithConstraints(
                             modifier = Modifier
@@ -538,12 +552,25 @@ private fun AzPadStatusPill(
     val pillShape = PillShape
 
     val pillColor = if (isLetterHovered || isAllHovered) palette.primaryContainer else padSurfaceColor
-    val usePillShadow = !palette.isTransparentTheme && pillColor.alpha >= 0.99f
+    val useOpaquePillShadow = !palette.isTransparentTheme && pillColor.alpha >= 0.99f
     Surface(
         shape = pillShape,
         color = pillColor,
-        shadowElevation = if (usePillShadow) 8.dp else 0.dp,
-        modifier = Modifier.height(34.dp)
+        shadowElevation = if (useOpaquePillShadow) 8.dp else 0.dp,
+        modifier = Modifier
+            .height(34.dp)
+            .then(
+                if (!useOpaquePillShadow) {
+                    Modifier.outerElevationShadow(
+                        elevation = 8.dp,
+                        shape = pillShape,
+                        isDark = palette.isDark,
+                        isTransparentTheme = palette.isTransparentTheme
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Box(
             modifier = Modifier

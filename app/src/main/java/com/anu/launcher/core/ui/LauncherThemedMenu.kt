@@ -52,6 +52,7 @@ import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.outerElevationShadow
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 private class LauncherMenuPositionProvider(
@@ -127,8 +128,7 @@ fun LauncherPopupMenu(
     val preferAbove = alignment == Alignment.BottomStart ||
         alignment == Alignment.BottomCenter ||
         alignment == Alignment.BottomEnd
-    val useElevationShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
-    val shadowPad = if (useElevationShadow) 12.dp else 0.dp
+    val shadowPad = 18.dp
     val shadowPadPx = with(density) { shadowPad.roundToPx() }
     val marginPx = with(density) { 12.dp.roundToPx() }
     val gapPx = with(density) { 6.dp.roundToPx() }
@@ -162,7 +162,7 @@ fun LauncherPopupMenu(
         properties = PopupProperties(focusable = true)
     ) {
         // Clear Android PopupLayout's hardcoded 8dp rectangular window elevation shadow so
-        // transparent/frosted menus stay crisp and solid menus only cast our padded Surface shadow.
+        // only our rounded, outer-only elevation shadow renders across Solid, Translucent & Transparent.
         val popupView = LocalView.current
         SideEffect {
             var current: View? = popupView
@@ -172,21 +172,30 @@ fun LauncherPopupMenu(
                 current = current.parent as? View
             }
         }
-        Box(modifier = Modifier.padding(shadowPad)) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    val scale = 0.90f + 0.10f * scaleProgress.value
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = alphaProgress.value.coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(0.5f, if (preferAbove) 0.95f else 0.05f)
+                }
+                .padding(shadowPad)
+        ) {
             Surface(
                 modifier = Modifier
                     .widthIn(min = 188.dp, max = 264.dp)
                     .heightIn(max = 420.dp)
-                    .graphicsLayer {
-                        val scale = 0.90f + 0.10f * scaleProgress.value
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = alphaProgress.value.coerceIn(0f, 1f)
-                        transformOrigin = TransformOrigin(0.5f, if (preferAbove) 0.95f else 0.05f)
-                    },
+                    .outerElevationShadow(
+                        elevation = 12.dp,
+                        shape = shape,
+                        isDark = palette.isDark,
+                        isTransparentTheme = palette.isTransparentTheme
+                    ),
                 shape = shape,
-                color = if (useElevationShadow) palette.dialogSurface else Color.Transparent,
-                shadowElevation = if (useElevationShadow) 8.dp else 0.dp
+                color = Color.Transparent,
+                shadowElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier
