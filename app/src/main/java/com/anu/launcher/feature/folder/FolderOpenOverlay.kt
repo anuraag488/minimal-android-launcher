@@ -120,7 +120,6 @@ class FolderOverlayMenuCallbacks(
     val onRename: () -> Unit,
     val onManageItems: () -> Unit,
     val onCreateSubfolder: (() -> Unit)? = null,
-    val onConfigureDynamicFolder: (() -> Unit)? = null,
     val onFolderSettings: () -> Unit = {},
     val onUpdateCustomOrder: (List<String>) -> Unit = {},
     val onLinkToggle: () -> Unit,
@@ -190,7 +189,6 @@ fun FolderOpenOverlay(
     val onRenameClick = menuCallbacks.onRename
     val onManageAppsClick = menuCallbacks.onManageItems
     val onCreateSubfolderClick = menuCallbacks.onCreateSubfolder
-    val onConfigureDynamicFolderClick = menuCallbacks.onConfigureDynamicFolder
     val onFolderSettingsClick = menuCallbacks.onFolderSettings
     val onUpdateCustomOrder = menuCallbacks.onUpdateCustomOrder
     val onLinkToggle = menuCallbacks.onLinkToggle
@@ -202,7 +200,6 @@ fun FolderOpenOverlay(
     val onRequestNotificationAccessClick = menuCallbacks.onRequestNotificationAccess
 
     val isSmart = SmartFolders.isSmartFolder(folder.id)
-    val isDynamic = folder.isDynamic
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
     val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
     val isEditLocked = launcherState.settings.lockLayoutEditing
@@ -312,11 +309,11 @@ fun FolderOpenOverlay(
 
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
     var overflowMenuExpanded by remember(folder.id) { mutableStateOf(false) }
-    var isReordering by remember(folder.id) { mutableStateOf(initialReorderMode && !isSmart && !isDynamic && !isEditLocked) }
+    var isReordering by remember(folder.id) { mutableStateOf(initialReorderMode && !isSmart && !isEditLocked) }
     var selectedReorderToken by remember(folder.id) { mutableStateOf<String?>(null) }
     var inFolderDragToken by remember(folder.id) { mutableStateOf<String?>(null) }
     val folderPopupBoundsHolder = remember(folder.id) { FolderPopupBoundsHolder() }
-    val canDirectDragReorder = !isSmart && !isDynamic && !isEditLocked && !isReordering && effectiveSortMode == FolderSortMode.USER_DEFINED
+    val canDirectDragReorder = !isSmart && !isEditLocked && !isReordering && effectiveSortMode == FolderSortMode.USER_DEFINED
     LaunchedEffect(isEditLocked) {
         if (isEditLocked) {
             isReordering = false
@@ -601,8 +598,6 @@ fun FolderOpenOverlay(
                             FolderStatusPill(R.drawable.ic_apps, "Uncategorized apps • Not in any folder", overlayPalette.secondaryContainer, overlayPalette.onSecondaryContainer)
                         } else if (isSmart) {
                             FolderStatusPill(R.drawable.ic_star, "Frecency • Frequency & recency blend", overlayPalette.tertiaryContainer, overlayPalette.onTertiaryContainer)
-                        } else if (isDynamic) {
-                            FolderStatusPill(R.drawable.ic_apps, "Dynamic folder • Live sources", overlayPalette.primaryContainer, overlayPalette.onPrimaryContainer)
                         } else if (isLinked) {
                             FolderStatusPill(R.drawable.ic_link, "Linked in Home & Drawer", overlayPalette.primaryContainer, overlayPalette.onPrimaryContainer)
                         } else if (uninstalledRememberedCount > 0) {
@@ -665,16 +660,6 @@ fun FolderOpenOverlay(
                                     }
                                 )
                             }
-                            if (isDynamic && !isEditLocked && onConfigureDynamicFolderClick != null) {
-                                LauncherPopupMenuItem(
-                                    text = "Configure dynamic folder",
-                                    iconRes = R.drawable.ic_apps,
-                                    onClick = {
-                                        overflowMenuExpanded = false
-                                        onConfigureDynamicFolderClick()
-                                    }
-                                )
-                            }
                             LauncherPopupMenuItem(
                                 text = "Folder settings",
                                 iconRes = R.drawable.ic_settings,
@@ -686,7 +671,7 @@ fun FolderOpenOverlay(
                                 }
                             )
 
-                            if (!isSmart && !isDynamic && !isEditLocked) {
+                            if (!isSmart && !isEditLocked) {
                                 if (sortedUnifiedTiles.size >= 2) {
                                     LauncherPopupMenuItem(
                                         text = if (isReordering) "Finish reordering" else "Reorder items",

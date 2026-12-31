@@ -205,7 +205,7 @@ internal fun ItemsWidgetCard(
         }
     val hasManualNotifSmartFolder = ItemsWidgetSource.MANUAL in container.sources &&
         container.manualItemTokens.any { token -> token == "folder:${SmartFolders.NOTIFICATIONS_ID}" }
-    val excludedContainerConfigs = remember(container.excludedContainerIds, baseState.pages, baseState.folders) {
+    val excludedContainerConfigs = remember(container.excludedContainerIds, baseState.pages) {
         if (container.excludedContainerIds.isEmpty()) {
             emptyList()
         } else {
@@ -221,13 +221,7 @@ internal fun ItemsWidgetCard(
                         }
                     }
                 }
-                baseState.folders.values.forEach { f ->
-                    val cfg = f.dynamicConfig
-                    if (cfg != null && cfg.id in targetIds) {
-                        add(cfg)
-                    }
-                }
-            }.distinctBy { it.id }
+            }
         }
     }
     val usesUsageStats = usesFrecency ||
@@ -682,9 +676,8 @@ private fun ItemsWidgetAppLibraryFolderTile(
             .padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        val resolvedTileFolder = rememberResolvedDynamicFolder(folderTile.folder)
         AppLibraryFolderCard(
-            folder = resolvedTileFolder,
+            folder = folderTile.folder,
             appsByKey = bridge.appsByKey,
             isLinked = folderTile.isLinked,
             iconShape = iconShape,
@@ -792,7 +785,7 @@ internal fun ItemsWidgetTileIcon(
             isPinnedBadge = showBadges && tile.isPinned
         )
         is ItemsWidgetTile.FolderTile -> FolderPreviewIcon(
-            folder = rememberResolvedDynamicFolder(tile.folder),
+            folder = tile.folder,
             appsByKey = bridge.appsByKey,
             isLinked = tile.isLinked,
             size = size,
@@ -865,9 +858,8 @@ private fun rememberItemsWidgetFolderDropTracking(
 ): Pair<Boolean, (Rect) -> Unit> {
     val isCurrentHomePage = LocalIsCurrentHomePage.current
     val dropFolderId = (tile as? ItemsWidgetTile.FolderTile)
-        ?.folder
-        ?.takeIf { !SmartFolders.isSmartFolder(it.id) && !it.isDynamic }
-        ?.id
+        ?.folder?.id
+        ?.takeIf { !SmartFolders.isSmartFolder(it) }
     val folderBoundsKey = dropFolderId?.let { "$boundsKeyPrefix:$it" }
     if (folderBoundsKey != null) {
         DisposableEffect(folderBoundsKey, isCurrentHomePage) {

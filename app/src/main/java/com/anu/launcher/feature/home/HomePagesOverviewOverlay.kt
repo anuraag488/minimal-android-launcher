@@ -398,9 +398,8 @@ private fun PageOverviewCard(
                                 )
                                 val iconSz = minOf(w, h) * 0.76f
                                 if (folder != null) {
-                                    val resolvedOverviewFolder = rememberResolvedDynamicFolder(folder)
                                     FolderPreviewIcon(
-                                        folder = resolvedOverviewFolder,
+                                        folder = folder,
                                         appsByKey = appsByKey,
                                         isLinked = state.isFolderLinked(folder.id),
                                         size = iconSz.coerceIn(10.dp, 26.dp),

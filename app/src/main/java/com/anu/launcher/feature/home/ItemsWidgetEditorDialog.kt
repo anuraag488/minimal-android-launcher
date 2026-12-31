@@ -74,7 +74,6 @@ fun ItemsWidgetEditorDialog(
     appIconByPackage: Map<String, ImageBitmap?>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
-    isDynamicFolder: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (ItemsWidgetConfig) -> Unit
 ) {
@@ -82,21 +81,15 @@ fun ItemsWidgetEditorDialog(
     val draft = remember(existing) { ItemsWidgetEditorDraft(existing) }
     with(draft) {
         val notifiedAppKeys = LocalNotifiedAppKeys.current
-        val otherItemsWidgets = remember(launcherState.pages, launcherState.folders, existing?.id) {
-            buildList {
-                launcherState.pages.forEach { page ->
-                    page.items.forEach { item ->
-                        val cfg = (item as? com.anu.launcher.model.HomeItem.BuiltinWidget)
-                            ?.takeIf { it.type == com.anu.launcher.model.BuiltinWidgetType.ITEMS }
-                            ?.itemsConfig
-                        if (cfg != null && cfg.id != existing?.id) add(cfg)
-                    }
-                }
-                launcherState.folders.values.forEach { f ->
-                    val cfg = f.dynamicConfig
-                    if (cfg != null && cfg.id != existing?.id) add(cfg)
-                }
-            }.distinctBy { it.id }
+        val otherItemsWidgets = remember(launcherState.pages, existing?.id) {
+            launcherState.pages
+                .asSequence()
+                .flatMap { it.items.asSequence() }
+                .filterIsInstance<com.anu.launcher.model.HomeItem.BuiltinWidget>()
+                .filter { it.type == com.anu.launcher.model.BuiltinWidgetType.ITEMS }
+                .mapNotNull { it.itemsConfig }
+                .filter { it.id != existing?.id }
+                .toList()
         }
 
         val resolvedTitle = title.trim().ifEmpty {
@@ -120,12 +113,7 @@ fun ItemsWidgetEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = when {
-                            isDynamicFolder && existing != null -> "Edit Dynamic Folder"
-                            isDynamicFolder -> "New Dynamic Folder"
-                            existing != null -> "Edit Items Widget"
-                            else -> "New Items Widget"
-                        },
+                        text = if (existing != null) "Edit Items Widget" else "New Items Widget",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary
@@ -154,7 +142,7 @@ fun ItemsWidgetEditorDialog(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text(if (isDynamicFolder) "Folder name" else "Widget title") },
+                        label = { Text("Widget title") },
                         placeholder = { Text(resolvedTitle) },
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
@@ -455,7 +443,7 @@ fun ItemsWidgetEditorDialog(
 
                     ItemsEditorSectionHeading("Include item types")
                     Text(
-                        text = if (isDynamicFolder) "Choose which item types can appear in this dynamic folder (applies to Frequent, Folder contents, etc.)" else "Choose which item types can appear in this widget (applies to Frequent, Folder contents, etc.)",
+                        text = "Choose which item types can appear in this widget (applies to Frequent, Folder contents, etc.)",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted
                     )
@@ -532,46 +520,44 @@ fun ItemsWidgetEditorDialog(
                         otherItemsWidgets = otherItemsWidgets
                     )
 
-                    if (!isDynamicFolder) {
-                        ItemsEditorSectionHeading("Scroll direction")
-                        ExpressiveConnectedButtonGroup(
-                            options = ItemsWidgetStyle.entries,
-                            selected = style,
-                            labelOf = { it.label },
-                            onSelect = { style = it }
+                    ItemsEditorSectionHeading("Scroll direction")
+                    ExpressiveConnectedButtonGroup(
+                        options = ItemsWidgetStyle.entries,
+                        selected = style,
+                        labelOf = { it.label },
+                        onSelect = { style = it }
+                    )
+
+                    if (style == ItemsWidgetStyle.GRID) {
+                        GridStepperRow(
+                            title = "Columns",
+                            value = columns,
+                            min = ItemsWidgetDefaults.MIN_COLUMNS,
+                            max = ItemsWidgetDefaults.MAX_COLUMNS,
+                            onChange = { columns = it }
                         )
+                        SettingToggleRow(
+                            title = "Fit to widget height (no scroll)",
+                            subtitle = "Evenly fill the widget height without vertical scrolling (auto-scales icons to fit)",
+                            checked = fitToHeight,
+                            onCheckedChange = { fitToHeight = it }
+                        )
+                    } else {
+                        GridStepperRow(
+                            title = "Rows",
+                            value = stripRows,
+                            min = ItemsWidgetDefaults.MIN_STRIP_ROWS,
+                            max = ItemsWidgetDefaults.MAX_STRIP_ROWS,
+                            onChange = { stripRows = it }
+                        )
+                    }
 
-                        if (style == ItemsWidgetStyle.GRID) {
-                            GridStepperRow(
-                                title = "Columns",
-                                value = columns,
-                                min = ItemsWidgetDefaults.MIN_COLUMNS,
-                                max = ItemsWidgetDefaults.MAX_COLUMNS,
-                                onChange = { columns = it }
-                            )
-                            SettingToggleRow(
-                                title = "Fit to widget height (no scroll)",
-                                subtitle = "Evenly fill the widget height without vertical scrolling (auto-scales icons to fit)",
-                                checked = fitToHeight,
-                                onCheckedChange = { fitToHeight = it }
-                            )
-                        } else {
-                            GridStepperRow(
-                                title = "Rows",
-                                value = stripRows,
-                                min = ItemsWidgetDefaults.MIN_STRIP_ROWS,
-                                max = ItemsWidgetDefaults.MAX_STRIP_ROWS,
-                                onChange = { stripRows = it }
-                            )
-                        }
+                    ItemsEditorSectionHeading("Horizontal alignment")
+                    ExpressiveConnectedButtonGroup(ItemsWidgetHorizontalAlignment.entries, horizontalAlignment, { it.label }, onSelect = { horizontalAlignment = it })
 
-                        ItemsEditorSectionHeading("Horizontal alignment")
-                        ExpressiveConnectedButtonGroup(ItemsWidgetHorizontalAlignment.entries, horizontalAlignment, { it.label }, onSelect = { horizontalAlignment = it })
-
-                        if (!(style == ItemsWidgetStyle.GRID && fitToHeight)) {
-                            ItemsEditorSectionHeading("Vertical alignment")
-                            ExpressiveConnectedButtonGroup(ItemsWidgetVerticalAlignment.entries, verticalAlignment, { it.label }, onSelect = { verticalAlignment = it })
-                        }
+                    if (!(style == ItemsWidgetStyle.GRID && fitToHeight)) {
+                        ItemsEditorSectionHeading("Vertical alignment")
+                        ExpressiveConnectedButtonGroup(ItemsWidgetVerticalAlignment.entries, verticalAlignment, { it.label }, onSelect = { verticalAlignment = it })
                     }
 
                     GridStepperRow(
@@ -599,12 +585,8 @@ fun ItemsWidgetEditorDialog(
                     }
 
                     SettingToggleRow(
-                        title = if (isDynamicFolder) "Show folder label" else "Show widget header",
-                        subtitle = if (isDynamicFolder) {
-                            "Show folder name below the App Library card on Home"
-                        } else {
-                            "Show collapsible title bar with item count above this widget"
-                        },
+                        title = "Show widget header",
+                        subtitle = "Show collapsible title bar with item count above this widget",
                         checked = showHeader,
                         onCheckedChange = {
                             showHeader = it
@@ -612,17 +594,15 @@ fun ItemsWidgetEditorDialog(
                         }
                     )
 
-                    if (!isDynamicFolder) {
-                        SettingToggleRow(
-                            title = "Auto-collapse widget",
-                            subtitle = "Start collapsed and automatically collapse after launching an item or returning Home",
-                            checked = autoCollapse,
-                            onCheckedChange = {
-                                autoCollapse = it
-                                if (it) showHeader = true
-                            }
-                        )
-                    }
+                    SettingToggleRow(
+                        title = "Auto-collapse widget",
+                        subtitle = "Start collapsed and automatically collapse after launching an item or returning Home",
+                        checked = autoCollapse,
+                        onCheckedChange = {
+                            autoCollapse = it
+                            if (it) showHeader = true
+                        }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))

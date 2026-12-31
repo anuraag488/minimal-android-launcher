@@ -57,7 +57,6 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.feature.folder.AppLibraryFolderCard
 import com.anu.launcher.core.ui.GridTileLabel
 import com.anu.launcher.feature.home.LocalBuiltinWidgetBridge
-import com.anu.launcher.feature.home.rememberResolvedDynamicFolder
 import com.anu.launcher.feature.home.ItemsWidgetTile
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
@@ -281,9 +280,8 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                             .padding(2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val resolvedFolder = rememberResolvedDynamicFolder(folder)
                         AppLibraryFolderCard(
-                            folder = resolvedFolder,
+                            folder = folder,
                             appsByKey = appsByKey,
                             isLinked = state.isFolderLinked(folder.id),
                             iconShape = iconShape,

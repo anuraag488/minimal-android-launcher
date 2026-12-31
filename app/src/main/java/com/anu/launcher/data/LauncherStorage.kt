@@ -576,8 +576,7 @@ private fun LauncherState.sanitized(): LauncherState {
             contactLookupKeys = f.contactLookupKeys.filter { it in contactsMap }.distinct(),
             childFolderIds = emptyList(),
             gridColumns = f.gridColumns?.let(FolderGridConfig::sanitizeColumns),
-            gridRows = f.gridRows?.let(FolderGridConfig::sanitizeRows),
-            dynamicConfig = f.dynamicConfig?.sanitized(f.id)
+            gridRows = f.gridRows?.let(FolderGridConfig::sanitizeRows)
         )
     }
     attachAcyclicChildFolders(foldersMap, rawChildFolderIds)

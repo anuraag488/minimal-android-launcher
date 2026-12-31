@@ -730,7 +730,6 @@ fun FolderOptionsOverlay(
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onResizeHomeFolder: (() -> Unit)? = null,
-    onConfigureDynamicFolder: (() -> Unit)? = null,
     onFolderSettings: (() -> Unit)? = null,
     onCreateSubfolder: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
@@ -750,7 +749,6 @@ fun FolderOptionsOverlay(
     isEditLocked: Boolean = false
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
-    val isDynamic = folder.isDynamic
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
     val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
 
@@ -769,7 +767,6 @@ fun FolderOptionsOverlay(
                     isNotifSmart -> "Live apps with active notifications"
                     isOtherSmart -> "Uncategorized apps not in any folder"
                     isSmart -> "Recency-weighted • 7-day half-life"
-                    isDynamic -> "Dynamic folder • Live sources"
                     isLinked -> "Linked between Drawer & Home"
                     else -> null
                 }
@@ -818,7 +815,7 @@ fun FolderOptionsOverlay(
                     }
                 }
 
-                if (!isSmart && !isDynamic && !isEditLocked) {
+                if (!isSmart && !isEditLocked) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier
@@ -864,12 +861,6 @@ fun FolderOptionsOverlay(
                 ActionMenuRow(R.drawable.ic_folder, "Open folder") { onDismiss(); onOpen() }
                 if (!isEditLocked && onResizeHomeFolder != null) {
                     ActionMenuRow(R.drawable.ic_resize, "Resize") { onDismiss(); onResizeHomeFolder() }
-                }
-                if (!isEditLocked && isDynamic && onConfigureDynamicFolder != null) {
-                    ActionMenuRow(R.drawable.ic_apps, "Configure dynamic folder", tint = palette.primary) {
-                        onDismiss()
-                        onConfigureDynamicFolder()
-                    }
                 }
                 if (isNotifSmart && onPreviewAllNotifications != null) {
                     ActionMenuRow(R.drawable.ic_notifications, "Preview all notifications") {
