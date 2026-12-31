@@ -12,7 +12,6 @@ import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.FreeformBounds
-import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.widget.LauncherAppWidgetHost

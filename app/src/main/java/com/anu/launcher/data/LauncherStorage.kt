@@ -87,43 +87,25 @@ internal fun defaultItemsWidgetConfig(id: String = UUID.randomUUID().toString())
         showHeader = false
     )
 
-private fun seedDefaultHomeWidgets(settings: LauncherSettings): List<HomeItem> {
-    val subCols = settings.subColumns
-    val subRows = settings.subRows
-    val wSpan = (4 * HomeGridConfig.SUBGRID_SCALE).coerceIn(3.coerceAtMost(subCols), subCols)
-    val wcRows = BuiltinWidgetType.WEATHER_CALENDAR.defaultHomeRowSpan.coerceIn(2.coerceAtMost(subRows), subRows)
-    val items = mutableListOf<HomeItem>(
-        HomeItem.BuiltinWidget(
-            id = UUID.randomUUID().toString(),
-            type = BuiltinWidgetType.WEATHER_CALENDAR,
-            col = 0,
-            row = 0,
-            colSpan = wSpan,
-            rowSpan = wcRows
+private fun seedDefaultHomeWidgets(): List<HomeItem> = listOf(
+    HomeItem.BuiltinWidget(
+        id = UUID.randomUUID().toString(),
+        type = BuiltinWidgetType.WEATHER_CALENDAR,
+        freeform = BuiltinWidgetType.WEATHER_CALENDAR.defaultFreeformBounds(yDp = 0f)
+    ),
+    HomeItem.BuiltinWidget(
+        id = UUID.randomUUID().toString(),
+        type = BuiltinWidgetType.NOTIFICATIONS,
+        freeform = BuiltinWidgetType.NOTIFICATIONS.defaultFreeformBounds(
+            yDp = BuiltinWidgetType.WEATHER_CALENDAR.defaultHDp
         )
     )
-    val remainingRows = (subRows - wcRows).coerceAtLeast(0)
-    if (remainingRows >= 2) {
-        val notifRows = BuiltinWidgetType.NOTIFICATIONS.defaultHomeRowSpan.coerceIn(2, remainingRows)
-        items.add(
-            HomeItem.BuiltinWidget(
-                id = UUID.randomUUID().toString(),
-                type = BuiltinWidgetType.NOTIFICATIONS,
-                col = 0,
-                row = wcRows,
-                colSpan = wSpan,
-                rowSpan = notifRows
-            )
-        )
-    }
-    return items
-}
+)
 
 internal fun normalizeHomePages(
-    pages: List<HomePage>,
-    settings: LauncherSettings = LauncherSettings()
+    pages: List<HomePage>
 ): List<HomePage> = pages.ifEmpty {
-    listOf(HomePage(id = "page_default", items = seedDefaultHomeWidgets(settings)))
+    listOf(HomePage(id = "page_default", items = seedDefaultHomeWidgets()))
 }
 
 class LauncherStorage(context: Context) {
@@ -311,8 +293,6 @@ private fun LauncherSettings.sanitized(): LauncherSettings = copy(
     homeVerticalMarginDp = homeVerticalMarginDp.coerceIn(LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP, LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP),
     iconTilePaddingDp = iconTilePaddingDp.coerceIn(LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP, LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP),
     widgetPaddingDp = widgetPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP),
-    homeColumns = homeColumns.coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
-    homeRows = homeRows.coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS),
     drawerColumns = drawerColumns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
     folderColumns = FolderGridConfig.sanitizeColumns(folderColumns),
     folderRows = FolderGridConfig.sanitizeRows(folderRows),
@@ -628,17 +608,8 @@ private fun LauncherState.sanitized(): LauncherState {
     }
     val cleanLocked = lockedAppKeys.map { it.trim() }.filterTo(LinkedHashSet()) { '/' in it }
 
-    val subCols = cleanSettings.subColumns
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     val cleanPages = normalizeHomePages(
         pages.map { page ->
-            val maxSubRows = if (page.verticalScrollEnabled) {
-                maxOf(cleanSettings.subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS)
-            } else {
-                cleanSettings.subRows
-            }
-            val maxIconCol = (subCols - iconSpan).coerceAtLeast(0)
-            val maxIconRow = (maxSubRows - iconSpan).coerceAtLeast(0)
             val cleanItems = page.items.mapNotNull { item ->
                 val cleanId = item.id.ifBlank { UUID.randomUUID().toString() }
                 val cleanMaxBottomDp = if (page.verticalScrollEnabled && !item.pinMode.isPinned) {
@@ -646,43 +617,30 @@ private fun LauncherState.sanitized(): LauncherState {
                 } else {
                     null
                 }
-                fun sanitizeItemFreeform(sanitizedItem: HomeItem) =
-                    sanitizedItem.resolvedFreeform(subCols, cleanSettings.subRows).sanitized(
-                        minWFrac = sanitizedItem.minFreeformWFrac(),
-                        minHDp = sanitizedItem.minFreeformHDp(),
-                        maxBottomDp = cleanMaxBottomDp
-                    )
+                val cleanFreeform = item.freeform.sanitized(
+                    minWFrac = item.minFreeformWFrac(),
+                    minHDp = item.minFreeformHDp(),
+                    maxBottomDp = cleanMaxBottomDp
+                )
                 when (item) {
                     is HomeItem.AppShortcut -> if (item.appKey.isBlank()) null else {
-                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
-                        base.copy(freeform = sanitizeItemFreeform(base))
+                        item.copy(id = cleanId, freeform = cleanFreeform)
                     }
                     is HomeItem.PinnedShortcutRef -> if (item.shortcutId !in shortcutsMap) null else {
-                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
-                        base.copy(freeform = sanitizeItemFreeform(base))
+                        item.copy(id = cleanId, freeform = cleanFreeform)
                     }
                     is HomeItem.ContactRef -> if (item.lookupKey !in contactsMap) null else {
-                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
-                        base.copy(freeform = sanitizeItemFreeform(base))
+                        item.copy(id = cleanId, freeform = cleanFreeform)
                     }
                     is HomeItem.FolderRef -> if (item.folderId !in foldersMap && !SmartFolders.isSmartFolder(item.folderId)) null else {
-                        val cSpan = item.colSpan.coerceIn(iconSpan, subCols)
-                        val rSpan = item.rowSpan.coerceIn(iconSpan, maxSubRows)
-                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
-                        base.copy(freeform = sanitizeItemFreeform(base))
+                        item.copy(id = cleanId, freeform = cleanFreeform)
                     }
                     is HomeItem.Widget -> if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && item.providerComponent.isNullOrBlank()) null else {
-                        val cSpan = item.colSpan.coerceIn(1, subCols)
-                        val rSpan = item.rowSpan.coerceIn(1, maxSubRows)
-                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
-                        base.copy(freeform = sanitizeItemFreeform(base))
+                        item.copy(id = cleanId, freeform = cleanFreeform)
                     }
                     is HomeItem.BuiltinWidget -> {
-                        val cSpan = item.colSpan.coerceIn(item.type.minHomeColSpan(subCols), subCols)
-                        val rSpan = item.rowSpan.coerceIn(item.type.minHomeRowSpan(maxSubRows), maxSubRows)
                         val cfg = if (item.type == BuiltinWidgetType.ITEMS) (item.itemsConfig ?: defaultItemsWidgetConfig(cleanId)).sanitized(cleanId) else null
-                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan, itemsConfig = cfg)
-                        base.copy(freeform = sanitizeItemFreeform(base))
+                        item.copy(id = cleanId, itemsConfig = cfg, freeform = cleanFreeform)
                     }
                 }
             }
@@ -690,8 +648,7 @@ private fun LauncherState.sanitized(): LauncherState {
                 id = page.id.ifBlank { UUID.randomUUID().toString() },
                 items = cleanItems
             )
-        },
-        cleanSettings
+        }
     )
 
     return copy(

@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +48,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
@@ -348,6 +356,76 @@ internal fun <T> SettingsSegmentedOptionRow(
 }
 
 @Composable
+private fun RepeatableStepperIconButton(
+    iconRes: Int,
+    contentDescription: String,
+    enabled: Boolean,
+    onStep: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestOnStep by rememberUpdatedState(onStep)
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(PillShape)
+            .pointerInput(iconRes) {
+                val touchSlop = viewConfiguration.touchSlop
+                coroutineScope {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!latestEnabled) return@awaitEachGesture
+                        val startPos = down.position
+                        var started = false
+                        var repeatJob: Job? = null
+                        try {
+                            repeatJob = launch {
+                                delay(90L)
+                                started = true
+                                latestOnStep()
+                                delay(260L)
+                                while (latestEnabled) {
+                                    latestOnStep()
+                                    delay(60L)
+                                }
+                            }
+                            var canceledByScroll = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) break
+                                if (!started) {
+                                    if ((change.position - startPos).getDistance() > touchSlop) {
+                                        canceledByScroll = true
+                                        repeatJob.cancel()
+                                        break
+                                    }
+                                } else {
+                                    change.consume()
+                                }
+                            }
+                            repeatJob.cancel()
+                            if (!canceledByScroll && !started && latestEnabled) {
+                                latestOnStep()
+                            }
+                        } finally {
+                            repeatJob?.cancel()
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = if (enabled) palette.textPrimary else palette.borderSubtle,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
 internal fun SettingsFilterChip(
     label: String,
     iconRes: Int,
@@ -438,22 +516,16 @@ internal fun GridStepperRow(
             color = LocalLauncherPalette.current.textPrimary
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = {
+            RepeatableStepperIconButton(
+                iconRes = R.drawable.ic_remove,
+                contentDescription = "Decrease $title",
+                enabled = value > min,
+                onStep = {
                     if (value > min) {
                         if (onDecrease != null) onDecrease() else onChange((value - step).coerceAtLeast(min))
                     }
-                },
-                enabled = value > min,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_remove),
-                    contentDescription = "Decrease $title",
-                    tint = if (value > min) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.borderSubtle,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+                }
+            )
             Text(
                 text = displayValue ?: "$value$valueSuffix",
                 style = MaterialTheme.typography.titleMedium,
@@ -461,22 +533,16 @@ internal fun GridStepperRow(
                 color = LocalLauncherPalette.current.primary,
                 modifier = Modifier.padding(horizontal = 10.dp)
             )
-            IconButton(
-                onClick = {
+            RepeatableStepperIconButton(
+                iconRes = R.drawable.ic_add,
+                contentDescription = "Increase $title",
+                enabled = value < max,
+                onStep = {
                     if (value < max) {
                         if (onIncrease != null) onIncrease() else onChange((value + step).coerceAtMost(max))
                     }
-                },
-                enabled = value < max,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = "Increase $title",
-                    tint = if (value < max) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.borderSubtle,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+                }
+            )
         }
     }
 }

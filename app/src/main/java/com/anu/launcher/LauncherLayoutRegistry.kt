@@ -70,7 +70,7 @@ internal class LauncherLayoutRegistry {
         val grid = pageGridBounds[pageIndex] ?: pageGridBounds[-1] ?: return null
         if (grid.width < 1f || grid.height < 1f) return null
         val d = displayDensity.coerceAtLeast(0.5f)
-        val ff = item.resolvedFreeform(state.subColumns, state.subRows)
+        val ff = item.freeform
         val scrollY = if (item.pinMode.isPinned) 0f else getPageScrollY(pageIndex)
         val left = grid.left + ff.xFrac * grid.width
         val top = grid.top + ff.yDp * d - scrollY

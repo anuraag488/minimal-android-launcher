@@ -914,9 +914,9 @@ private fun resolveHomeLayerAction(
     val page = launcherState.pages.firstOrNull { p -> p.items.any { it.id == homeItemId } } ?: return null
     val item = page.items.firstOrNull { it.id == homeItemId } ?: return null
     val sameTier = page.items.filter { it.pinMode == item.pinMode }
-    val bounds = item.resolvedFreeform(launcherState.subColumns, launcherState.subRows)
+    val bounds = item.freeform
     val hasOverlap = sameTier.any {
-        it.id != item.id && it.resolvedFreeform(launcherState.subColumns, launcherState.subRows).overlaps(bounds)
+        it.id != item.id && it.freeform.overlaps(bounds)
     }
     if (!hasOverlap) return null
     return if (bringToFront) {

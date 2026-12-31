@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
@@ -548,15 +549,13 @@ fun HomeScreen(
                             }
                     ) {
                         val gridViewportHeightDp = maxHeight
-                        val fullCols = state.settings.homeColumns
-                        val fullRows = state.settings.homeRows
                         val showEditBuffer = !state.settings.lockLayoutEditing && (
                             (isDropTargetActive && isCurrentPage) ||
                                 (resizingWidgetId != null && page.items.any { it.id == resizingWidgetId })
                             )
                         val pageWidthDp = maxWidth
-                        val cellWidthDp = maxWidth / fullCols
-                        val cellHeightDp = maxHeight / fullRows
+                        val cellWidthDp = (maxWidth * FreeformConfig.DEFAULT_ICON_W_FRAC).coerceAtLeast(48.dp)
+                        val cellHeightDp = FreeformConfig.DEFAULT_ICON_H_DP.dp
                         val baseCanvasHeightDp = state.pageCanvasHeightDp(
                             page = page,
                             viewportHeightDp = gridViewportHeightDp.value,
@@ -846,8 +845,6 @@ fun HomeScreen(
                             canvasHeightDp = baseCanvasHeightDp.value,
                             viewportHeightDp = gridViewportHeightDp.value,
                             densityPx = density.density,
-                            subColumns = state.subColumns,
-                            subRows = state.subRows,
                             pageScrollState = pageScrollState,
                             keepAliveItemId = hoveredKeepAliveItemId,
                             resizingWidgetId = resizingWidgetId,
@@ -941,10 +938,8 @@ fun HomeScreen(
                             overlayView.getLocationOnScreen(overlayOriginLoc)
                         }
                 ) {
-                    val fullCols = state.settings.homeColumns
-                    val fullRows = state.settings.homeRows
-                    val cellWidthDp = maxWidth / fullCols
-                    val cellHeightDp = maxHeight / fullRows
+                    val cellWidthDp = (maxWidth * FreeformConfig.DEFAULT_ICON_W_FRAC).coerceAtLeast(48.dp)
+                    val cellHeightDp = FreeformConfig.DEFAULT_ICON_H_DP.dp
                     val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
                     val maxSafeIconSize = minOf(
                         cellWidthDp - (tilePadding * 2),

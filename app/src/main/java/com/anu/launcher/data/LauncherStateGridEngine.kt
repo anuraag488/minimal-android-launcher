@@ -1,9 +1,7 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
-import com.anu.launcher.model.GridCell
-import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherState
@@ -20,65 +18,21 @@ internal fun pageContainsDuplicateOf(page: HomePage, item: HomeItem): Boolean = 
     else -> false
 }
 
-internal fun withPosition(item: HomeItem, rect: GridRect): HomeItem = when (item) {
-    is HomeItem.AppShortcut -> item.copy(col = rect.col, row = rect.row, freeform = null)
-    is HomeItem.FolderRef -> item.copy(
-        col = rect.col,
-        row = rect.row,
-        colSpan = rect.colSpan,
-        rowSpan = rect.rowSpan,
-        freeform = null
-    )
-    is HomeItem.Widget -> item.copy(
-        col = rect.col,
-        row = rect.row,
-        colSpan = rect.colSpan,
-        rowSpan = rect.rowSpan,
-        freeform = null
-    )
-    is HomeItem.BuiltinWidget -> item.copy(
-        col = rect.col,
-        row = rect.row,
-        colSpan = rect.colSpan,
-        rowSpan = rect.rowSpan,
-        freeform = null
-    )
-    is HomeItem.PinnedShortcutRef -> item.copy(col = rect.col, row = rect.row, freeform = null)
-    is HomeItem.ContactRef -> item.copy(col = rect.col, row = rect.row, freeform = null)
-}
-
 /**
- * Total Launcher-style freeform item placement on the target page.
+ * Freeform item placement on the target page.
  * Scans top-down for the first non-overlapping spot in freeform coordinates, and falls back to
  * a subtle cascade offset on the same page so adding items never unexpectedly spawns extra pages.
  */
-internal fun placeItemWithOverflowPage(
+internal fun placeFreeformItem(
     current: LauncherState,
     targetPageIndex: Int,
-    colSpan: Int,
-    rowSpan: Int,
-    preferred: GridCell? = null,
-    builder: (GridRect) -> HomeItem
+    desiredWFrac: Float = FreeformConfig.DEFAULT_ICON_W_FRAC,
+    desiredHDp: Float = FreeformConfig.DEFAULT_ICON_H_DP,
+    preferredBounds: FreeformBounds? = null,
+    builder: (FreeformBounds) -> HomeItem
 ): LauncherState {
-    val subCols = current.subColumns.coerceAtLeast(1)
-    val subRows = current.subRows.coerceAtLeast(1)
     val idxSafe = safePageIndex(current, targetPageIndex)
     val targetPage = current.pages[idxSafe]
-    val maxSubRows = current.pageMaxSubRows(targetPage)
-    val safeCSpan = colSpan.coerceIn(1, subCols)
-    val safeRSpan = rowSpan.coerceIn(1, maxSubRows)
-
-    val defaultRect = GridRect(
-        col = preferred?.col?.coerceIn(0, (subCols - safeCSpan).coerceAtLeast(0)) ?: 0,
-        row = preferred?.row?.coerceIn(0, (maxSubRows - safeRSpan).coerceAtLeast(0)) ?: 0,
-        colSpan = safeCSpan,
-        rowSpan = safeRSpan
-    )
-    val defaultBounds = FreeformConfig.fromGridRect(
-        rect = defaultRect,
-        subColumns = subCols,
-        subRows = subRows
-    )
     val maxBottomDp = if (targetPage.verticalScrollEnabled) {
         FreeformConfig.MAX_CANVAS_HEIGHT_DP
     } else {
@@ -86,28 +40,14 @@ internal fun placeItemWithOverflowPage(
     }
     val chosenBounds = findFreeFreeformBounds(
         items = targetPage.items,
-        desiredWFrac = defaultBounds.wFrac,
-        desiredHDp = defaultBounds.hDp,
-        subColumns = subCols,
-        subRows = subRows,
+        desiredWFrac = preferredBounds?.wFrac ?: desiredWFrac,
+        desiredHDp = preferredBounds?.hDp ?: desiredHDp,
         maxBottomDp = maxBottomDp,
-        preferredXFrac = if (preferred != null) defaultBounds.xFrac else null,
-        preferredYDp = if (preferred != null) defaultBounds.yDp else null
+        preferredXFrac = preferredBounds?.xFrac,
+        preferredYDp = preferredBounds?.yDp
     )
-    val legacyRect = FreeformConfig.toLegacyGridRect(
-        bounds = chosenBounds,
-        subColumns = subCols,
-        subRows = subRows,
-        maxSubRows = maxSubRows
-    )
-    val built = builder(legacyRect)
-    val placed = withFreeformBounds(
-        item = built,
-        bounds = chosenBounds,
-        subColumns = subCols,
-        subRows = subRows,
-        maxSubRows = maxSubRows
-    )
+    val built = builder(chosenBounds)
+    val placed = withFreeformBounds(item = built, bounds = chosenBounds)
     val nextPages = current.pages.mapIndexed { idx, page ->
         if (idx == idxSafe) page.copy(items = page.items + placed) else page
     }
@@ -123,21 +63,13 @@ internal fun reflowPageVerticalScrollDisabled(
     pageIndex: Int
 ): LauncherState {
     val page = current.pages.getOrNull(pageIndex) ?: return current
-    val subCols = current.subColumns
-    val subRows = current.subRows
     val clampedItems = page.items.map { item ->
-        val clampedBounds = item.resolvedFreeform(subCols, subRows).sanitized(
+        val clampedBounds = item.freeform.sanitized(
             minWFrac = item.minFreeformWFrac(),
             minHDp = item.minFreeformHDp(),
             maxBottomDp = FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
         )
-        withFreeformBounds(
-            item = item,
-            bounds = clampedBounds,
-            subColumns = subCols,
-            subRows = subRows,
-            maxSubRows = subRows
-        )
+        withFreeformBounds(item = item, bounds = clampedBounds)
     }
     val nextPages = current.pages.mapIndexed { idx, p ->
         if (idx == pageIndex) p.copy(items = clampedItems, verticalScrollEnabled = false) else p

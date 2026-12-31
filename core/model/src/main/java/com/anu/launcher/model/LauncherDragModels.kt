@@ -40,12 +40,8 @@ sealed interface DragOrigin {
     data class Home(
         val itemId: String,
         val pageIndex: Int,
-        val colSpan: Int = HomeGridConfig.SUBGRID_SCALE,
-        val rowSpan: Int = HomeGridConfig.SUBGRID_SCALE
-    ) : DragOrigin {
-        val isEnlarged: Boolean
-            get() = colSpan > HomeGridConfig.SUBGRID_SCALE || rowSpan > HomeGridConfig.SUBGRID_SCALE
-    }
+        val isEnlarged: Boolean = false
+    ) : DragOrigin
 
     data object Drawer : DragOrigin
     data object Search : DragOrigin
@@ -81,11 +77,9 @@ sealed interface DragPayload {
 
     sealed interface HomeResizable : DragPayload {
         val itemId: String
-        val colSpan: Int
-        val rowSpan: Int
         val sourcePageIndex: Int
         override val origin: DragOrigin.Home
-            get() = DragOrigin.Home(itemId, sourcePageIndex, colSpan, rowSpan)
+            get() = DragOrigin.Home(itemId, sourcePageIndex)
     }
 
     @Immutable
@@ -135,19 +129,16 @@ sealed interface DragPayload {
         val itemId: String,
         val folderId: String,
         val sourcePageIndex: Int,
-        val colSpan: Int = HomeGridConfig.SUBGRID_SCALE,
-        val rowSpan: Int = HomeGridConfig.SUBGRID_SCALE
+        val isEnlarged: Boolean = false
     ) : DragPayload {
         override val entity: DraggedEntity get() = DraggedEntity.Folder(folderId)
-        override val origin: DragOrigin get() = DragOrigin.Home(itemId, sourcePageIndex, colSpan, rowSpan)
+        override val origin: DragOrigin get() = DragOrigin.Home(itemId, sourcePageIndex, isEnlarged)
     }
 
     @Immutable
     data class HomeWidget(
         override val itemId: String,
         val appWidgetId: Int,
-        override val colSpan: Int,
-        override val rowSpan: Int,
         override val sourcePageIndex: Int
     ) : HomeResizable {
         override val entity: DraggedEntity get() = DraggedEntity.Widget(appWidgetId)
@@ -157,8 +148,6 @@ sealed interface DragPayload {
     data class HomeBuiltinWidget(
         override val itemId: String,
         val type: BuiltinWidgetType,
-        override val colSpan: Int,
-        override val rowSpan: Int,
         override val sourcePageIndex: Int
     ) : HomeResizable {
         override val entity: DraggedEntity get() = DraggedEntity.BuiltinWidget(type)

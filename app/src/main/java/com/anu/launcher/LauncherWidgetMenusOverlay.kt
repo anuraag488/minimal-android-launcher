@@ -2,7 +2,6 @@ package com.anu.launcher
 import com.anu.launcher.core.runQuietly
 
 import com.anu.launcher.model.FreeformConfig
-import com.anu.launcher.model.HomeGridConfig
 
 import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.Composable
@@ -58,12 +57,12 @@ internal fun LauncherWidgetMenusOverlay(
         HomeItemPinMode.THIS_PAGE -> " • Pinned"
         HomeItemPinMode.ALL_PAGES -> " • All pages"
     }
-    val itemBounds = item.resolvedFreeform(launcherState.subColumns, launcherState.subRows)
+    val itemBounds = item.freeform
     val spanSub = "${FreeformConfig.formatBoundsSummary(itemBounds)}$pinSuffix"
     val ownerItems = launcherState.pages.getOrNull(ownerPageIndex)?.items.orEmpty()
     val sameTierItems = ownerItems.filter { it.pinMode == item.pinMode }
     val hasOverlap = sameTierItems.any {
-        it.id != item.id && it.resolvedFreeform(launcherState.subColumns, launcherState.subRows).overlaps(itemBounds)
+        it.id != item.id && it.freeform.overlaps(itemBounds)
     }
     val onBringToFront: (() -> Unit)? = if (hasOverlap && sameTierItems.lastOrNull()?.id != item.id) {
         {

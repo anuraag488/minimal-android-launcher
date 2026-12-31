@@ -1,8 +1,11 @@
 package com.anu.launcher.feature.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,19 +24,38 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
@@ -39,16 +63,26 @@ import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.PillShape
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
  * Total Launcher-style floating precision toolbar shown while resizing/editing any Home item
  * (widget, built-in widget, folder, app icon, shortcut, or contact).
- * Includes Undo/Redo history for handle drags, nudges, and moves during the resize session.
+ * Supports press-and-hold auto-repeat on nudge/size buttons, Undo/Redo history, and a tappable
+ * coordinate readout that opens a live slider + numeric bounds editor.
  */
 @Composable
 internal fun BoxScope.FreeformEditToolbar(
+    itemKey: String = "",
     bounds: FreeformBounds,
+    minWFrac: Float = FreeformConfig.MIN_ICON_W_FRAC,
+    minHDp: Float = FreeformConfig.MIN_ICON_H_DP,
+    viewportHeightDp: Float = FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP,
+    maxBottomDp: Float = FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP,
     snapStepDp: Int,
     dockAtTop: Boolean,
     canUndo: Boolean = false,
@@ -57,7 +91,9 @@ internal fun BoxScope.FreeformEditToolbar(
     canSendToBack: Boolean,
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
-    onNudge: (dxDp: Float, dyDp: Float, dwDp: Float, dhDp: Float) -> Unit,
+    onNudge: (dxDp: Float, dyDp: Float, dwDp: Float, dhDp: Float, recordHistory: Boolean) -> Unit,
+    onSetBounds: (FreeformBounds) -> Unit = {},
+    onCommitHistory: (FreeformBounds) -> Unit = {},
     onCycleSnapDp: () -> Unit,
     onBringToFront: () -> Unit,
     onSendToBack: () -> Unit,
@@ -65,17 +101,34 @@ internal fun BoxScope.FreeformEditToolbar(
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
     val step = snapStepDp.toFloat().coerceAtLeast(1f)
+    val latestBounds by rememberUpdatedState(bounds)
+
+    var showManualEditor by remember(itemKey) { mutableStateOf(false) }
+    var gestureStartBounds by remember(itemKey) { mutableStateOf<FreeformBounds?>(null) }
+
     val xPct = (bounds.xFrac * 100f).roundToInt().coerceIn(0, 100)
     val yInt = bounds.yDp.roundToInt().coerceAtLeast(0)
     val sizeSummary = FreeformConfig.formatBoundsSummary(bounds)
 
-    fun tapNudge(dx: Float = 0f, dy: Float = 0f, dw: Float = 0f, dh: Float = 0f) {
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        onNudge(dx, dy, dw, dh)
+    fun startRepeatGesture() {
+        gestureStartBounds = latestBounds
     }
 
-    val containerModifier = if (dockAtTop) {
+    fun stepNudge(dx: Float = 0f, dy: Float = 0f, dw: Float = 0f, dh: Float = 0f) {
+        onNudge(dx, dy, dw, dh, false)
+    }
+
+    fun endRepeatGesture() {
+        val before = gestureStartBounds
+        gestureStartBounds = null
+        if (before != null && latestBounds != before) {
+            onCommitHistory(before)
+        }
+    }
+
+    val containerModifier = if (dockAtTop && !showManualEditor) {
         Modifier
             .align(Alignment.TopCenter)
             .statusBarsPadding()
@@ -84,6 +137,7 @@ internal fun BoxScope.FreeformEditToolbar(
         Modifier
             .align(Alignment.BottomCenter)
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 12.dp, vertical = 10.dp)
     }
 
@@ -101,21 +155,48 @@ internal fun BoxScope.FreeformEditToolbar(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Row 1: Live coordinates + Undo/Redo + Done (always visible without scrolling)
+            // Row 1: Tappable live coordinates + Undo/Redo + Done
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "X ${xPct}% • Y ${yInt}dp • $sizeSummary",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(PillShape)
+                        .background(
+                            if (showManualEditor) palette.primaryContainer else palette.cardSurfaceSubtle
+                        )
+                        .border(
+                            width = 0.75.dp,
+                            color = if (showManualEditor) palette.primary else palette.borderSubtle,
+                            shape = PillShape
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (showManualEditor) focusManager.clearFocus()
+                            showManualEditor = !showManualEditor
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_edit),
+                        contentDescription = "Edit exact position & size",
+                        tint = if (showManualEditor) palette.onPrimaryContainer else palette.primary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "X ${xPct}% • Y ${yInt}dp • $sizeSummary",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (showManualEditor) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 ToolbarIconBtn(
                     iconRes = R.drawable.ic_undo,
                     contentDescription = "Undo resize",
@@ -138,7 +219,10 @@ internal fun BoxScope.FreeformEditToolbar(
                     modifier = Modifier
                         .clip(PillShape)
                         .background(palette.primary)
-                        .clickable(onClick = onDone)
+                        .clickable {
+                            focusManager.clearFocus()
+                            onDone()
+                        }
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -158,7 +242,20 @@ internal fun BoxScope.FreeformEditToolbar(
                 }
             }
 
-            // Row 2: Snap cycler + Layer buttons + Position & Size nudge controls
+            // Expandable manual bounds editor (sliders + direct numeric inputs)
+            AnimatedVisibility(visible = showManualEditor) {
+                FreeformManualBoundsEditor(
+                    bounds = bounds,
+                    minWFrac = minWFrac,
+                    minHDp = minHDp,
+                    viewportHeightDp = viewportHeightDp,
+                    maxBottomDp = maxBottomDp,
+                    onSetBounds = onSetBounds,
+                    onCommitHistory = onCommitHistory
+                )
+            }
+
+            // Row 2: Snap cycler + Layer buttons + Hold-to-repeat Position & Size nudge controls
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -207,16 +304,272 @@ internal fun BoxScope.FreeformEditToolbar(
                     )
                 }
                 Spacer(modifier = Modifier.width(2.dp))
-                NudgeChip("←") { tapNudge(dx = -step) }
-                NudgeChip("↑") { tapNudge(dy = -step) }
-                NudgeChip("↓") { tapNudge(dy = step) }
-                NudgeChip("→") { tapNudge(dx = step) }
+                NudgeChip("←", ::startRepeatGesture, { stepNudge(dx = -step) }, ::endRepeatGesture)
+                NudgeChip("↑", ::startRepeatGesture, { stepNudge(dy = -step) }, ::endRepeatGesture)
+                NudgeChip("↓", ::startRepeatGesture, { stepNudge(dy = step) }, ::endRepeatGesture)
+                NudgeChip("→", ::startRepeatGesture, { stepNudge(dx = step) }, ::endRepeatGesture)
                 Spacer(modifier = Modifier.width(4.dp))
-                NudgeChip("W−") { tapNudge(dw = -step) }
-                NudgeChip("W+") { tapNudge(dw = step) }
-                NudgeChip("H−") { tapNudge(dh = -step) }
-                NudgeChip("H+") { tapNudge(dh = step) }
+                NudgeChip("W−", ::startRepeatGesture, { stepNudge(dw = -step) }, ::endRepeatGesture)
+                NudgeChip("W+", ::startRepeatGesture, { stepNudge(dw = step) }, ::endRepeatGesture)
+                NudgeChip("H−", ::startRepeatGesture, { stepNudge(dh = -step) }, ::endRepeatGesture)
+                NudgeChip("H+", ::startRepeatGesture, { stepNudge(dh = step) }, ::endRepeatGesture)
             }
+        }
+    }
+}
+
+@Composable
+private fun FreeformManualBoundsEditor(
+    bounds: FreeformBounds,
+    minWFrac: Float,
+    minHDp: Float,
+    viewportHeightDp: Float,
+    maxBottomDp: Float,
+    onSetBounds: (FreeformBounds) -> Unit,
+    onCommitHistory: (FreeformBounds) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val latestBounds by rememberUpdatedState(bounds)
+    var sliderStartBounds by remember { mutableStateOf<FreeformBounds?>(null) }
+
+    val safeMinWPct = (minWFrac * 100f).roundToInt().coerceIn(5, 100)
+    val safeMinHDp = minHDp.roundToInt().coerceAtLeast(24)
+    val safeMaxBottomDp = maxBottomDp.coerceAtLeast(safeMinHDp.toFloat())
+    val maxAllowedHDp = minOf(FreeformConfig.MAX_ITEM_H_DP, safeMaxBottomDp)
+        .roundToInt()
+        .coerceAtLeast(safeMinHDp)
+
+    val wPct = (bounds.wFrac * 100f).roundToInt().coerceIn(safeMinWPct, 100)
+    val maxXPct = (100 - wPct).coerceAtLeast(0)
+    val xPct = (bounds.xFrac * 100f).roundToInt().coerceIn(0, maxXPct)
+
+    val hDpInt = bounds.hDp.roundToInt().coerceIn(safeMinHDp, maxAllowedHDp)
+    val maxAllowedYDp = (safeMaxBottomDp - hDpInt).roundToInt().coerceAtLeast(0)
+    val yDpInt = bounds.yDp.roundToInt().coerceIn(0, maxAllowedYDp)
+
+    // Keep slider ranges ergonomic on tall scrollable canvases while text input accepts full range
+    val sliderMaxYDp = minOf(
+        maxAllowedYDp,
+        maxOf(viewportHeightDp.roundToInt(), yDpInt + 320)
+    ).coerceAtLeast(yDpInt)
+    val sliderMaxHDp = minOf(
+        maxAllowedHDp,
+        maxOf(viewportHeightDp.roundToInt(), hDpInt + 160)
+    ).coerceAtLeast(maxOf(safeMinHDp, hDpInt))
+
+    fun applyFromSlider(next: FreeformBounds) {
+        if (sliderStartBounds == null) {
+            sliderStartBounds = latestBounds
+        }
+        onSetBounds(next)
+    }
+
+    fun finishSlider() {
+        val before = sliderStartBounds
+        sliderStartBounds = null
+        if (before != null && latestBounds != before) {
+            onCommitHistory(before)
+        }
+    }
+
+    fun applyFromText(next: FreeformBounds) {
+        val before = latestBounds
+        if (next != before) {
+            onSetBounds(next)
+            onCommitHistory(before)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 220.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        HorizontalDivider(color = palette.divider, modifier = Modifier.padding(bottom = 4.dp))
+
+        ManualMetricSliderRow(
+            label = "X",
+            suffix = "%",
+            value = xPct,
+            min = 0,
+            max = maxXPct,
+            sliderMax = maxXPct,
+            onSliderChange = { nextX ->
+                applyFromSlider(latestBounds.copy(xFrac = (nextX / 100f).coerceIn(0f, 1f)))
+            },
+            onSliderFinished = ::finishSlider,
+            onManualCommit = { nextX ->
+                applyFromText(latestBounds.copy(xFrac = (nextX.coerceIn(0, maxXPct) / 100f)))
+            }
+        )
+
+        ManualMetricSliderRow(
+            label = "Y",
+            suffix = "dp",
+            value = yDpInt,
+            min = 0,
+            max = maxAllowedYDp,
+            sliderMax = sliderMaxYDp,
+            onSliderChange = { nextY ->
+                applyFromSlider(latestBounds.copy(yDp = nextY.toFloat().coerceAtLeast(0f)))
+            },
+            onSliderFinished = ::finishSlider,
+            onManualCommit = { nextY ->
+                applyFromText(latestBounds.copy(yDp = nextY.coerceIn(0, maxAllowedYDp).toFloat()))
+            }
+        )
+
+        ManualMetricSliderRow(
+            label = "W",
+            suffix = "%",
+            value = wPct,
+            min = safeMinWPct,
+            max = 100,
+            sliderMax = 100,
+            onSliderChange = { nextW ->
+                val clampedWFrac = (nextW.coerceIn(safeMinWPct, 100) / 100f)
+                val clampedXFrac = latestBounds.xFrac.coerceIn(0f, (1f - clampedWFrac).coerceAtLeast(0f))
+                applyFromSlider(latestBounds.copy(xFrac = clampedXFrac, wFrac = clampedWFrac))
+            },
+            onSliderFinished = ::finishSlider,
+            onManualCommit = { nextW ->
+                val clampedWFrac = (nextW.coerceIn(safeMinWPct, 100) / 100f)
+                val clampedXFrac = latestBounds.xFrac.coerceIn(0f, (1f - clampedWFrac).coerceAtLeast(0f))
+                applyFromText(latestBounds.copy(xFrac = clampedXFrac, wFrac = clampedWFrac))
+            }
+        )
+
+        ManualMetricSliderRow(
+            label = "H",
+            suffix = "dp",
+            value = hDpInt,
+            min = safeMinHDp,
+            max = maxAllowedHDp,
+            sliderMax = sliderMaxHDp,
+            onSliderChange = { nextH ->
+                val clampedH = nextH.coerceIn(safeMinHDp, maxAllowedHDp).toFloat()
+                val clampedY = latestBounds.yDp.coerceIn(0f, (safeMaxBottomDp - clampedH).coerceAtLeast(0f))
+                applyFromSlider(latestBounds.copy(yDp = clampedY, hDp = clampedH))
+            },
+            onSliderFinished = ::finishSlider,
+            onManualCommit = { nextH ->
+                val clampedH = nextH.coerceIn(safeMinHDp, maxAllowedHDp).toFloat()
+                val clampedY = latestBounds.yDp.coerceIn(0f, (safeMaxBottomDp - clampedH).coerceAtLeast(0f))
+                applyFromText(latestBounds.copy(yDp = clampedY, hDp = clampedH))
+            }
+        )
+
+        HorizontalDivider(color = palette.divider, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun ManualMetricSliderRow(
+    label: String,
+    suffix: String,
+    value: Int,
+    min: Int,
+    max: Int,
+    sliderMax: Int,
+    onSliderChange: (Int) -> Unit,
+    onSliderFinished: () -> Unit,
+    onManualCommit: (Int) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val focusManager = LocalFocusManager.current
+    var textValue by remember { mutableStateOf(value.toString()) }
+
+    LaunchedEffect(value) {
+        if (textValue.toIntOrNull() != value) {
+            textValue = value.toString()
+        }
+    }
+
+    val safeSliderMax = maxOf(min, sliderMax)
+    val sliderEnabled = safeSliderMax > min
+    val sliderRange = if (sliderEnabled) min.toFloat()..safeSliderMax.toFloat() else min.toFloat()..(min + 1).toFloat()
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textSecondary,
+            modifier = Modifier.width(18.dp)
+        )
+        Slider(
+            value = value.coerceIn(min, safeSliderMax).toFloat(),
+            onValueChange = { raw ->
+                val rounded = raw.roundToInt().coerceIn(min, safeSliderMax)
+                textValue = rounded.toString()
+                onSliderChange(rounded)
+            },
+            onValueChangeFinished = onSliderFinished,
+            valueRange = sliderRange,
+            enabled = sliderEnabled,
+            colors = SliderDefaults.colors(
+                thumbColor = palette.primary,
+                activeTrackColor = palette.primary,
+                inactiveTrackColor = palette.borderSubtle
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .height(30.dp)
+        )
+        Row(
+            modifier = Modifier
+                .width(68.dp)
+                .height(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.cardSurfaceSubtle)
+                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(8.dp))
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BasicTextField(
+                value = textValue,
+                onValueChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(4)
+                    textValue = digits
+                    val parsed = digits.toIntOrNull()
+                    if (parsed != null && parsed in min..max) {
+                        onManualCommit(parsed)
+                    }
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.labelSmall.copy(
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End
+                ),
+                cursorBrush = SolidColor(palette.primary),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        val parsed = textValue.toIntOrNull()
+                        val committed = (parsed ?: value).coerceIn(min, max)
+                        textValue = committed.toString()
+                        onManualCommit(committed)
+                        focusManager.clearFocus()
+                    }
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Text(
+                text = suffix,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted
+            )
         }
     }
 }
@@ -251,16 +604,83 @@ private fun ToolbarIconBtn(
 @Composable
 private fun NudgeChip(
     label: String,
-    onClick: () -> Unit
+    onPressStart: () -> Unit,
+    onStep: () -> Unit,
+    onPressEnd: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    val latestOnStart by rememberUpdatedState(onPressStart)
+    val latestOnStep by rememberUpdatedState(onStep)
+    val latestOnEnd by rememberUpdatedState(onPressEnd)
+    var isPressed by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .height(30.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(palette.cardSurfaceElevated)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .background(if (isPressed) palette.primaryContainer else palette.cardSurfaceElevated)
+            .border(
+                width = if (isPressed) 1.dp else 0.75.dp,
+                color = if (isPressed) palette.primary else palette.borderSubtle,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .pointerInput(label) {
+                val touchSlop = viewConfiguration.touchSlop
+                coroutineScope {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startPos = down.position
+                        isPressed = true
+                        var started = false
+                        var repeatJob: Job? = null
+                        try {
+                            repeatJob = launch {
+                                delay(90L)
+                                started = true
+                                latestOnStart()
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                latestOnStep()
+                                delay(240L)
+                                while (true) {
+                                    latestOnStep()
+                                    delay(55L)
+                                }
+                            }
+                            var canceledByScroll = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) {
+                                    break
+                                }
+                                if (!started) {
+                                    if ((change.position - startPos).getDistance() > touchSlop) {
+                                        canceledByScroll = true
+                                        repeatJob.cancel()
+                                        break
+                                    }
+                                } else {
+                                    change.consume()
+                                }
+                            }
+                            repeatJob.cancel()
+                            if (!canceledByScroll && !started) {
+                                started = true
+                                latestOnStart()
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                latestOnStep()
+                            }
+                        } finally {
+                            repeatJob?.cancel()
+                            isPressed = false
+                            if (started) {
+                                latestOnEnd()
+                            }
+                        }
+                    }
+                }
+            }
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -268,7 +688,7 @@ private fun NudgeChip(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary
+            color = if (isPressed) palette.onPrimaryContainer else palette.textPrimary
         )
     }
 }

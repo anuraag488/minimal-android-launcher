@@ -13,48 +13,19 @@ import com.anu.launcher.model.LauncherState
 
 internal fun withFreeformBounds(
     item: HomeItem,
-    bounds: FreeformBounds,
-    subColumns: Int,
-    subRows: Int,
-    maxSubRows: Int,
-    referenceViewportHeightDp: Float = FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
+    bounds: FreeformBounds
 ): HomeItem {
     val clean = bounds.sanitized(
         minWFrac = item.minFreeformWFrac(),
         minHDp = item.minFreeformHDp()
     )
-    val legacy = FreeformConfig.toLegacyGridRect(
-        bounds = clean,
-        subColumns = subColumns,
-        subRows = subRows,
-        maxSubRows = maxSubRows,
-        referenceViewportHeightDp = referenceViewportHeightDp
-    )
     return when (item) {
-        is HomeItem.AppShortcut -> item.copy(col = legacy.col, row = legacy.row, freeform = clean)
-        is HomeItem.PinnedShortcutRef -> item.copy(col = legacy.col, row = legacy.row, freeform = clean)
-        is HomeItem.ContactRef -> item.copy(col = legacy.col, row = legacy.row, freeform = clean)
-        is HomeItem.FolderRef -> item.copy(
-            col = legacy.col,
-            row = legacy.row,
-            colSpan = legacy.colSpan,
-            rowSpan = legacy.rowSpan,
-            freeform = clean
-        )
-        is HomeItem.Widget -> item.copy(
-            col = legacy.col,
-            row = legacy.row,
-            colSpan = legacy.colSpan,
-            rowSpan = legacy.rowSpan,
-            freeform = clean
-        )
-        is HomeItem.BuiltinWidget -> item.copy(
-            col = legacy.col,
-            row = legacy.row,
-            colSpan = legacy.colSpan,
-            rowSpan = legacy.rowSpan,
-            freeform = clean
-        )
+        is HomeItem.AppShortcut -> item.copy(freeform = clean)
+        is HomeItem.PinnedShortcutRef -> item.copy(freeform = clean)
+        is HomeItem.ContactRef -> item.copy(freeform = clean)
+        is HomeItem.FolderRef -> item.copy(freeform = clean)
+        is HomeItem.Widget -> item.copy(freeform = clean)
+        is HomeItem.BuiltinWidget -> item.copy(freeform = clean)
     }
 }
 
@@ -62,8 +33,6 @@ internal fun findFreeFreeformBounds(
     items: List<HomeItem>,
     desiredWFrac: Float,
     desiredHDp: Float,
-    subColumns: Int,
-    subRows: Int,
     maxBottomDp: Float,
     stepDp: Float = 16f,
     preferredXFrac: Float? = null,
@@ -73,7 +42,7 @@ internal fun findFreeFreeformBounds(
     val safeH = desiredHDp.coerceIn(44f, maxBottomDp.coerceAtLeast(44f))
     val maxX = (1f - safeW).coerceAtLeast(0f)
     val maxY = (maxBottomDp - safeH).coerceAtLeast(0f)
-    val existingBounds = items.map { it.resolvedFreeform(subColumns, subRows) }
+    val existingBounds = items.map { it.freeform }
 
     if (preferredXFrac != null && preferredYDp != null) {
         return FreeformBounds(
@@ -135,14 +104,7 @@ fun LauncherStateHolder.moveHomeItemFreeform(
         minHDp = item.minFreeformHDp(),
         maxBottomDp = maxBottomDp
     )
-    val movedItem = withFreeformBounds(
-        item = item,
-        bounds = cleanBounds,
-        subColumns = state.subColumns,
-        subRows = state.subRows,
-        maxSubRows = if (item.pinMode.isPinned) state.subRows else state.pageMaxSubRows(targetPage),
-        referenceViewportHeightDp = viewportHeightDp
-    )
+    val movedItem = withFreeformBounds(item = item, bounds = cleanBounds)
 
     update { current ->
         val safeTarget = safePageIndex(current, targetIdx)
@@ -182,17 +144,9 @@ fun LauncherStateHolder.resizeHomeItemFreeform(
         minHDp = existing.minFreeformHDp(),
         maxBottomDp = maxBottomDp
     )
-    val existingBounds = existing.resolvedFreeform(state.subColumns, state.subRows)
-    if (cleanBounds == existingBounds && existing.freeform != null) return false
+    if (cleanBounds == existing.freeform) return false
 
-    val resized = withFreeformBounds(
-        item = existing,
-        bounds = cleanBounds,
-        subColumns = state.subColumns,
-        subRows = state.subRows,
-        maxSubRows = if (existing.pinMode.isPinned) state.subRows else state.pageMaxSubRows(page),
-        referenceViewportHeightDp = viewportHeightDp
-    )
+    val resized = withFreeformBounds(item = existing, bounds = cleanBounds)
     update { current ->
         current.copy(
             pages = current.pages.mapIndexed { idx, p ->
@@ -216,7 +170,7 @@ fun LauncherStateHolder.nudgeHomeItemFreeform(
     val pageIdx = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
     if (pageIdx == -1 || pageWidthDp <= 1f) return false
     val existing = state.pages[pageIdx].items.firstOrNull { it.id == itemId } ?: return false
-    val cur = existing.resolvedFreeform(state.subColumns, state.subRows)
+    val cur = existing.freeform
     val next = FreeformBounds(
         xFrac = cur.xFrac + (dxDp / pageWidthDp),
         yDp = cur.yDp + dyDp,

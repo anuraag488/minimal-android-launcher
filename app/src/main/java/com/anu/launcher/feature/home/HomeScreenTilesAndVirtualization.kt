@@ -30,7 +30,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.model.DragPayload
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.core.ui.launcherLongPressDrag
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -132,8 +131,6 @@ private data class HomeVisibleDpWindow(
 ) {
     fun isItemVisible(
         item: HomeItem,
-        subColumns: Int,
-        subRows: Int,
         keepAliveItemId: String?,
         resizingWidgetId: String?,
         draggedHomeItemId: String?
@@ -141,7 +138,7 @@ private data class HomeVisibleDpWindow(
         if (item.id == resizingWidgetId || item.id == draggedHomeItemId || item.id == keepAliveItemId) {
             return true
         }
-        val ff = item.resolvedFreeform(subColumns, subRows)
+        val ff = item.freeform
         val itemTop = ff.yDp
         val itemBottom = ff.bottomDp
         return if (item is HomeItem.Resizable) {
@@ -164,8 +161,6 @@ internal fun HomeVirtualizedItemsHost(
     canvasHeightDp: Float,
     viewportHeightDp: Float,
     densityPx: Float,
-    subColumns: Int,
-    subRows: Int,
     pageScrollState: ScrollState,
     keepAliveItemId: String?,
     resizingWidgetId: String?,
@@ -203,8 +198,6 @@ internal fun HomeVirtualizedItemsHost(
         if (
             visibleWindow.isItemVisible(
                 item = item,
-                subColumns = subColumns,
-                subRows = subRows,
                 keepAliveItemId = keepAliveItemId,
                 resizingWidgetId = resizingWidgetId,
                 draggedHomeItemId = draggedHomeItemId

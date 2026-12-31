@@ -253,7 +253,7 @@ object ItemsWidgetDefaults {
     const val MAX_STRIP_ROWS = 4
     const val DEFAULT_STRIP_ROWS = 1
     const val MIN_MAX_ITEMS = 0
-    const val MAX_MAX_ITEMS = 30
+    const val MAX_MAX_ITEMS = 120
     const val DEFAULT_MAX_ITEMS = 10
 
     fun buildBalancedSourceSplit(

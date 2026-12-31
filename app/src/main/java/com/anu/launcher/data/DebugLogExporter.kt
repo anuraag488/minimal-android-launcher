@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Process
 import android.util.Log
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherState
 import java.io.File
@@ -149,10 +150,10 @@ object DebugLogExporter {
             if (homeWidgets.isNotEmpty() || builtinWidgets.isNotEmpty() || folderWidgets.isNotEmpty()) {
                 homeWidgets.forEach { w ->
                     val bound = appWidgetManager?.getAppWidgetInfo(w.appWidgetId) != null
-                    appendLine("  Home widget id=${w.appWidgetId} bound=$bound span=${w.colSpan}x${w.rowSpan} pin=${w.pinMode.storageKey} provider=${w.providerComponent ?: "unknown"}")
+                    appendLine("  Home widget id=${w.appWidgetId} bound=$bound bounds=${FreeformConfig.formatBoundsSummary(w.freeform)} pin=${w.pinMode.storageKey} provider=${w.providerComponent ?: "unknown"}")
                 }
                 builtinWidgets.forEach { bw ->
-                    appendLine("  Builtin widget type=${bw.type.name.lowercase()} span=${bw.colSpan}x${bw.rowSpan} pin=${bw.pinMode.storageKey}")
+                    appendLine("  Builtin widget type=${bw.type.name.lowercase()} bounds=${FreeformConfig.formatBoundsSummary(bw.freeform)} pin=${bw.pinMode.storageKey}")
                 }
                 folderWidgets.forEach { fw ->
                     val bound = appWidgetManager?.getAppWidgetInfo(fw.appWidgetId) != null

@@ -26,7 +26,6 @@ import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderSortMode
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.FrequentConfig

@@ -5,11 +5,9 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderItemOrderKeys
+import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
-import com.anu.launcher.model.GridCell
-import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGestureAction
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.model.HomePage
@@ -22,27 +20,23 @@ import java.util.UUID
 fun LauncherStateHolder.addAppToHome(
     appKey: String,
     pageIndex: Int,
-    preferredCell: GridCell? = null
+    preferredBounds: FreeformBounds? = null
 ): Boolean {
     val targetIdx = safePageIndex(state, pageIndex)
     val alreadyOnPage = state.pages[targetIdx].items.any {
         it is HomeItem.AppShortcut && it.appKey == appKey
     }
     if (alreadyOnPage) return false
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
-        placeItemWithOverflowPage(
+        placeFreeformItem(
             current = current,
             targetPageIndex = pageIndex,
-            colSpan = iconSpan,
-            rowSpan = iconSpan,
-            preferred = preferredCell
-        ) { rect ->
+            preferredBounds = preferredBounds
+        ) { bounds ->
             HomeItem.AppShortcut(
                 id = UUID.randomUUID().toString(),
                 appKey = appKey,
-                col = rect.col,
-                row = rect.row
+                freeform = bounds
             )
         }
     }
@@ -57,9 +51,7 @@ fun LauncherStateHolder.moveHomeItemToPage(itemId: String, targetPageIndex: Int)
     val item = state.pages[sourcePageIndex].items.firstOrNull { it.id == itemId } ?: return false
     val targetPage = state.pages[targetIdx]
     if (pageContainsDuplicateOf(targetPage, item)) return false
-    val subCols = state.subColumns.coerceAtLeast(1)
-    val subRows = state.subRows.coerceAtLeast(1)
-    val curBounds = item.resolvedFreeform(subCols, subRows)
+    val curBounds = item.freeform
     val maxBottomDp = if (targetPage.verticalScrollEnabled && !item.pinMode.isPinned) {
         FreeformConfig.MAX_CANVAS_HEIGHT_DP
     } else {
@@ -69,8 +61,6 @@ fun LauncherStateHolder.moveHomeItemToPage(itemId: String, targetPageIndex: Int)
         items = targetPage.items,
         desiredWFrac = curBounds.wFrac,
         desiredHDp = curBounds.hDp,
-        subColumns = subCols,
-        subRows = subRows,
         maxBottomDp = maxBottomDp
     )
     return moveHomeItemFreeform(itemId = itemId, targetPageIndex = targetIdx, targetBounds = chosen)
@@ -82,11 +72,8 @@ fun LauncherStateHolder.swapHomeItemsOnPage(pageIndex: Int, itemIdA: String, ite
     val page = state.pages[pageIndex]
     val itemA = page.items.firstOrNull { it.id == itemIdA } ?: return
     val itemB = page.items.firstOrNull { it.id == itemIdB } ?: return
-    val subCols = state.subColumns
-    val subRows = state.subRows
-    val maxSubRows = state.pageMaxSubRows(page)
-    val boundsA = itemA.resolvedFreeform(subCols, subRows)
-    val boundsB = itemB.resolvedFreeform(subCols, subRows)
+    val boundsA = itemA.freeform
+    val boundsB = itemB.freeform
     update { current ->
         val nextPages = current.pages.mapIndexed { idx, p ->
             if (idx != pageIndex) {
@@ -95,8 +82,8 @@ fun LauncherStateHolder.swapHomeItemsOnPage(pageIndex: Int, itemIdA: String, ite
                 p.copy(
                     items = p.items.map { item ->
                         when (item.id) {
-                            itemIdA -> withFreeformBounds(item, boundsB, subCols, subRows, maxSubRows)
-                            itemIdB -> withFreeformBounds(item, boundsA, subCols, subRows, maxSubRows)
+                            itemIdA -> withFreeformBounds(item, boundsB)
+                            itemIdB -> withFreeformBounds(item, boundsA)
                             else -> item
                         }
                     }
@@ -110,7 +97,7 @@ fun LauncherStateHolder.swapHomeItemsOnPage(pageIndex: Int, itemIdA: String, ite
 fun LauncherStateHolder.addPinnedShortcutToHome(
     shortcut: PinnedShortcut,
     pageIndex: Int,
-    preferredCell: GridCell? = null
+    preferredBounds: FreeformBounds? = null
 ): Boolean {
     val existing = findExistingMatchingShortcut(state, shortcut)
     val canonicalId = existing?.id ?: shortcut.id
@@ -118,7 +105,6 @@ fun LauncherStateHolder.addPinnedShortcutToHome(
     val alreadyOnPage = state.pages[targetIdx].items.any {
         it is HomeItem.PinnedShortcutRef && it.shortcutId == canonicalId
     }
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
         val (resolvedId, merged) = mergeWithExistingShortcut(current, shortcut)
         val nextDrawer = if (resolvedId in current.drawerShortcutIds) {
@@ -137,18 +123,15 @@ fun LauncherStateHolder.addPinnedShortcutToHome(
         if (onPageNow) {
             withShortcut
         } else {
-            placeItemWithOverflowPage(
+            placeFreeformItem(
                 current = withShortcut,
                 targetPageIndex = pageIndex,
-                colSpan = iconSpan,
-                rowSpan = iconSpan,
-                preferred = preferredCell
-            ) { rect ->
+                preferredBounds = preferredBounds
+            ) { bounds ->
                 HomeItem.PinnedShortcutRef(
                     id = UUID.randomUUID().toString(),
                     shortcutId = resolvedId,
-                    col = rect.col,
-                    row = rect.row
+                    freeform = bounds
                 )
             }
         }
@@ -259,7 +242,7 @@ fun LauncherStateHolder.deleteShortcutEverywhere(shortcutId: String) {
 fun LauncherStateHolder.pinDrawerShortcutToHome(
     shortcutId: String,
     pageIndex: Int,
-    preferredCell: GridCell? = null
+    preferredBounds: FreeformBounds? = null
 ): Boolean {
     if (shortcutId !in state.pinnedShortcuts) return false
     val targetIdx = safePageIndex(state, pageIndex)
@@ -267,20 +250,16 @@ fun LauncherStateHolder.pinDrawerShortcutToHome(
         it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId
     }
     if (alreadyOnPage) return false
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
-        placeItemWithOverflowPage(
+        placeFreeformItem(
             current = current,
             targetPageIndex = pageIndex,
-            colSpan = iconSpan,
-            rowSpan = iconSpan,
-            preferred = preferredCell
-        ) { rect ->
+            preferredBounds = preferredBounds
+        ) { bounds ->
             HomeItem.PinnedShortcutRef(
                 id = UUID.randomUUID().toString(),
                 shortcutId = shortcutId,
-                col = rect.col,
-                row = rect.row
+                freeform = bounds
             )
         }
     }
@@ -317,14 +296,13 @@ fun LauncherStateHolder.moveFolderAppToHome(
     sourceFolderId: String,
     appKey: String,
     targetPageIndex: Int,
-    preferredCell: GridCell? = null,
+    preferredBounds: FreeformBounds? = null,
     removeFromSourceFolder: Boolean = true
 ): Boolean {
     val targetIdx = safePageIndex(state, targetPageIndex)
     val alreadyOnPage = state.pages[targetIdx].items.any {
         it is HomeItem.AppShortcut && it.appKey == appKey
     }
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     var removedFromFolder = false
     update { current ->
         val afterRemove = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(sourceFolderId)) {
@@ -349,18 +327,15 @@ fun LauncherStateHolder.moveFolderAppToHome(
         if (alreadyOnPage) {
             afterRemove
         } else {
-            placeItemWithOverflowPage(
+            placeFreeformItem(
                 current = afterRemove,
                 targetPageIndex = targetPageIndex,
-                colSpan = iconSpan,
-                rowSpan = iconSpan,
-                preferred = preferredCell
-            ) { rect ->
+                preferredBounds = preferredBounds
+            ) { bounds ->
                 HomeItem.AppShortcut(
                     id = UUID.randomUUID().toString(),
                     appKey = appKey,
-                    col = rect.col,
-                    row = rect.row
+                    freeform = bounds
                 )
             }
         }
@@ -402,7 +377,7 @@ fun LauncherStateHolder.moveFolderShortcutToHome(
     folderId: String,
     shortcutId: String,
     targetPageIndex: Int,
-    preferredCell: GridCell? = null,
+    preferredBounds: FreeformBounds? = null,
     removeFromSourceFolder: Boolean = true
 ): Boolean {
     if (shortcutId !in state.pinnedShortcuts) return false
@@ -410,7 +385,6 @@ fun LauncherStateHolder.moveFolderShortcutToHome(
     val alreadyOnPage = state.pages[targetIdx].items.any {
         it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId
     }
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     var removedFromFolder = false
     update { current ->
         val folder = current.folders[folderId]
@@ -431,18 +405,15 @@ fun LauncherStateHolder.moveFolderShortcutToHome(
         if (alreadyOnPage) {
             withoutInFolder
         } else {
-            placeItemWithOverflowPage(
+            placeFreeformItem(
                 current = withoutInFolder,
                 targetPageIndex = targetPageIndex,
-                colSpan = iconSpan,
-                rowSpan = iconSpan,
-                preferred = preferredCell
-            ) { rect ->
+                preferredBounds = preferredBounds
+            ) { bounds ->
                 HomeItem.PinnedShortcutRef(
                     id = UUID.randomUUID().toString(),
                     shortcutId = shortcutId,
-                    col = rect.col,
-                    row = rect.row
+                    freeform = bounds
                 )
             }
         }
@@ -483,7 +454,7 @@ fun LauncherStateHolder.moveFolderShortcutToFolder(
 fun LauncherStateHolder.addContactToHome(
     contact: CachedContact,
     pageIndex: Int,
-    preferredCell: GridCell? = null
+    preferredBounds: FreeformBounds? = null
 ): Boolean {
     if (contact.lookupKey.isBlank()) return false
     val canonicalKey = findExistingContactLookupKey(state, contact) ?: contact.lookupKey
@@ -492,25 +463,21 @@ fun LauncherStateHolder.addContactToHome(
         it is HomeItem.ContactRef && it.lookupKey == canonicalKey
     }
     if (alreadyOnPage) return false
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
         val resolvedKey = findExistingContactLookupKey(current, contact) ?: contact.lookupKey
         val merged = contact.copy(lookupKey = resolvedKey)
         val withContact = current.copy(
             cachedContacts = current.cachedContacts + (resolvedKey to merged)
         )
-        placeItemWithOverflowPage(
+        placeFreeformItem(
             current = withContact,
             targetPageIndex = pageIndex,
-            colSpan = iconSpan,
-            rowSpan = iconSpan,
-            preferred = preferredCell
-        ) { rect ->
+            preferredBounds = preferredBounds
+        ) { bounds ->
             HomeItem.ContactRef(
                 id = UUID.randomUUID().toString(),
                 lookupKey = resolvedKey,
-                col = rect.col,
-                row = rect.row
+                freeform = bounds
             )
         }
     }
@@ -520,10 +487,10 @@ fun LauncherStateHolder.addContactToHome(
 fun LauncherStateHolder.pinCachedContactToHome(
     lookupKey: String,
     pageIndex: Int,
-    preferredCell: GridCell? = null
+    preferredBounds: FreeformBounds? = null
 ): Boolean {
     val contact = state.cachedContacts[lookupKey] ?: return false
-    return addContactToHome(contact, pageIndex, preferredCell)
+    return addContactToHome(contact, pageIndex, preferredBounds)
 }
 
 fun LauncherStateHolder.addContactToFolder(
@@ -714,7 +681,7 @@ fun LauncherStateHolder.moveFolderContactToHome(
     folderId: String,
     lookupKey: String,
     targetPageIndex: Int,
-    preferredCell: GridCell? = null,
+    preferredBounds: FreeformBounds? = null,
     removeFromSourceFolder: Boolean = true
 ): Boolean {
     if (lookupKey !in state.cachedContacts) return false
@@ -722,7 +689,6 @@ fun LauncherStateHolder.moveFolderContactToHome(
     val alreadyOnPage = state.pages[targetIdx].items.any {
         it is HomeItem.ContactRef && it.lookupKey == lookupKey
     }
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     var removedFromFolder = false
     update { current ->
         val folder = current.folders[folderId]
@@ -743,18 +709,15 @@ fun LauncherStateHolder.moveFolderContactToHome(
         if (alreadyOnPage) {
             withoutInFolder
         } else {
-            placeItemWithOverflowPage(
+            placeFreeformItem(
                 current = withoutInFolder,
                 targetPageIndex = targetPageIndex,
-                colSpan = iconSpan,
-                rowSpan = iconSpan,
-                preferred = preferredCell
-            ) { rect ->
+                preferredBounds = preferredBounds
+            ) { bounds ->
                 HomeItem.ContactRef(
                     id = UUID.randomUUID().toString(),
                     lookupKey = lookupKey,
-                    col = rect.col,
-                    row = rect.row
+                    freeform = bounds
                 )
             }
         }
@@ -814,32 +777,23 @@ fun LauncherStateHolder.addBuiltinWidgetToHome(
     itemsConfig: ItemsWidgetConfig? = null
 ) {
     update { current ->
-        val defaultCols = if (type == BuiltinWidgetType.EMPTY) 2 else 4
-        val minC = type.minHomeColSpan(current.subColumns)
-        val minR = type.minHomeRowSpan(current.subRows)
-        val subCSpan = (defaultCols * HomeGridConfig.SUBGRID_SCALE).coerceIn(minC, current.subColumns)
-        val subRSpan = type.defaultHomeRowSpan.coerceIn(minR, current.subRows)
         val newId = UUID.randomUUID().toString()
         val resolvedItemsCfg = if (type == BuiltinWidgetType.ITEMS) {
             (itemsConfig ?: defaultItemsWidgetConfig(newId)).copy(id = newId, enabled = true)
         } else {
             null
         }
-        placeItemWithOverflowPage(
+        placeFreeformItem(
             current = current,
             targetPageIndex = pageIndex,
-            colSpan = subCSpan,
-            rowSpan = subRSpan,
-            preferred = null
-        ) { rect ->
+            desiredWFrac = type.defaultWFrac,
+            desiredHDp = type.defaultHDp
+        ) { bounds ->
             HomeItem.BuiltinWidget(
                 id = newId,
                 type = type,
-                col = rect.col,
-                row = rect.row,
-                colSpan = rect.colSpan,
-                rowSpan = rect.rowSpan,
-                itemsConfig = resolvedItemsCfg
+                itemsConfig = resolvedItemsCfg,
+                freeform = bounds
             )
         }
     }
@@ -893,7 +847,6 @@ fun LauncherStateHolder.setHomeItemPinMode(
     pinMode: HomeItemPinMode
 ) {
     update { current ->
-        val viewportSubRows = current.subRows
         current.copy(
             pages = current.pages.map { page ->
                 page.copy(
@@ -901,29 +854,22 @@ fun LauncherStateHolder.setHomeItemPinMode(
                         if (item.id != itemId) {
                             item
                         } else {
-                            val nextRow = if (pinMode.isPinned) {
-                                item.row.coerceIn(0, (viewportSubRows - item.rowSpan).coerceAtLeast(0))
+                            val nextFreeform = if (pinMode.isPinned) {
+                                item.freeform.sanitized(
+                                    minWFrac = item.minFreeformWFrac(),
+                                    minHDp = item.minFreeformHDp(),
+                                    maxBottomDp = FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
+                                )
                             } else {
-                                item.row
-                            }
-                            val nextFreeform = item.freeform?.let { ff ->
-                                if (pinMode.isPinned) {
-                                    ff.sanitized(
-                                        minWFrac = item.minFreeformWFrac(),
-                                        minHDp = item.minFreeformHDp(),
-                                        maxBottomDp = FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
-                                    )
-                                } else {
-                                    ff
-                                }
+                                item.freeform
                             }
                             when (item) {
-                                is HomeItem.Widget -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
-                                is HomeItem.BuiltinWidget -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
-                                is HomeItem.AppShortcut -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
-                                is HomeItem.FolderRef -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
-                                is HomeItem.PinnedShortcutRef -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
-                                is HomeItem.ContactRef -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
+                                is HomeItem.Widget -> item.copy(pinMode = pinMode, freeform = nextFreeform)
+                                is HomeItem.BuiltinWidget -> item.copy(pinMode = pinMode, freeform = nextFreeform)
+                                is HomeItem.AppShortcut -> item.copy(pinMode = pinMode, freeform = nextFreeform)
+                                is HomeItem.FolderRef -> item.copy(pinMode = pinMode, freeform = nextFreeform)
+                                is HomeItem.PinnedShortcutRef -> item.copy(pinMode = pinMode, freeform = nextFreeform)
+                                is HomeItem.ContactRef -> item.copy(pinMode = pinMode, freeform = nextFreeform)
                             }
                         }
                     }
@@ -935,29 +881,23 @@ fun LauncherStateHolder.setHomeItemPinMode(
 
 fun LauncherStateHolder.addWidgetToHome(
     appWidgetId: Int,
-    colSpanFullCells: Int,
-    rowSpanFullCells: Int,
+    desiredWFrac: Float,
+    desiredHDp: Float,
     pageIndex: Int,
     providerComponent: String?
 ) {
     update { current ->
-        val subCSpan = (colSpanFullCells * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, current.subColumns)
-        val subRSpan = (rowSpanFullCells * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, current.subRows)
-        placeItemWithOverflowPage(
+        placeFreeformItem(
             current = current,
             targetPageIndex = pageIndex,
-            colSpan = subCSpan,
-            rowSpan = subRSpan,
-            preferred = null
-        ) { rect ->
+            desiredWFrac = desiredWFrac.coerceIn(FreeformConfig.MIN_WIDGET_W_FRAC, 1f),
+            desiredHDp = desiredHDp.coerceIn(FreeformConfig.MIN_WIDGET_H_DP, FreeformConfig.MAX_ITEM_H_DP)
+        ) { bounds ->
             HomeItem.Widget(
                 id = UUID.randomUUID().toString(),
                 appWidgetId = appWidgetId,
-                col = rect.col,
-                row = rect.row,
-                colSpan = rect.colSpan,
-                rowSpan = rect.rowSpan,
-                providerComponent = providerComponent
+                providerComponent = providerComponent,
+                freeform = bounds
             )
         }
     }

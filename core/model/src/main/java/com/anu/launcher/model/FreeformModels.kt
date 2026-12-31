@@ -88,7 +88,7 @@ data class FreeformBounds(
 }
 
 object FreeformConfig {
-    /** Reference vertical viewport height used only when migrating legacy grid rows to dp. */
+    /** Reference vertical viewport height used for initial freeform placement and page previews. */
     const val DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP = 720f
 
     const val DEFAULT_SNAP_DP = 4
@@ -114,46 +114,6 @@ object FreeformConfig {
     const val EDIT_BOTTOM_BUFFER_DP = 180f
 
     fun sanitizeSnapDp(value: Int): Int = value.coerceIn(MIN_SNAP_DP, MAX_SNAP_DP)
-
-    fun fromGridRect(
-        rect: GridRect,
-        subColumns: Int,
-        subRows: Int,
-        referenceViewportHeightDp: Float = DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
-    ): FreeformBounds {
-        val safeCols = subColumns.coerceAtLeast(1).toFloat()
-        val safeRows = subRows.coerceAtLeast(1).toFloat()
-        val subRowDp = referenceViewportHeightDp.coerceAtLeast(240f) / safeRows
-        val wFrac = (rect.colSpan.coerceAtLeast(1) / safeCols).coerceIn(0.05f, 1f)
-        val xFrac = (rect.col.coerceAtLeast(0) / safeCols).coerceIn(0f, (1f - wFrac).coerceAtLeast(0f))
-        val yDp = (rect.row.coerceAtLeast(0) * subRowDp).coerceAtLeast(0f)
-        val hDp = (rect.rowSpan.coerceAtLeast(1) * subRowDp).coerceIn(24f, MAX_ITEM_H_DP)
-        return FreeformBounds(
-            xFrac = xFrac,
-            yDp = yDp,
-            wFrac = wFrac,
-            hDp = hDp
-        )
-    }
-
-    fun toLegacyGridRect(
-        bounds: FreeformBounds,
-        subColumns: Int,
-        subRows: Int,
-        maxSubRows: Int,
-        referenceViewportHeightDp: Float = DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
-    ): GridRect {
-        val safeCols = subColumns.coerceAtLeast(1)
-        val safeRows = subRows.coerceAtLeast(1)
-        val safeMaxRows = maxSubRows.coerceAtLeast(safeRows)
-        val subRowDp = referenceViewportHeightDp.coerceAtLeast(240f) / safeRows.toFloat()
-
-        val cSpan = (bounds.wFrac * safeCols).roundToInt().coerceIn(1, safeCols)
-        val col = (bounds.xFrac * safeCols).roundToInt().coerceIn(0, (safeCols - cSpan).coerceAtLeast(0))
-        val rSpan = (bounds.hDp / subRowDp).roundToInt().coerceIn(1, safeMaxRows)
-        val row = (bounds.yDp / subRowDp).roundToInt().coerceIn(0, (safeMaxRows - rSpan).coerceAtLeast(0))
-        return GridRect(col = col, row = row, colSpan = cSpan, rowSpan = rSpan)
-    }
 
     fun formatBoundsSummary(bounds: FreeformBounds): String {
         val wPct = (bounds.wFrac * 100f).roundToInt().coerceIn(1, 100)

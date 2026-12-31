@@ -3,13 +3,12 @@ package com.anu.launcher.data
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderGridConfig
+import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
-import com.anu.launcher.model.GridCell
-import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeGridConfig
+import kotlin.math.roundToInt
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherFolder
@@ -147,14 +146,13 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
                     else -> false
                 }
                 if (!isDuplicate) {
-                    mergedState = placeItemWithOverflowPage(
+                    mergedState = placeFreeformItem(
                         current = mergedState,
                         targetPageIndex = destinationIndex,
-                        colSpan = item.colSpan,
-                        rowSpan = item.rowSpan,
-                        preferred = GridCell(item.col, item.row)
-                    ) { rect ->
-                        withPosition(item, rect)
+                        desiredWFrac = item.freeform.wFrac,
+                        desiredHDp = item.freeform.hDp
+                    ) { bounds ->
+                        withFreeformBounds(item, bounds)
                     }
                 }
             }
@@ -212,30 +210,26 @@ fun LauncherStateHolder.createHomeFolder(
     name: String,
     appKeys: List<String>,
     pageIndex: Int,
-    preferredCell: GridCell? = null,
+    preferredBounds: FreeformBounds? = null,
     shortcutIds: List<String> = emptyList(),
     contactLookupKeys: List<String> = emptyList(),
     childFolderIds: List<String> = emptyList()
 ): LauncherFolder {
     val folder = state.buildSanitizedFolder(name, appKeys, shortcutIds, contactLookupKeys, childFolderIds)
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
         val withFolder = current.copy(
             folders = current.folders + (folder.id to folder),
             drawerFolderIds = if (folder.id in current.drawerFolderIds) current.drawerFolderIds else current.drawerFolderIds + folder.id
         )
-        placeItemWithOverflowPage(
+        placeFreeformItem(
             current = withFolder,
             targetPageIndex = pageIndex,
-            colSpan = iconSpan,
-            rowSpan = iconSpan,
-            preferred = preferredCell
-        ) { rect ->
+            preferredBounds = preferredBounds
+        ) { bounds ->
             HomeItem.FolderRef(
                 id = UUID.randomUUID().toString(),
                 folderId = folder.id,
-                col = rect.col,
-                row = rect.row
+                freeform = bounds
             )
         }
     }
@@ -256,19 +250,14 @@ fun LauncherStateHolder.mergeAppsIntoHomeFolder(
         name = folderName.trim().ifEmpty { "Folder" },
         appKeys = listOf(targetAppKey, draggedAppKey).distinct()
     )
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update(pruneEmptyPages = draggedHomeItemId != null) { current ->
         val targetIdx = safePageIndex(current, targetPageIndex)
         val targetPage = current.pages[targetIdx]
         val targetItem = targetPage.items.firstOrNull { it.id == targetHomeItemId }
-        val col = targetItem?.col ?: 0
-        val row = targetItem?.row ?: 0
-        val targetBounds = targetItem?.resolvedFreeform(current.subColumns, current.subRows)
+        val targetBounds = targetItem?.freeform ?: FreeformBounds()
         val folderRef = HomeItem.FolderRef(
             id = UUID.randomUUID().toString(),
             folderId = folder.id,
-            col = col,
-            row = row,
             pinMode = targetItem?.pinMode ?: com.anu.launcher.model.HomeItemPinMode.NONE,
             freeform = targetBounds
         )
@@ -293,20 +282,11 @@ fun LauncherStateHolder.mergeAppsIntoHomeFolder(
                     }
                     val chosen = findFreeFreeformBounds(
                         items = replaced,
-                        desiredWFrac = targetBounds?.wFrac ?: FreeformConfig.DEFAULT_ICON_W_FRAC,
-                        desiredHDp = targetBounds?.hDp ?: FreeformConfig.DEFAULT_ICON_H_DP,
-                        subColumns = current.subColumns,
-                        subRows = current.subRows,
+                        desiredWFrac = targetBounds.wFrac,
+                        desiredHDp = targetBounds.hDp,
                         maxBottomDp = maxBottomDp
                     )
-                    val placed = withFreeformBounds(
-                        item = folderRef,
-                        bounds = chosen,
-                        subColumns = current.subColumns,
-                        subRows = current.subRows,
-                        maxSubRows = current.pageMaxSubRows(page)
-                    )
-                    replaced + placed
+                    replaced + withFreeformBounds(item = folderRef, bounds = chosen)
                 }
                 page.copy(items = finalItems)
             } else {
@@ -365,24 +345,20 @@ fun LauncherStateHolder.dropAppIntoFolder(
 fun LauncherStateHolder.linkFolderToHome(
     folderId: String,
     pageIndex: Int,
-    preferredCell: GridCell? = null
+    preferredBounds: FreeformBounds? = null
 ): Boolean {
     if (folderId !in state.folders && !SmartFolders.isSmartFolder(folderId)) return false
     if (state.isFolderOnHome(folderId)) return false
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
-        placeItemWithOverflowPage(
+        placeFreeformItem(
             current = current,
             targetPageIndex = pageIndex,
-            colSpan = iconSpan,
-            rowSpan = iconSpan,
-            preferred = preferredCell
-        ) { rect ->
+            preferredBounds = preferredBounds
+        ) { bounds ->
             HomeItem.FolderRef(
                 id = UUID.randomUUID().toString(),
                 folderId = folderId,
-                col = rect.col,
-                row = rect.row
+                freeform = bounds
             )
         }
     }
@@ -507,11 +483,10 @@ fun LauncherStateHolder.addItemsToHomePage(
         return 0
     }
     var addedCount = 0
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
         var next = current
-        fun placeSingleIcon(buildItem: (GridRect) -> HomeItem) {
-            next = placeItemWithOverflowPage(next, pageIndex, iconSpan, iconSpan, null, buildItem)
+        fun placeSingleIcon(buildItem: (FreeformBounds) -> HomeItem) {
+            next = placeFreeformItem(next, pageIndex, builder = buildItem)
             addedCount++
         }
         fun isAlreadyOnTargetPage(predicate: (HomeItem) -> Boolean): Boolean =
@@ -519,24 +494,24 @@ fun LauncherStateHolder.addItemsToHomePage(
 
         distinctFolders.forEach { fid ->
             if ((fid in next.folders || SmartFolders.isSmartFolder(fid)) && !next.isFolderOnHome(fid)) {
-                placeSingleIcon { rect -> HomeItem.FolderRef(UUID.randomUUID().toString(), fid, rect.col, rect.row) }
+                placeSingleIcon { bounds -> HomeItem.FolderRef(UUID.randomUUID().toString(), fid, freeform = bounds) }
             }
         }
         distinctApps.forEach { key ->
             if (!isAlreadyOnTargetPage { it is HomeItem.AppShortcut && it.appKey == key }) {
-                placeSingleIcon { rect -> HomeItem.AppShortcut(UUID.randomUUID().toString(), key, rect.col, rect.row) }
+                placeSingleIcon { bounds -> HomeItem.AppShortcut(UUID.randomUUID().toString(), key, freeform = bounds) }
             }
         }
         distinctShortcuts.forEach { sid ->
             if (sid in next.pinnedShortcuts && !isAlreadyOnTargetPage { it is HomeItem.PinnedShortcutRef && it.shortcutId == sid }) {
-                placeSingleIcon { rect -> HomeItem.PinnedShortcutRef(UUID.randomUUID().toString(), sid, rect.col, rect.row) }
+                placeSingleIcon { bounds -> HomeItem.PinnedShortcutRef(UUID.randomUUID().toString(), sid, freeform = bounds) }
             }
         }
         distinctContacts.forEach { lk ->
             val contact = next.cachedContacts[lk] ?: return@forEach
             val canonicalKey = findExistingContactLookupKey(next, contact) ?: lk
             if (!isAlreadyOnTargetPage { it is HomeItem.ContactRef && it.lookupKey == canonicalKey }) {
-                placeSingleIcon { rect -> HomeItem.ContactRef(UUID.randomUUID().toString(), canonicalKey, rect.col, rect.row) }
+                placeSingleIcon { bounds -> HomeItem.ContactRef(UUID.randomUUID().toString(), canonicalKey, freeform = bounds) }
             }
         }
         next
@@ -793,12 +768,11 @@ fun LauncherStateHolder.moveChildFolderToHome(
     parentFolderId: String,
     childFolderId: String,
     targetPageIndex: Int,
-    preferredCell: GridCell? = null,
+    preferredBounds: FreeformBounds? = null,
     removeFromParent: Boolean = true
 ): Boolean {
     if (childFolderId !in state.folders) return false
     val alreadyOnHome = state.isFolderOnHome(childFolderId)
-    val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
         var next = current
         if (removeFromParent) {
@@ -818,18 +792,15 @@ fun LauncherStateHolder.moveChildFolderToHome(
         if (alreadyOnHome) {
             next
         } else {
-            placeItemWithOverflowPage(
+            placeFreeformItem(
                 current = next,
                 targetPageIndex = targetPageIndex,
-                colSpan = iconSpan,
-                rowSpan = iconSpan,
-                preferred = preferredCell
-            ) { rect ->
+                preferredBounds = preferredBounds
+            ) { bounds ->
                 HomeItem.FolderRef(
                     id = UUID.randomUUID().toString(),
                     folderId = childFolderId,
-                    col = rect.col,
-                    row = rect.row
+                    freeform = bounds
                 )
             }
         }
@@ -1083,7 +1054,7 @@ fun LauncherStateHolder.moveHomeWidgetToFolder(widgetItemId: String, targetFolde
     val folderWidget = FolderWidget(
         id = UUID.randomUUID().toString(),
         appWidgetId = widget.appWidgetId,
-        heightDp = (widget.rowSpan * 48).coerceIn(110, 420),
+        heightDp = widget.freeform.hDp.roundToInt().coerceIn(110, 420),
         providerComponent = widget.providerComponent,
         removePadding = widget.removePadding
     )
@@ -1109,7 +1080,6 @@ fun LauncherStateHolder.moveFolderWidgetToHome(
     targetPageIndex: Int
 ): Boolean {
     val fw = state.folders[folderId]?.widgets?.firstOrNull { it.id == folderWidgetId } ?: return false
-    val rowSpanSub = ((fw.heightDp / 95f).toInt().coerceIn(1, 3)) * HomeGridConfig.SUBGRID_SCALE
 
     update { current ->
         val currentFolder = current.folders[folderId] ?: return@update current
@@ -1118,22 +1088,18 @@ fun LauncherStateHolder.moveFolderWidgetToHome(
                 folderId to currentFolder.copy(widgets = currentFolder.widgets.filterNot { it.id == folderWidgetId })
             )
         )
-        placeItemWithOverflowPage(
+        placeFreeformItem(
             current = withoutFolderWidget,
             targetPageIndex = targetPageIndex,
-            colSpan = current.subColumns,
-            rowSpan = rowSpanSub.coerceIn(1, current.subRows),
-            preferred = null
-        ) { rect ->
+            desiredWFrac = 1f,
+            desiredHDp = fw.heightDp.toFloat().coerceIn(FreeformConfig.MIN_WIDGET_H_DP, FreeformConfig.MAX_ITEM_H_DP)
+        ) { bounds ->
             HomeItem.Widget(
                 id = UUID.randomUUID().toString(),
                 appWidgetId = fw.appWidgetId,
-                col = rect.col,
-                row = rect.row,
-                colSpan = rect.colSpan,
-                rowSpan = rect.rowSpan,
                 providerComponent = fw.providerComponent,
-                removePadding = fw.removePadding
+                removePadding = fw.removePadding,
+                freeform = bounds
             )
         }
     }

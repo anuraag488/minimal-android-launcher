@@ -19,7 +19,6 @@ import android.widget.StackView
 import android.widget.TextView
 import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.data.toImageBitmap
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.WidgetProviderItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -448,13 +447,13 @@ object WidgetRepository {
         val defaultHeightDp = (minHeightDp.toInt() + 24).coerceIn(110, 320)
 
         val colSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellWidth > 0) {
-            info.targetCellWidth.coerceIn(1, HomeGridConfig.MAX_COLUMNS)
+            info.targetCellWidth.coerceIn(1, 8)
         } else {
-            ceil(minWidthDp / 85.0).toInt().coerceIn(2, HomeGridConfig.DEFAULT_COLUMNS)
+            ceil(minWidthDp / 85.0).toInt().coerceIn(2, 4)
         }
 
         val rowSpan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.targetCellHeight > 0) {
-            info.targetCellHeight.coerceIn(1, HomeGridConfig.MAX_ROWS)
+            info.targetCellHeight.coerceIn(1, 10)
         } else {
             ceil(minHeightDp / 95.0).toInt().coerceIn(1, 4)
         }

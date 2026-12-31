@@ -31,8 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.FreeformConfig
-import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
@@ -121,7 +119,7 @@ internal fun HomePlacedItem(
 
     key(item.id) {
         val transitions = LocalLauncherTransitions.current
-        val rawBounds = item.resolvedFreeform(state.subColumns, state.subRows)
+        val rawBounds = item.freeform
         val effectiveBounds = if (!metrics.effectiveVerticalScroll) {
             rawBounds.sanitized(
                 minWFrac = item.minFreeformWFrac(),
@@ -167,7 +165,7 @@ internal fun HomePlacedItem(
             state.pages.getOrNull(pageIndex)?.items
                 ?.asSequence()
                 ?.filter { it.id != item.id && it.pinMode == item.pinMode }
-                ?.map { it.resolvedFreeform(state.subColumns, state.subRows) }
+                ?.map { it.freeform }
                 ?.toList()
                 .orEmpty()
         } else {
@@ -364,8 +362,7 @@ internal fun HomePlacedItem(
                             itemId = item.id,
                             folderId = folder.id,
                             sourcePageIndex = pageIndex,
-                            colSpan = item.colSpan,
-                            rowSpan = item.rowSpan
+                            isEnlarged = isEnlargedCard
                         )
                         val onHomeFolderTap = { dispatchOrFinishResize(LauncherCommand.OpenHomeFolder(folder)) }
                         if (isEnlargedCard) {
@@ -507,8 +504,7 @@ internal fun HomePlacedItem(
                                             itemId = item.id,
                                             folderId = folder.id,
                                             sourcePageIndex = pageIndex,
-                                            colSpan = item.colSpan,
-                                            rowSpan = item.rowSpan
+                                            isEnlarged = isEnlargedCard
                                         ),
                                         startRoot
                                     )

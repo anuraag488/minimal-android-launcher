@@ -67,7 +67,6 @@ import com.anu.launcher.model.DockTokens
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
-import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.SmartFolders
@@ -243,8 +242,6 @@ fun BuiltInHomeWidgetCard(
                     DragPayload.HomeBuiltinWidget(
                         itemId = cur.id,
                         type = cur.type,
-                        colSpan = cur.colSpan,
-                        rowSpan = cur.rowSpan,
                         sourcePageIndex = latestPage
                     ),
                     startRoot

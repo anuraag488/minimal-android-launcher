@@ -850,7 +850,7 @@ internal fun LauncherRoot(
             val live = stateHolder.state
             val currentItem = live.pages.asSequence().flatMap { it.items.asSequence() }
                 .firstOrNull { it.id == activeResizeId }
-            val currentBounds = currentItem?.resolvedFreeform(live.subColumns, live.subRows)
+            val currentBounds = currentItem?.freeform
             if (isDragSessionActive) {
                 resizeDragStartBounds = currentBounds
             } else {
@@ -866,10 +866,10 @@ internal fun LauncherRoot(
             val ownerPageIdx = liveState.pages.indexOfFirst { p -> p.items.any { it.id == activeResizeId } }
             val editingItem = liveState.pages.getOrNull(ownerPageIdx)?.items?.firstOrNull { it.id == activeResizeId }
             if (editingItem != null) {
-                val itemBounds = editingItem.resolvedFreeform(liveState.subColumns, liveState.subRows)
+                val itemBounds = editingItem.freeform
                 val sameTier = liveState.pages[ownerPageIdx].items.filter { it.pinMode == editingItem.pinMode }
                 val hasOverlap = sameTier.any {
-                    it.id != editingItem.id && it.resolvedFreeform(liveState.subColumns, liveState.subRows).overlaps(itemBounds)
+                    it.id != editingItem.id && it.freeform.overlaps(itemBounds)
                 }
                 val resolvedItemRect = ui.layout.resolveHomeItemBounds(
                     liveState,
@@ -879,8 +879,20 @@ internal fun LauncherRoot(
                 val dockAtTop = resolvedItemRect != null && ui.rootSize.height > 0 &&
                     resolvedItemRect.center.y > ui.rootSize.height * 0.52f
                 val activeSnapDp = liveState.settings.freeformSnapDp
+                val ownerPage = liveState.pages[ownerPageIdx]
+                val ownerViewportHDp = ui.layout.resolveViewportHeightDp(ownerPageIdx)
+                val ownerMaxBottomDp = if (ownerPage.verticalScrollEnabled && !editingItem.pinMode.isPinned) {
+                    FreeformConfig.MAX_CANVAS_HEIGHT_DP
+                } else {
+                    ownerViewportHDp
+                }
                 FreeformEditToolbar(
+                    itemKey = editingItem.id,
                     bounds = itemBounds,
+                    minWFrac = editingItem.minFreeformWFrac(),
+                    minHDp = editingItem.minFreeformHDp(),
+                    viewportHeightDp = ownerViewportHDp,
+                    maxBottomDp = ownerMaxBottomDp,
                     snapStepDp = activeSnapDp,
                     dockAtTop = dockAtTop,
                     canUndo = resizeUndoStack.isNotEmpty(),
@@ -895,7 +907,7 @@ internal fun LauncherRoot(
                             stateHolder.resizeHomeItemFreeform(
                                 itemId = editingItem.id,
                                 targetBounds = previous,
-                                viewportHeightDp = ui.layout.resolveViewportHeightDp(ownerPageIdx)
+                                viewportHeightDp = ownerViewportHDp
                             )
                         }
                     },
@@ -907,11 +919,11 @@ internal fun LauncherRoot(
                             stateHolder.resizeHomeItemFreeform(
                                 itemId = editingItem.id,
                                 targetBounds = next,
-                                viewportHeightDp = ui.layout.resolveViewportHeightDp(ownerPageIdx)
+                                viewportHeightDp = ownerViewportHDp
                             )
                         }
                     },
-                    onNudge = { dx, dy, dw, dh ->
+                    onNudge = { dx, dy, dw, dh, recordHistory ->
                         val changed = stateHolder.nudgeHomeItemFreeform(
                             itemId = editingItem.id,
                             dxDp = dx,
@@ -919,11 +931,21 @@ internal fun LauncherRoot(
                             dwDp = dw,
                             dhDp = dh,
                             pageWidthDp = ui.layout.resolvePageWidthDp(ownerPageIdx),
-                            viewportHeightDp = ui.layout.resolveViewportHeightDp(ownerPageIdx)
+                            viewportHeightDp = ownerViewportHDp
                         )
-                        if (changed) {
+                        if (changed && recordHistory) {
                             pushResizeUndo(itemBounds)
                         }
+                    },
+                    onSetBounds = { nextBounds ->
+                        stateHolder.resizeHomeItemFreeform(
+                            itemId = editingItem.id,
+                            targetBounds = nextBounds,
+                            viewportHeightDp = ownerViewportHDp
+                        )
+                    },
+                    onCommitHistory = { before ->
+                        pushResizeUndo(before)
                     },
                     onCycleSnapDp = {
                         val presets = FreeformConfig.SNAP_PRESETS_DP

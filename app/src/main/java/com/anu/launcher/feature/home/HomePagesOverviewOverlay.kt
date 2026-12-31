@@ -339,10 +339,8 @@ private fun PageOverviewCard(
                 .border(0.75.dp, palette.borderSubtle, previewShape)
                 .padding(5.dp)
         ) {
-            val subCols = state.subColumns.coerceAtLeast(2)
-            val subRows = state.subRows.coerceAtLeast(2)
             val maxBottomDp = page.items
-                .maxOfOrNull { it.resolvedFreeform(subCols, subRows).bottomDp }
+                .maxOfOrNull { it.freeform.bottomDp }
                 ?: FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
             val previewCanvasHeightDp = maxOf(
                 FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP,
@@ -363,7 +361,7 @@ private fun PageOverviewCard(
             } else {
                 page.items.forEach { item ->
                     key(item.id) {
-                    val ff = item.resolvedFreeform(subCols, subRows)
+                    val ff = item.freeform
                     val x = maxWidth * ff.xFrac
                     val y = maxHeight * (ff.yDp / previewCanvasHeightDp)
                     val w = (maxWidth * ff.wFrac).coerceAtLeast(10.dp)

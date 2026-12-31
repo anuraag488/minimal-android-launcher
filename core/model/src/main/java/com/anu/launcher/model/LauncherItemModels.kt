@@ -9,29 +9,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 
 object HomeGridConfig {
-    const val SUBGRID_SCALE = 2 // 1 full grid cell = 2 sub-grid units (0.5-cell precision)
-
-    const val DEFAULT_COLUMNS = 4
-    const val MIN_COLUMNS = 3
-    const val MAX_COLUMNS = 8
-
-    const val DEFAULT_ROWS = 6
-    const val MIN_ROWS = 4
-    const val MAX_ROWS = 10
-
     const val DEFAULT_DRAWER_COLUMNS = 4
     const val MIN_DRAWER_COLUMNS = 3
     const val MAX_DRAWER_COLUMNS = 6
 
     const val MAX_PAGES = 8
-    const val MAX_SCROLLABLE_ROWS = 40
-    const val MAX_SCROLLABLE_SUB_ROWS = MAX_SCROLLABLE_ROWS * SUBGRID_SCALE
-
-    fun formatSubSpan(subUnits: Int): String {
-        val whole = subUnits / SUBGRID_SCALE
-        val rem = subUnits % SUBGRID_SCALE
-        return if (rem == 0) "$whole" else "$whole.5"
-    }
 }
 
 @Serializable
@@ -64,35 +46,6 @@ enum class HomeGestureSlot(val label: String) {
     DOUBLE_TAP("Double-tap empty area"),
     SWIPE_UP("Swipe up on Home"),
     SWIPE_DOWN("Swipe down on Home")
-}
-
-@Immutable
-data class GridCell(
-    val col: Int,
-    val row: Int
-)
-
-/**
- * Rectangle in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
- */
-@Immutable
-data class GridRect(
-    val col: Int,
-    val row: Int,
-    val colSpan: Int,
-    val rowSpan: Int
-) {
-    fun overlaps(other: GridRect): Boolean {
-        return col < other.col + other.colSpan &&
-            col + colSpan > other.col &&
-            row < other.row + other.rowSpan &&
-            row + rowSpan > other.row
-    }
-
-    fun isWithinGrid(subColumns: Int, subRows: Int): Boolean {
-        return col >= 0 && row >= 0 && colSpan >= 1 && rowSpan >= 1 &&
-            col + colSpan <= subColumns && row + rowSpan <= subRows
-    }
 }
 
 enum class AppProfileType(
@@ -525,17 +478,8 @@ enum class HomeItemPinMode(
 @Serializable
 sealed interface HomeItem {
     val id: String
-    val col: Int
-    val row: Int
-    val colSpan: Int
-    val rowSpan: Int
     val pinMode: HomeItemPinMode get() = HomeItemPinMode.NONE
-    val freeform: FreeformBounds? get() = null
-
-    fun gridRect(): GridRect = GridRect(col, row, colSpan, rowSpan)
-
-    fun resolvedFreeform(subColumns: Int, subRows: Int): FreeformBounds =
-        freeform ?: FreeformConfig.fromGridRect(gridRect(), subColumns, subRows)
+    val freeform: FreeformBounds
 
     fun minFreeformWFrac(): Float = when (this) {
         is Widget -> FreeformConfig.MIN_WIDGET_W_FRAC
@@ -558,14 +502,9 @@ sealed interface HomeItem {
     data class AppShortcut(
         override val id: String,
         val appKey: String,
-        override val col: Int = 0,
-        override val row: Int = 0,
         override val pinMode: HomeItemPinMode = HomeItemPinMode.NONE,
-        override val freeform: FreeformBounds? = null
-    ) : HomeItem {
-        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
-        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
-    }
+        override val freeform: FreeformBounds = FreeformBounds()
+    ) : HomeItem
 
     @Immutable
     @Serializable
@@ -573,18 +512,12 @@ sealed interface HomeItem {
     data class FolderRef(
         override val id: String,
         val folderId: String,
-        override val col: Int = 0,
-        override val row: Int = 0,
-        override val colSpan: Int = HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = HomeGridConfig.SUBGRID_SCALE,
         override val pinMode: HomeItemPinMode = HomeItemPinMode.NONE,
-        override val freeform: FreeformBounds? = null
+        override val freeform: FreeformBounds = FreeformBounds()
     ) : HomeItem {
         val isEnlargedCard: Boolean
-            get() = freeform?.let {
-                it.wFrac >= FreeformConfig.ENLARGED_FOLDER_MIN_W_FRAC ||
-                    it.hDp >= FreeformConfig.ENLARGED_FOLDER_MIN_H_DP
-            } ?: (colSpan > HomeGridConfig.SUBGRID_SCALE || rowSpan > HomeGridConfig.SUBGRID_SCALE)
+            get() = freeform.wFrac >= FreeformConfig.ENLARGED_FOLDER_MIN_W_FRAC ||
+                freeform.hDp >= FreeformConfig.ENLARGED_FOLDER_MIN_H_DP
     }
 
     @Immutable
@@ -593,14 +526,10 @@ sealed interface HomeItem {
     data class Widget(
         override val id: String,
         val appWidgetId: Int,
-        override val col: Int = 0,
-        override val row: Int = 0,
-        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
         val providerComponent: String? = null,
         val removePadding: Boolean? = null,
         override val pinMode: HomeItemPinMode = HomeItemPinMode.NONE,
-        override val freeform: FreeformBounds? = null
+        override val freeform: FreeformBounds = FreeformBounds(wFrac = 1f, hDp = 180f)
     ) : Resizable
 
     @Immutable
@@ -609,14 +538,10 @@ sealed interface HomeItem {
     data class BuiltinWidget(
         override val id: String,
         val type: BuiltinWidgetType,
-        override val col: Int = 0,
-        override val row: Int = 0,
-        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = type.defaultHomeRowSpan,
         val removePadding: Boolean? = null,
         override val pinMode: HomeItemPinMode = HomeItemPinMode.NONE,
         val itemsConfig: ItemsWidgetConfig? = null,
-        override val freeform: FreeformBounds? = null
+        override val freeform: FreeformBounds = type.defaultFreeformBounds()
     ) : Resizable
 
     @Immutable
@@ -625,14 +550,9 @@ sealed interface HomeItem {
     data class PinnedShortcutRef(
         override val id: String,
         val shortcutId: String,
-        override val col: Int = 0,
-        override val row: Int = 0,
         override val pinMode: HomeItemPinMode = HomeItemPinMode.NONE,
-        override val freeform: FreeformBounds? = null
-    ) : HomeItem {
-        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
-        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
-    }
+        override val freeform: FreeformBounds = FreeformBounds()
+    ) : HomeItem
 
     @Immutable
     @Serializable
@@ -640,14 +560,9 @@ sealed interface HomeItem {
     data class ContactRef(
         override val id: String,
         val lookupKey: String,
-        override val col: Int = 0,
-        override val row: Int = 0,
         override val pinMode: HomeItemPinMode = HomeItemPinMode.NONE,
-        override val freeform: FreeformBounds? = null
-    ) : HomeItem {
-        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
-        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
-    }
+        override val freeform: FreeformBounds = FreeformBounds()
+    ) : HomeItem
 }
 
 @Immutable

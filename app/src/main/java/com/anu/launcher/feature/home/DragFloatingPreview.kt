@@ -7,7 +7,6 @@ import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.runtime.remember
 
-import com.anu.launcher.model.HomeGridConfig
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
@@ -147,15 +146,7 @@ fun DragFloatingPreview(
         if (isWidgetDrag) {
             val previewShape = MaterialTheme.shapes.large
             val (iconRes, title) = when (entity) {
-                is DraggedEntity.Widget -> {
-                    val home = origin as? DragOrigin.Home
-                    val span = if (home != null) {
-                        "Widget ${HomeGridConfig.formatSubSpan(home.colSpan)}×${HomeGridConfig.formatSubSpan(home.rowSpan)}"
-                    } else {
-                        "Widget"
-                    }
-                    R.drawable.ic_widgets to span
-                }
+                is DraggedEntity.Widget -> R.drawable.ic_widgets to "Widget"
                 is DraggedEntity.BuiltinWidget -> {
                     val ic = when (entity.type) {
                         BuiltinWidgetType.WEATHER_CALENDAR -> R.drawable.ic_weather

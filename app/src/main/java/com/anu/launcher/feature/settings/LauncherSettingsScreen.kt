@@ -143,9 +143,8 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "favourite favourites pin count link shortcut owner badge pill size scale order corner hide show"),
 
-    SettingsSearchEntry(LauncherSettingsSection.HOME, "Home columns & rows", "grid size layout density"),
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Freeform snap grid & alignment guides", "freeform snap dp guides canvas layout"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Lock layout editing", "prevent move resize edit lock"),
-    SettingsSearchEntry(LauncherSettingsSection.HOME, "Sub-grid positioning (0.5 cell)", "half cell precision"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Show page indicator", "dots multi page"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Auto-remove empty pages", "delete blank page"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Reset view on returning to launcher", "do not keep view close drawer folder return main home page top scroll"),

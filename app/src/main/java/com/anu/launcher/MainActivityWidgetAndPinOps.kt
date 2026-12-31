@@ -23,6 +23,7 @@ import com.anu.launcher.data.updateBoundFolderWidgetId
 import com.anu.launcher.data.updateBoundHomeWidgetId
 import com.anu.launcher.data.updateBoundPopupWidgetShortcutId
 import com.anu.launcher.model.CreateShortcutActivityItem
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.PinnedShortcut
@@ -315,10 +316,13 @@ internal fun MainActivity.commitWidget(
     )
     when (destination) {
         is WidgetDestination.HomePageTarget -> {
+            val desiredWFrac = (colSpan / 4f).coerceIn(FreeformConfig.MIN_WIDGET_W_FRAC, 1f)
+            val desiredHDp = maxOf(heightDp.toFloat(), rowSpan * 110f)
+                .coerceIn(FreeformConfig.MIN_WIDGET_H_DP, 480f)
             stateHolder.addWidgetToHome(
                 appWidgetId = widgetId,
-                colSpanFullCells = colSpan,
-                rowSpanFullCells = rowSpan,
+                desiredWFrac = desiredWFrac,
+                desiredHDp = desiredHDp,
                 pageIndex = destination.pageIndex,
                 providerComponent = providerComponent
             )

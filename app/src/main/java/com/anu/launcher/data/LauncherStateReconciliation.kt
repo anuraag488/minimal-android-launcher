@@ -447,8 +447,7 @@ internal fun prepareRestoredState(
                 }
             }
             page.copy(items = keptItems)
-        },
-        settings = restoredRaw.settings
+        }
     )
 
     val cleanedFolders = restoredRaw.folders.mapValues { (_, folder) ->

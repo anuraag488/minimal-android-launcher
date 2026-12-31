@@ -16,8 +16,6 @@ data class LauncherSettings(
     val folderColumns: Int = FolderGridConfig.DEFAULT_COLUMNS,
     val folderRows: Int = FolderGridConfig.DEFAULT_ROWS,
     val folderSortMode: FolderSortMode = FolderSortMode.USER_DEFINED,
-    val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
-    val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
     val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
     val drawerSearchBarPosition: DrawerSearchBarPosition = DrawerSearchBarPosition.TOP,
     val drawerKeyboardMode: DrawerKeyboardMode = DrawerKeyboardMode.SYSTEM,
@@ -179,9 +177,6 @@ data class LauncherSettings(
     val hasAnyWeatherApiKey: Boolean
         get() = weatherApiKey.isNotBlank() || openWeatherApiKey.isNotBlank()
 
-    val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
-    val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
-
     fun themeAdjustmentsFor(isDark: Boolean): ThemeModeAdjustments =
         if (isDark) darkThemeAdjustments else lightThemeAdjustments
 
@@ -312,18 +307,14 @@ data class LauncherState(
                 HomeItem.BuiltinWidget(
                     id = "builtin_default_wc",
                     type = BuiltinWidgetType.WEATHER_CALENDAR,
-                    col = 0,
-                    row = 0,
-                    colSpan = 4 * HomeGridConfig.SUBGRID_SCALE,
-                    rowSpan = BuiltinWidgetType.WEATHER_CALENDAR.defaultHomeRowSpan
+                    freeform = BuiltinWidgetType.WEATHER_CALENDAR.defaultFreeformBounds(yDp = 0f)
                 ),
                 HomeItem.BuiltinWidget(
                     id = "builtin_default_notif",
                     type = BuiltinWidgetType.NOTIFICATIONS,
-                    col = 0,
-                    row = BuiltinWidgetType.WEATHER_CALENDAR.defaultHomeRowSpan,
-                    colSpan = 4 * HomeGridConfig.SUBGRID_SCALE,
-                    rowSpan = BuiltinWidgetType.NOTIFICATIONS.defaultHomeRowSpan
+                    freeform = BuiltinWidgetType.NOTIFICATIONS.defaultFreeformBounds(
+                        yDp = BuiltinWidgetType.WEATHER_CALENDAR.defaultHDp
+                    )
                 )
             )
         )
@@ -338,12 +329,7 @@ data class LauncherState(
     val notificationRules: List<NotificationRule> = emptyList(),
     val savedThemePresets: List<SavedThemePreset> = emptyList()
 ) {
-    val subColumns: Int get() = settings.subColumns
-    val subRows: Int get() = settings.subRows
     val safePrimaryPageIndex: Int get() = primaryPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
-
-    fun pageMaxSubRows(page: HomePage): Int =
-        if (page.verticalScrollEnabled) maxOf(subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS) else subRows
 
     fun pageCanvasHeightDp(
         page: HomePage,
@@ -355,7 +341,7 @@ data class LauncherState(
         val maxBottom = page.items
             .asSequence()
             .filter { it.pinMode == HomeItemPinMode.NONE }
-            .maxOfOrNull { it.resolvedFreeform(subColumns, subRows).bottomDp }
+            .maxOfOrNull { it.freeform.bottomDp }
             ?: 0f
         val extraBuffer = if (includeEditBuffer) FreeformConfig.EDIT_BOTTOM_BUFFER_DP else 0f
         return maxOf(safeViewport + extraBuffer, maxBottom + extraBuffer)

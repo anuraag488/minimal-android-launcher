@@ -21,7 +21,6 @@ import com.anu.launcher.data.addHomePage
 import com.anu.launcher.data.addHomePageAtLeft
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
-import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HoverTarget
 import kotlinx.coroutines.CoroutineScope

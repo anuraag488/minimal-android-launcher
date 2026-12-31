@@ -52,9 +52,7 @@ import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.FreeformSnapGuides
-import com.anu.launcher.model.GridCell
 import com.anu.launcher.model.HomeItemPinMode
-import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
@@ -231,20 +229,6 @@ private class DragDropExecutor(
     }
 
     private fun folderName(folderId: String): String = liveState.folders[folderId]?.name ?: "folder"
-
-    private fun preferredGridCell(): GridCell? = when (val h = finalHover) {
-        is HoverTarget.HomeFreeformSlot -> {
-            val page = stateHolder.state.pages.getOrNull(livePageIndex)
-            val legacy = FreeformConfig.toLegacyGridRect(
-                bounds = h.bounds,
-                subColumns = stateHolder.state.subColumns,
-                subRows = stateHolder.state.subRows,
-                maxSubRows = if (page != null) stateHolder.state.pageMaxSubRows(page) else stateHolder.state.subRows
-            )
-            GridCell(legacy.col, legacy.row)
-        }
-        else -> null
-    }
 
     private fun applyFreeformDropToNewlyAddedItem(beforeIds: Set<String>) {
         val ffHover = finalHover as? HoverTarget.HomeFreeformSlot ?: return
@@ -657,11 +641,11 @@ private class DragDropExecutor(
             is DragOrigin.Search -> {
                 closeDrawerAfterDrop()
                 val beforeIds = stateHolder.state.pages.getOrNull(livePageIndex)?.items?.mapTo(HashSet()) { it.id }.orEmpty()
-                val cell = preferredGridCell()
+                val dropBounds = (finalHover as? HoverTarget.HomeFreeformSlot)?.bounds
                 when (entity) {
                     is DraggedEntity.Folder -> {
                         val folder = liveState.resolveFolder(entity.folderId, appsByKey.keys)
-                        val linked = stateHolder.linkFolderToHome(entity.folderId, livePageIndex, cell)
+                        val linked = stateHolder.linkFolderToHome(entity.folderId, livePageIndex, dropBounds)
                         if (folder != null) {
                             toast(
                                 if (linked) "Linked '${folder.name}' to Home Screen"
@@ -671,7 +655,7 @@ private class DragDropExecutor(
                     }
                     is DraggedEntity.App -> {
                         val app = appsByKey[entity.appKey]
-                        val added = stateHolder.addAppToHome(entity.appKey, livePageIndex, cell)
+                        val added = stateHolder.addAppToHome(entity.appKey, livePageIndex, dropBounds)
                         if (app != null) {
                             toast(
                                 if (added) "Pinned '${app.label}' to Page ${livePageIndex + 1}"
@@ -681,7 +665,7 @@ private class DragDropExecutor(
                     }
                     is DraggedEntity.Shortcut -> {
                         val sc = liveState.pinnedShortcuts[entity.shortcutId]
-                        val pinned = stateHolder.pinDrawerShortcutToHome(entity.shortcutId, livePageIndex, cell)
+                        val pinned = stateHolder.pinDrawerShortcutToHome(entity.shortcutId, livePageIndex, dropBounds)
                         if (sc != null) {
                             toast(
                                 if (pinned) "Pinned '${sc.label}' to Page ${livePageIndex + 1}"
@@ -691,7 +675,7 @@ private class DragDropExecutor(
                     }
                     is DraggedEntity.Contact -> {
                         val contact = liveState.cachedContacts[entity.lookupKey]
-                        val pinned = stateHolder.pinCachedContactToHome(entity.lookupKey, livePageIndex, cell)
+                        val pinned = stateHolder.pinCachedContactToHome(entity.lookupKey, livePageIndex, dropBounds)
                         if (contact != null) {
                             toast(
                                 if (pinned) "Pinned '${contact.displayName}' to Page ${livePageIndex + 1}"
@@ -702,7 +686,7 @@ private class DragDropExecutor(
                     is DraggedEntity.SearchShortcut -> {
                         val scItem = entity.shortcut
                         val built = AppRepository.buildPinnedShortcutFromShortcutInfo(context, scItem.shortcutInfo)
-                        val pinned = stateHolder.addPinnedShortcutToHome(built, livePageIndex, cell)
+                        val pinned = stateHolder.addPinnedShortcutToHome(built, livePageIndex, dropBounds)
                         stateHolder.hydrateShortcutIconAsync(context, scItem.shortcutInfo)
                         syncPinnedShortcutsForPkg(context, stateHolder, built.packageName)
                         toast(
@@ -712,7 +696,7 @@ private class DragDropExecutor(
                     }
                     is DraggedEntity.SearchContact -> {
                         val cached = entity.contact.toCachedContact()
-                        val pinned = stateHolder.addContactToHome(cached, livePageIndex, cell)
+                        val pinned = stateHolder.addContactToHome(cached, livePageIndex, dropBounds)
                         toast(
                             if (pinned) "Pinned '${cached.displayName}' to Page ${livePageIndex + 1}"
                             else "'${cached.displayName}' is already on this page"
@@ -726,7 +710,7 @@ private class DragDropExecutor(
             is DragOrigin.Folder -> {
                 closeDrawerAfterDrop(clearAutoFocus = false)
                 val beforeIds = stateHolder.state.pages.getOrNull(livePageIndex)?.items?.mapTo(HashSet()) { it.id }.orEmpty()
-                val cell = preferredGridCell()
+                val dropBounds = (finalHover as? HoverTarget.HomeFreeformSlot)?.bounds
                 when (entity) {
                     is DraggedEntity.App -> {
                         val app = appsByKey[entity.appKey]
@@ -734,7 +718,7 @@ private class DragDropExecutor(
                             sourceFolderId = origin.folderId,
                             appKey = entity.appKey,
                             targetPageIndex = livePageIndex,
-                            preferredCell = cell,
+                            preferredBounds = dropBounds,
                             removeFromSourceFolder = false
                         )
                         if (app != null) {
@@ -750,7 +734,7 @@ private class DragDropExecutor(
                             folderId = origin.folderId,
                             shortcutId = entity.shortcutId,
                             targetPageIndex = livePageIndex,
-                            preferredCell = cell,
+                            preferredBounds = dropBounds,
                             removeFromSourceFolder = false
                         )
                         if (sc != null) {
@@ -767,7 +751,7 @@ private class DragDropExecutor(
                             folderId = origin.folderId,
                             lookupKey = entity.lookupKey,
                             targetPageIndex = livePageIndex,
-                            preferredCell = cell,
+                            preferredBounds = dropBounds,
                             removeFromSourceFolder = false
                         )
                         if (contact != null) {
@@ -783,7 +767,7 @@ private class DragDropExecutor(
                             parentFolderId = origin.folderId,
                             childFolderId = entity.folderId,
                             targetPageIndex = livePageIndex,
-                            preferredCell = cell,
+                            preferredBounds = dropBounds,
                             removeFromParent = false
                         )
                         if (child != null) {
@@ -1025,15 +1009,13 @@ private fun hitTestHomePageItems(
     val draggedFolderId = payload.draggedFolderIdOrNull
     val d = displayDensity.coerceAtLeast(0.5f)
     val scaledD = d * workspaceScale.coerceIn(0.25f, 1f)
-    val subCols = state.subColumns.coerceAtLeast(1)
-    val subRows = state.subRows.coerceAtLeast(1)
 
     val scrollYDp = (if (page.verticalScrollEnabled) pageScrollY else 0f) / d
     for (idx in page.items.lastIndex downTo 0) {
         val item = page.items[idx]
         if (item.id == excludedItemId) continue
         if (item !is HomeItem.AppShortcut && item !is HomeItem.FolderRef) continue
-        val ff = item.resolvedFreeform(subCols, subRows)
+        val ff = item.freeform
         val itemScrollDp = if (item.pinMode.isPinned) 0f else scrollYDp
         val left = gridBounds.left + ff.xFrac * gridBounds.width
         val top = gridBounds.top + (ff.yDp - itemScrollDp) * scaledD
@@ -1087,16 +1069,14 @@ private fun hitTestHomeFreeformSlot(
     val scaledD = d * workspaceScale.coerceIn(0.25f, 1f)
     val pageWidthDp = (gridBounds.width / scaledD).coerceAtLeast(180f)
     val viewportHeightDp = (gridBounds.height / scaledD).coerceAtLeast(240f)
-    val subCols = state.subColumns.coerceAtLeast(1)
-    val subRows = state.subRows.coerceAtLeast(1)
 
     val homeOrigin = payload.origin as? DragOrigin.Home
     val sourceItem = homeOrigin?.let { src ->
         state.pages.getOrNull(src.pageIndex)?.items?.firstOrNull { it.id == src.itemId }
             ?: state.pages.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == src.itemId }
     }
-    val itemBounds = sourceItem?.resolvedFreeform(subCols, subRows)
-    val wFrac = (itemBounds?.wFrac ?: (HomeGridConfig.SUBGRID_SCALE.toFloat() / subCols.toFloat()))
+    val itemBounds = sourceItem?.freeform
+    val wFrac = (itemBounds?.wFrac ?: FreeformConfig.DEFAULT_ICON_W_FRAC)
         .coerceIn(FreeformConfig.MIN_ICON_W_FRAC, 1f)
     val hDp = (itemBounds?.hDp ?: FreeformConfig.DEFAULT_ICON_H_DP)
         .coerceIn(FreeformConfig.MIN_WIDGET_H_DP, FreeformConfig.MAX_ITEM_H_DP)
@@ -1126,7 +1106,7 @@ private fun hitTestHomeFreeformSlot(
     val magnetDp = 6f
     val ignoredId = payload.homeItemIdOrNull
     val siblings = page.items.filter { it.id != ignoredId && (it.pinMode == (sourceItem?.pinMode ?: HomeItemPinMode.NONE)) }
-        .map { it.resolvedFreeform(subCols, subRows) }
+        .map { it.freeform }
 
     // Horizontal magnetic snap: left, center, right against page edges/center & siblings
     val xTargetDps = buildList {
