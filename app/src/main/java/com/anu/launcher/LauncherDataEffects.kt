@@ -146,12 +146,12 @@ private fun LauncherSystemBarAppearanceEffect(
     val palette = LocalLauncherPalette.current
     val systemBarSlice = stateHolder.systemBarSlice
     val lightStatusBarIcons = when {
-        !systemBarSlice.transparentStatusBar -> !palette.isDark
+        !systemBarSlice.transparentStatusBar -> false
         ui.isDrawerOpen -> !palette.isDark
         else -> palette.homeUsesDarkText
     }
     val lightNavBarIcons = when {
-        !systemBarSlice.transparentNavigationBar -> !palette.isDark
+        !systemBarSlice.transparentNavigationBar -> false
         ui.isDrawerOpen -> !palette.isDark
         else -> palette.homeUsesDarkText
     }
