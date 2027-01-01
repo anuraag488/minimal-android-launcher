@@ -3,6 +3,7 @@ package com.anu.launcher
 
 import android.appwidget.AppWidgetManager
 import android.content.pm.LauncherApps
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -57,9 +58,12 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.core.ui.IconLabelStyle
 import com.anu.launcher.core.ui.LocalIconLabelStyle
 import com.anu.launcher.feature.folder.LocalLauncherFolders
+import com.anu.launcher.core.ui.LocalCalendarBoundaryTick
 import com.anu.launcher.core.ui.LocalIsHomeVisible
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
+import com.anu.launcher.core.ui.LocalSystemBarTransparency
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
+import com.anu.launcher.core.ui.SystemBarTransparencyConfig
 import com.anu.launcher.feature.home.WidgetRefreshState
 import com.anu.launcher.feature.home.LocalWidgetRefreshState
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
@@ -69,6 +73,7 @@ import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
 import com.anu.launcher.feature.weather.LocalWeatherDisplayOptions
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import com.anu.launcher.feature.weather.WeatherDisplayOptions
+import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.core.ui.IconBadgeAppearance
@@ -232,7 +237,6 @@ internal fun LauncherRoot(
         ui = ui,
         stateHolder = stateHolder,
         appWidgetManager = appWidgetManager,
-        callbacks = callbacks,
         isActivityStarted = isActivityStarted,
         resumeTick = resumeTick,
         systemTimeChangeTick = systemTimeChangeTick,
@@ -505,6 +509,21 @@ internal fun LauncherRoot(
         onEndDrag = onEndDragAction
     )
 
+    val systemBarSlice = stateHolder.systemBarSlice
+    val rootPalette = LocalLauncherPalette.current
+    val hostActivity = context as? ComponentActivity
+    if (hostActivity != null) {
+        val lightStatusIcons = if (ui.isDrawerOpen) !rootPalette.isDark else rootPalette.homeUsesDarkText
+        val lightNavIcons = if (ui.isDrawerOpen) !rootPalette.isDark else rootPalette.homeUsesDarkText
+        LauncherSystemBarEffect(
+            activity = hostActivity,
+            lightStatusBarIcons = lightStatusIcons,
+            lightNavBarIcons = lightNavIcons,
+            transparentStatusBar = systemBarSlice.transparentStatusBar,
+            transparentNavigationBar = systemBarSlice.transparentNavigationBar
+        )
+    }
+
     CompositionLocalProvider(
         LocalLauncherDispatch provides launcherDispatch,
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
@@ -543,6 +562,16 @@ internal fun LauncherRoot(
         LocalIsLauncherStarted provides isActivityStarted,
         LocalIsHomeVisible provides (!ui.isDrawerOpen && !ui.isPagesOverviewOpen),
         LocalSystemTimeChangeTick provides systemTimeChangeTick,
+        LocalCalendarBoundaryTick provides ui.calendarBoundaryTick,
+        LocalSystemBarTransparency provides remember(
+            systemBarSlice.transparentStatusBar,
+            systemBarSlice.transparentNavigationBar
+        ) {
+            SystemBarTransparencyConfig(
+                transparentStatusBar = systemBarSlice.transparentStatusBar,
+                transparentNavigationBar = systemBarSlice.transparentNavigationBar
+            )
+        },
         LocalWidgetRefreshState provides remember(
             themeConfigTick,
             ui.widgetPackageRefreshEpoch,
@@ -1017,7 +1046,6 @@ internal fun LauncherRoot(
             rootActions = rootActions
         )
 
-        val systemBarSlice = stateHolder.systemBarSlice
         LauncherSystemBarScrims(
             transparentStatusBar = systemBarSlice.transparentStatusBar,
             transparentNavigationBar = systemBarSlice.transparentNavigationBar

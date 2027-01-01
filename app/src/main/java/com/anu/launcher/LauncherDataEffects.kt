@@ -18,7 +18,6 @@ import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.WidgetRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -57,7 +56,6 @@ internal fun LauncherDataEffects(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     appWidgetManager: AppWidgetManager,
-    callbacks: LauncherActivityCallbacks,
     isActivityStarted: Boolean,
     resumeTick: Int,
     systemTimeChangeTick: Int = 0,
@@ -96,12 +94,6 @@ internal fun LauncherDataEffects(
         isScreenInteractive = isScreenInteractive
     )
 
-    LauncherSystemBarAppearanceEffect(
-        ui = ui,
-        stateHolder = stateHolder,
-        callbacks = callbacks
-    )
-
     LauncherPackageAndAppSyncEffects(
         ui = ui,
         stateHolder = stateHolder,
@@ -133,39 +125,6 @@ internal fun LauncherNotificationConfigSyncEffect(
             historyLimit = notifConfig.historyLimit,
             hideOngoing = notifConfig.hideOngoingNotifications,
             monitoringEnabled = notifConfig.monitoringEnabled
-        )
-    }
-}
-
-@Composable
-private fun LauncherSystemBarAppearanceEffect(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
-    callbacks: LauncherActivityCallbacks
-) {
-    val palette = LocalLauncherPalette.current
-    val systemBarSlice = stateHolder.systemBarSlice
-    val lightStatusBarIcons = when {
-        !systemBarSlice.transparentStatusBar -> false
-        ui.isDrawerOpen -> !palette.isDark
-        else -> palette.homeUsesDarkText
-    }
-    val lightNavBarIcons = when {
-        !systemBarSlice.transparentNavigationBar -> false
-        ui.isDrawerOpen -> !palette.isDark
-        else -> palette.homeUsesDarkText
-    }
-    LaunchedEffect(
-        lightStatusBarIcons,
-        lightNavBarIcons,
-        systemBarSlice.transparentStatusBar,
-        systemBarSlice.transparentNavigationBar
-    ) {
-        callbacks.onUpdateSystemBarAppearance(
-            lightStatusBarIcons,
-            lightNavBarIcons,
-            systemBarSlice.transparentStatusBar,
-            systemBarSlice.transparentNavigationBar
         )
     }
 }

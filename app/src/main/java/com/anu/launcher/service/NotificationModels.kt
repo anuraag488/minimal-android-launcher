@@ -347,6 +347,10 @@ object NotificationHub {
         activeService?.evictPackageCaches(packageName)
     }
 
+    fun trimMemoryCaches() {
+        activeService?.clearDisposableCaches()
+    }
+
     fun refreshIfNeeded() {
         if (!isMonitoringActive) return
         val service = activeService ?: return

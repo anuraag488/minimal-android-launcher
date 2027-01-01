@@ -387,7 +387,8 @@ internal fun CustomAccentColorEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             QuickCustomSeedSwatches.forEach { swatchArgb ->
                 val swatchColor = Color(swatchArgb)
@@ -735,7 +736,10 @@ internal fun ExtractedWallpaperColorsStrip(
             )
             if (swatches.isNotEmpty()) {
                 Spacer(modifier = Modifier.width(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     swatches.forEachIndexed { idx, color ->
                         val isSelected = selectable && idx == safeSelected
                         Box(

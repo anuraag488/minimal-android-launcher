@@ -144,7 +144,6 @@ internal class LauncherActivityCallbacks(
     val onRequestRebindWidget: (String, WidgetDestination) -> Unit,
     val onOpenWidgetSettings: (Int) -> Unit,
     // System UI & backup
-    val onUpdateSystemBarAppearance: (lightStatusBarIcons: Boolean, lightNavBarIcons: Boolean, transparentStatusBar: Boolean, transparentNavBar: Boolean) -> Unit,
     val onUpdateWindowBackdropBlur: (blurRadiusPx: Int) -> Unit = {},
     val onBackupLayout: (includeApiKeys: Boolean) -> Unit,
     val onRestoreLayout: () -> Unit,
@@ -305,6 +304,9 @@ internal class LauncherUiState {
     var upcomingCalendarEvents: List<UpcomingCalendarEvent>
         get() = feeds.upcomingCalendarEvents
         set(value) { feeds.upcomingCalendarEvents = value }
+    var calendarBoundaryTick: Int
+        get() = feeds.calendarBoundaryTick
+        set(value) { feeds.calendarBoundaryTick = value }
 
     var appMenuShortcuts: List<AppShortcutItem>
         get() = feeds.appMenuShortcuts

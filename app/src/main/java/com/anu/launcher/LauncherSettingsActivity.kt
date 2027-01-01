@@ -14,7 +14,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -169,9 +168,17 @@ class LauncherSettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        enableEdgeToEdge()
+        val container = LauncherContainer.from(this)
+        val initialBars = container.loadedStateOrNull()?.settings?.systemBarSettings
+        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(
+            activity = this,
+            lightStatusBarIcons = false,
+            lightNavBarIcons = false,
+            transparentStatusBar = initialBars?.transparentStatusBar ?: true,
+            transparentNavBar = initialBars?.transparentNavigationBar ?: true
+        )
 
-        val (holder, _, manager) = LauncherContainer.from(this).getOrCreateSession()
+        val (holder, _, manager) = container.getOrCreateSession()
         stateHolder = holder
         appWidgetManager = manager
 

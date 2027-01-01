@@ -18,9 +18,7 @@ import android.os.PowerManager
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -218,12 +216,15 @@ class MainActivity : ComponentActivity() {
         clearSavedStateOnNextCreate = false
         super.onCreate(if (cleanRestart) null else savedInstanceState)
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
-
         val appCtx = applicationContext
+        val initialBars = LauncherContainer.from(appCtx).loadedStateOrNull()?.settings?.systemBarSettings
+        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(
+            activity = this,
+            lightStatusBarIcons = false,
+            lightNavBarIcons = false,
+            transparentStatusBar = initialBars?.transparentStatusBar ?: true,
+            transparentNavBar = initialBars?.transparentNavigationBar ?: true
+        )
         val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
         val (sharedHolder, sharedHost, sharedManager) = LauncherContainer.from(appCtx).getOrCreateSession {
             LauncherLogger.i(LIFECYCLE_TAG, createMsg)
@@ -297,7 +298,6 @@ class MainActivity : ComponentActivity() {
                         onRequestCreateShortcutActivity = this@MainActivity::launchCreateShortcutActivity,
                         onRequestRebindWidget = this@MainActivity::startSavedWidgetRebind,
                         onOpenWidgetSettings = this@MainActivity::reconfigureWidget,
-                        onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
                         onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
                         onBackupLayout = this@MainActivity::startBackupExport,
                         onRestoreLayout = this@MainActivity::startBackupImport,
@@ -512,21 +512,6 @@ class MainActivity : ComponentActivity() {
         if (requestCode == REQUEST_CONFIGURE_WIDGET) {
             handleWidgetConfigureActivityResult(resultCode, data)
         }
-    }
-
-    private fun updateSystemBarAppearance(
-        lightStatusBarIcons: Boolean,
-        lightNavBarIcons: Boolean,
-        transparentStatusBar: Boolean,
-        transparentNavBar: Boolean
-    ) {
-        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(
-            activity = this,
-            lightStatusBarIcons = lightStatusBarIcons,
-            lightNavBarIcons = lightNavBarIcons,
-            transparentStatusBar = transparentStatusBar,
-            transparentNavBar = transparentNavBar
-        )
     }
 
     private fun updateWindowBackdropBlur(blurRadiusPx: Int) {
