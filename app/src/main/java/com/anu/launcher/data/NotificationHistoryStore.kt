@@ -1,10 +1,10 @@
 package com.anu.launcher.data
 import com.anu.launcher.core.LauncherLogger
 
-import android.app.Notification
 import android.content.Context
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.service.isDownloadProgressNotification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -121,7 +121,18 @@ object NotificationHistoryStore {
                 indexByKey.putIfAbsent(current[i].dedupKey(), i)
             }
             fun upsertNotification(item: ActiveNotificationItem, markDismissed: Boolean) {
-                if (item.isMedia || item.progress != null || item.category == Notification.CATEGORY_PROGRESS) return
+                if (isDownloadProgressNotification(
+                        packageName = item.packageName,
+                        title = item.title,
+                        text = item.text,
+                        subText = item.subText,
+                        channelId = item.channelId,
+                        channelName = item.channelName,
+                        category = item.category,
+                        template = null,
+                        hasProgress = item.progress != null
+                    )
+                ) return
                 val cleanTitle = item.title.trim()
                 val cleanText = item.text.trim()
                 if (cleanTitle.isEmpty() && cleanText.isEmpty()) return

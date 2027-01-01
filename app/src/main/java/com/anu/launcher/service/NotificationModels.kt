@@ -53,11 +53,21 @@ data class NotificationProgressSegment(
 )
 
 @Immutable
+data class NotificationProgressPoint(
+    val position: Int,
+    val colorArgb: Int? = null
+)
+
+@Immutable
 data class NotificationProgressInfo(
     val progress: Int,
     val max: Int,
     val indeterminate: Boolean,
-    val segments: List<NotificationProgressSegment> = emptyList()
+    val segments: List<NotificationProgressSegment> = emptyList(),
+    val points: List<NotificationProgressPoint> = emptyList(),
+    val trackerIcon: ImageBitmap? = null,
+    val startIcon: ImageBitmap? = null,
+    val endIcon: ImageBitmap? = null
 ) {
     val fraction: Float
         get() = if (!indeterminate && max > 0) (progress.toFloat() / max.toFloat()).coerceIn(0f, 1f) else 0f

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -729,39 +730,87 @@ internal fun NotificationProgressSection(
     val palette = LocalLauncherPalette.current
     val isLauncherStarted = LocalIsLauncherStarted.current
     val pillShape = PillShape
+    val endIconSize = 18.dp
 
     if (progress.indeterminate) {
-        if (!isLauncherStarted) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(pillShape)
-                    .background(palette.borderSubtle)
-            )
-            return
-        }
-        LinearWavyProgressIndicator(
-            modifier = Modifier.fillMaxWidth(),
-            color = barColor,
-            trackColor = palette.borderSubtle
-        )
-    } else {
-        val transitions = LocalLauncherTransitions.current
-        val animatedFraction by animateFloatAsState(
-            targetValue = progress.fraction,
-            animationSpec = transitions.effectsSpec(0.75f),
-            label = "notif_determinate_progress"
-        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            progress.startIcon?.let { iconBmp ->
+                Image(
+                    bitmap = iconBmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(endIconSize)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            if (!isLauncherStarted) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(pillShape)
+                        .background(palette.borderSubtle)
+                )
+            } else {
+                LinearWavyProgressIndicator(
+                    modifier = Modifier.weight(1f),
+                    color = barColor,
+                    trackColor = palette.borderSubtle
+                )
+            }
+            progress.endIcon?.let { iconBmp ->
+                Spacer(modifier = Modifier.width(6.dp))
+                Image(
+                    bitmap = iconBmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(endIconSize)
+                )
+            }
+        }
+        return
+    }
+
+    val transitions = LocalLauncherTransitions.current
+    val animatedFraction by animateFloatAsState(
+        targetValue = progress.fraction,
+        animationSpec = transitions.effectsSpec(0.75f),
+        label = "notif_determinate_progress"
+    )
+    val hasTracker = progress.trackerIcon != null
+    val trackMinHeight = when {
+        hasTracker -> 20.dp
+        progress.points.isNotEmpty() -> 8.dp
+        else -> 5.dp
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        progress.startIcon?.let { iconBmp ->
+            Image(
+                bitmap = iconBmp,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(endIconSize)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = trackMinHeight),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val trackWidth = maxWidth
             if (progress.segments.size >= 2) {
                 val totalLen = progress.segments.sumOf { it.length }.coerceAtLeast(1)
                 val filledLen = (animatedFraction * totalLen.toFloat()).coerceIn(0f, totalLen.toFloat())
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -791,9 +840,10 @@ internal fun NotificationProgressSection(
                     }
                 }
             } else {
+                val singleColor = progress.segments.firstOrNull()?.colorArgb?.let { Color(it) } ?: barColor
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .height(4.5.dp)
                         .clip(pillShape)
                         .background(palette.borderSubtle)
@@ -804,20 +854,57 @@ internal fun NotificationProgressSection(
                                 .fillMaxWidth(animatedFraction)
                                 .height(4.5.dp)
                                 .clip(pillShape)
-                                .background(barColor)
+                                .background(singleColor)
                         )
                     }
                 }
             }
-            if (showPercentLabel) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "${progress.percent}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    fontWeight = FontWeight.Medium
+            if (progress.points.isNotEmpty() && progress.max > 0) {
+                val dotSize = 7.dp
+                progress.points.forEach { pt ->
+                    val ptFrac = (pt.position.toFloat() / progress.max.toFloat()).coerceIn(0f, 1f)
+                    val ptOffsetX = ((trackWidth - dotSize) * ptFrac).coerceAtLeast(0.dp)
+                    val ptColor = pt.colorArgb?.let { Color(it) } ?: barColor
+                    Box(
+                        modifier = Modifier
+                            .offset(x = ptOffsetX)
+                            .size(dotSize)
+                            .clip(CircleShape)
+                            .background(ptColor)
+                            .border(1.dp, palette.cardSurfaceElevated, CircleShape)
+                    )
+                }
+            }
+            progress.trackerIcon?.let { trackerBmp ->
+                val trackerSize = 20.dp
+                val trackerOffsetX = ((trackWidth - trackerSize) * animatedFraction).coerceAtLeast(0.dp)
+                Image(
+                    bitmap = trackerBmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .offset(x = trackerOffsetX)
+                        .size(trackerSize)
                 )
             }
+        }
+        progress.endIcon?.let { iconBmp ->
+            Spacer(modifier = Modifier.width(6.dp))
+            Image(
+                bitmap = iconBmp,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(endIconSize)
+            )
+        }
+        if (showPercentLabel) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "${progress.percent}%",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }

@@ -105,22 +105,22 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
         val resolvedTitle = extractedTitle
             .ifEmpty { callInfo?.callerName.orEmpty() }
             .ifEmpty { parsedConversation.fallbackTitle }
-        val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)
-            ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
         val text = if (messages.isNotEmpty()) {
             buildPlainFallbackFromMessages(messages, resolvedTitle)
         } else {
             extractCompleteNotificationText(extras)
         }
 
+        val subText = extractNotificationSubText(extras, text)
+
         val isMedia = isMediaNotification(sbn)
-        val progressInfo = if (!isMedia) extractNotificationProgress(extras) else null
+        val progressInfo = if (!isMedia) extractNotificationProgress(extras, sbn.packageName, iconPx) else null
         val chronometerInfo = if (!isMedia) extractChronometerInfo(notification, extras) else null
 
         @Suppress("DEPRECATION")
         val customContentView: RemoteViews? = notification.contentView
         @Suppress("DEPRECATION")
-        val customBigContentView: RemoteViews? = notification.bigContentView
+        val customBigContentView: RemoteViews? = notification.bigContentView ?: notification.headsUpContentView
         val hasCustomView = customContentView != null || customBigContentView != null
 
         // Never display an empty/stub group summary notification
@@ -171,20 +171,23 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
         } else {
             null
         }
-        val largeIconPx = (48 * density).toInt().coerceIn(48, 128)
-        val largeIconBitmap = if (messages.isEmpty() && (isMedia || !hasCustomView)) {
-            loadNotificationIconBitmap(notification.getLargeIcon(), sbn.packageName, largeIconPx)
-                ?: callPersonIcon?.let { loadNotificationIconBitmap(it, sbn.packageName, largeIconPx) }
-        } else {
-            null
-        }
-
-        val bigPicture = if (!isMedia && !hasCustomView && hasBigPictureExtra) {
+        val bigPicture = if (!isMedia && hasBigPictureExtra) {
             extractNotificationBigPicture(
                 extras = extras,
                 sourcePackageName = sbn.packageName,
                 maxDimPx = (360f * density).toInt().coerceIn(480, 720)
             )
+        } else {
+            null
+        }
+        val hideLargeIconForBigPicture = bigPicture != null &&
+            extras != null &&
+            extras.containsKey(Notification.EXTRA_LARGE_ICON_BIG) &&
+            @Suppress("DEPRECATION") (extras.get(Notification.EXTRA_LARGE_ICON_BIG) == null)
+        val largeIconPx = (48 * density).toInt().coerceIn(48, 128)
+        val largeIconBitmap = if (messages.isEmpty() && !hideLargeIconForBigPicture) {
+            loadNotificationIconBitmap(notification.getLargeIcon(), sbn.packageName, largeIconPx)
+                ?: callPersonIcon?.let { loadNotificationIconBitmap(it, sbn.packageName, largeIconPx) }
         } else {
             null
         }
@@ -260,10 +263,19 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
             emptyList()
         }
 
-        val isProgressNotification = progressInfo != null ||
-            notification.category == Notification.CATEGORY_PROGRESS ||
-            extras?.getString(Notification.EXTRA_TEMPLATE)?.contains("ProgressStyle", ignoreCase = true) == true
-        var skipHistory = profileType == AppProfileType.PRIVATE || isProgressNotification
+        val (channelId, channelName) = resolveChannelInfo(sbn)
+        val isDownloadProgress = isDownloadProgressNotification(
+            packageName = sbn.packageName,
+            title = resolvedTitle.ifEmpty { appName },
+            text = text,
+            subText = subText,
+            channelId = channelId,
+            channelName = channelName,
+            category = notification.category,
+            template = extras?.getString(Notification.EXTRA_TEMPLATE),
+            hasProgress = progressInfo != null
+        )
+        var skipHistory = profileType == AppProfileType.PRIVATE || isDownloadProgress
         var ruleMatchSummary: Pair<String, String>? = null
         if (matchedRules.isNotEmpty()) {
             val nowRuleMs = System.currentTimeMillis()
@@ -462,7 +474,6 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
             }
         }
 
-        val (channelId, channelName) = resolveChannelInfo(sbn)
         val item = ActiveNotificationItem(
             key = sbn.key,
             packageName = sbn.packageName,

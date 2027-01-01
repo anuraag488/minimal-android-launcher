@@ -160,6 +160,11 @@ enum class NotificationCategoryFilter(
     SYSTEM("System", "sys"),
     NAVIGATION("Navigation", "navigation"),
     ERROR("Error", "err"),
+    MISSED_CALL("Missed call", "missed_call"),
+    VOICEMAIL("Voicemail", "voicemail"),
+    STOPWATCH("Stopwatch", "stopwatch"),
+    WORKOUT("Workout", "workout"),
+    LOCATION_SHARING("Location sharing", "location_sharing"),
     UNCATEGORIZED("Uncategorized", "");
 
     fun matchesCategory(notificationCategory: String?): Boolean = when (this) {

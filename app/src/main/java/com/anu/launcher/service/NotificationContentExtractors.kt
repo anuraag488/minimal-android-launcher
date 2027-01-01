@@ -48,26 +48,112 @@ internal fun isMediaNotification(sbn: StatusBarNotification): Boolean {
         template.contains("MediaStyle", ignoreCase = true)
 }
 
-internal fun extractNotificationProgress(extras: Bundle?): NotificationProgressInfo? {
+private val DOWNLOAD_PROGRESS_REGEX = Regex(
+    "(?i)\\b(download(ing|s)?|fetching|saving\\s+file|receiving\\s+file)\\b"
+)
+
+internal fun isDownloadProgressNotification(
+    packageName: String,
+    title: String,
+    text: String,
+    subText: String?,
+    channelId: String?,
+    channelName: String?,
+    category: String?,
+    template: String?,
+    hasProgress: Boolean
+): Boolean {
+    val isProgress = hasProgress ||
+        category == Notification.CATEGORY_PROGRESS ||
+        template?.contains("ProgressStyle", ignoreCase = true) == true
+    if (!isProgress) return false
+    if (
+        packageName.equals("com.android.providers.downloads", ignoreCase = true) ||
+        packageName.equals("com.android.providers.downloads.ui", ignoreCase = true)
+    ) {
+        return true
+    }
+    val combined = buildString {
+        append(title)
+        append(' ')
+        append(text)
+        if (!subText.isNullOrBlank()) {
+            append(' ')
+            append(subText)
+        }
+        if (!channelId.isNullOrBlank()) {
+            append(' ')
+            append(channelId)
+        }
+        if (!channelName.isNullOrBlank()) {
+            append(' ')
+            append(channelName)
+        }
+    }
+    return DOWNLOAD_PROGRESS_REGEX.containsMatchIn(combined)
+}
+
+internal fun extractNotificationSubText(extras: Bundle?, bodyText: String): String? {
+    if (extras == null) return null
+    extras.getCharSequence(Notification.EXTRA_SUB_TEXT)
+        ?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    extras.getCharSequence("android.shortCriticalText")
+        ?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        extras.getCharSequence(Notification.EXTRA_VERIFICATION_TEXT)
+            ?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    }
+    val summary = extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)
+        ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+    if (summary != null && !summary.equals(bodyText, ignoreCase = true)) {
+        return summary
+    }
+    @Suppress("DEPRECATION")
+    return extras.getCharSequence(Notification.EXTRA_INFO_TEXT)
+        ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+internal fun LauncherNotificationListenerService.extractNotificationProgress(
+    extras: Bundle?,
+    sourcePackageName: String,
+    iconSizePx: Int
+): NotificationProgressInfo? {
     if (extras == null) return null
     val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
     val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
     val progress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
     val segments = extractApi36ProgressSegments(extras)
+    val points = extractApi36ProgressPoints(extras)
     val segTotal = segments.sumOf { it.length }
-    if (indeterminate) {
-        return NotificationProgressInfo(progress = 0, max = 0, indeterminate = true, segments = segments)
-    }
     val effectiveMax = if (max > 0) max else segTotal
-    if (effectiveMax > 0 && progress >= 0) {
+    if (!indeterminate && (effectiveMax <= 0 || progress < 0)) {
+        return null
+    }
+    val trackerIcon = extractApi36ProgressIcon(extras, "android.progressTrackerIcon", sourcePackageName, iconSizePx)
+    val startIcon = extractApi36ProgressIcon(extras, "android.progressStartIcon", sourcePackageName, iconSizePx)
+    val endIcon = extractApi36ProgressIcon(extras, "android.progressEndIcon", sourcePackageName, iconSizePx)
+    if (indeterminate) {
         return NotificationProgressInfo(
-            progress = progress.coerceIn(0, effectiveMax),
-            max = effectiveMax,
-            indeterminate = false,
-            segments = segments
+            progress = 0,
+            max = 0,
+            indeterminate = true,
+            segments = segments,
+            points = points,
+            trackerIcon = trackerIcon,
+            startIcon = startIcon,
+            endIcon = endIcon
         )
     }
-    return null
+    return NotificationProgressInfo(
+        progress = progress.coerceIn(0, effectiveMax),
+        max = effectiveMax,
+        indeterminate = false,
+        segments = segments,
+        points = points,
+        trackerIcon = trackerIcon,
+        startIcon = startIcon,
+        endIcon = endIcon
+    )
 }
 
 private fun extractApi36ProgressSegments(extras: Bundle): List<NotificationProgressSegment> {
@@ -91,6 +177,42 @@ private fun extractApi36ProgressSegments(extras: Bundle): List<NotificationProgr
             }
         }
     }.getOrDefault(emptyList())
+}
+
+private fun extractApi36ProgressPoints(extras: Bundle): List<NotificationProgressPoint> {
+    if (Build.VERSION.SDK_INT < 36) return emptyList()
+    return runCatching {
+        @Suppress("DEPRECATION")
+        val raw = extras.getParcelableArrayList<Parcelable>("android.progressPoints")
+            ?: return@runCatching emptyList()
+        buildList {
+            raw.forEach { pt ->
+                val pos = (pt.javaClass.getMethod("getPosition").invoke(pt) as? Int) ?: -1
+                val rawColor = (pt.javaClass.getMethod("getColor").invoke(pt) as? Int) ?: 0
+                if (pos >= 0) {
+                    add(
+                        NotificationProgressPoint(
+                            position = pos,
+                            colorArgb = rawColor.takeIf { it != 0 && AndroidColor.alpha(it) > 0 }
+                        )
+                    )
+                }
+            }
+        }
+    }.getOrDefault(emptyList())
+}
+
+private fun LauncherNotificationListenerService.extractApi36ProgressIcon(
+    extras: Bundle,
+    key: String,
+    sourcePackageName: String,
+    iconSizePx: Int
+): ImageBitmap? {
+    if (Build.VERSION.SDK_INT < 36) return null
+    val icon = runCatching {
+        extras.getParcelable(key, Icon::class.java)
+    }.getOrNull() ?: return null
+    return loadNotificationIconBitmap(icon, sourcePackageName, iconSizePx)
 }
 
 internal fun extractChronometerInfo(notification: Notification, extras: Bundle?): NotificationChronometerInfo? {
