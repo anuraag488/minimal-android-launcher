@@ -1023,9 +1023,11 @@ private fun DailyForecastRow(
                     } ?: day.precipitationAmountText?.let { add("Precip $it") }
                     day.windSpeedMaxText?.let { add("Max wind $it") }
                     day.uvIndexMax?.let { uv -> add("UV ${String.format(Locale.US, "%.1f", uv)} (${formatUvRiskLabel(uv)})") }
-                    if (day.sunriseEpochMillis != null && day.sunsetEpochMillis != null) {
-                        val sr = CalendarRepository.formatLocalTime(day.sunriseEpochMillis, is24Hour)
-                        val ss = CalendarRepository.formatLocalTime(day.sunsetEpochMillis, is24Hour)
+                    val sunriseMs = day.sunriseEpochMillis
+                    val sunsetMs = day.sunsetEpochMillis
+                    if (sunriseMs != null && sunsetMs != null) {
+                        val sr = CalendarRepository.formatLocalTime(sunriseMs, is24Hour)
+                        val ss = CalendarRepository.formatLocalTime(sunsetMs, is24Hour)
                         add("Sun $sr–$ss")
                     }
                 }

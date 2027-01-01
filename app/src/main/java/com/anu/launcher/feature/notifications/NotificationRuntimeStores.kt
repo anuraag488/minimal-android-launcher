@@ -28,6 +28,8 @@ import com.anu.launcher.core.LauncherLogger
  * while remaining strictly excluded from LauncherState and Backup/Restore JSON.
  */
 
+private typealias CardExpandedMap = Map<String, Boolean>
+
 object NotificationUiRuntimeStore {
     private const val TAG = "NotificationUiRuntimeStore"
     private const val FILE_NAME = "notification_ui_state.json"
@@ -57,8 +59,8 @@ object NotificationUiRuntimeStore {
             val file = File(appCtx.filesDir, FILE_NAME)
             if (!file.exists() || file.length() > 512L * 1024L) return@synchronized emptyMap()
             runCatching {
-                LauncherJson.decodeFromString>(file.readText(Charsets.UTF_8))
-                    .filterKeys { it.isNotBlank() }
+                val decoded: CardExpandedMap = LauncherJson.decodeFromString(file.readText(Charsets.UTF_8))
+                decoded.filterKeys { it.isNotBlank() }
             }.onFailure { err ->
                 LauncherLogger.w(TAG, "Failed to read notification_ui_state.json", err)
             }.getOrDefault(emptyMap())

@@ -1,7 +1,6 @@
 package com.anu.launcher
 
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -30,8 +29,8 @@ internal class LauncherAppCatalogState {
     var refreshTrigger by mutableIntStateOf(0)
     var widgetPackageRefreshEpoch by mutableIntStateOf(0)
     val widgetPackageEpochs = mutableStateMapOf<String, Int>()
-    var shortcutIcons by mutableStateOf>(emptyMap())
-    var cachedContactPhotos by mutableStateOf>(emptyMap())
+    var shortcutIcons by mutableStateOf(emptyMap<String, ImageBitmap?>())
+    var cachedContactPhotos by mutableStateOf(emptyMap<String, ImageBitmap?>())
 }
 
 @Stable

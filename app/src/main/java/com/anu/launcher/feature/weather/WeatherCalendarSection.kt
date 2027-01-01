@@ -777,8 +777,10 @@ private fun WeatherLoadedContent(
             }
 
             val highLowLine = remember(snapshot, options.showHighLow) {
-                if (options.showHighLow && snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
-                    "H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°"
+                val maxT = snapshot.maxTempDegrees
+                val minT = snapshot.minTempDegrees
+                if (options.showHighLow && maxT != null && minT != null) {
+                    "H:${maxT.roundToInt()}° L:${minT.roundToInt()}°"
                 } else {
                     ""
                 }
@@ -844,8 +846,10 @@ private fun WeatherLoadedContent(
                 if (options.showFeelsLike) {
                     snapshot.feelsLikeDegrees?.let { add("Feels like ${it.roundToInt()}°") }
                 }
-                if (options.showHighLow && snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
-                    add("H:${snapshot.maxTempDegrees.roundToInt()}° L:${snapshot.minTempDegrees.roundToInt()}°")
+                val maxT = snapshot.maxTempDegrees
+                val minT = snapshot.minTempDegrees
+                if (options.showHighLow && maxT != null && minT != null) {
+                    add("H:${maxT.roundToInt()}° L:${minT.roundToInt()}°")
                 }
                 if (options.showHumidity) {
                     snapshot.humidityPercent?.let { add("Humidity $it%") }

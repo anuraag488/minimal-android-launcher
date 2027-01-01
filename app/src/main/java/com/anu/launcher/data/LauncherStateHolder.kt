@@ -36,6 +36,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 
+typealias UsageStatsMap = Map<String, ItemUsageStats>
+
 data class RestoreSummary(
     val pageCount: Int,
     val folderCount: Int,
@@ -57,7 +59,7 @@ class LauncherStateHolder(
 
     private data class PendingPreLoadUsageUpdate(
         val debounceSaveMs: Long,
-        val transform: (Map<String, ItemUsageStats>) -> Map<String, ItemUsageStats>
+        val transform: (UsageStatsMap) -> UsageStatsMap
     )
 
     private val preLoadUpdatesLock = Any()
@@ -71,8 +73,8 @@ class LauncherStateHolder(
     private val _stateFlow = MutableStateFlow(LauncherState())
     val stateFlow: StateFlow<LauncherState> = _stateFlow.asStateFlow()
 
-    private val _usageStatsFlow = MutableStateFlow>(emptyMap())
-    val usageStatsFlow: StateFlow> = _usageStatsFlow.asStateFlow()
+    private val _usageStatsFlow = MutableStateFlow<UsageStatsMap>(emptyMap())
+    val usageStatsFlow: StateFlow<UsageStatsMap> = _usageStatsFlow.asStateFlow()
 
     var isStateLoaded by mutableStateOf(!loadAsync)
         private set
@@ -87,7 +89,7 @@ class LauncherStateHolder(
     /**
      * Independently observed app/shortcut/contact/folder usage telemetry.
      */
-    var usageStats by mutableStateOf>(emptyMap())
+    var usageStats by mutableStateOf<UsageStatsMap>(emptyMap())
         private set
 
     /**
@@ -138,7 +140,7 @@ class LauncherStateHolder(
     }
     val azPadSettingsSlice: AzPadSettingsSlice by derivedStateOf { state.toAzPadSettingsSlice() }
     val pagesSlice: List<HomePage> by derivedStateOf { state.pages }
-    val usageStatsSlice: Map<String, ItemUsageStats> get() = usageStats
+    val usageStatsSlice: UsageStatsMap get() = usageStats
     val rootChromeSlice: LauncherRootChromeSlice by derivedStateOf { state.toRootChromeSlice() }
     val notificationUiSlice: NotificationUiSlice by derivedStateOf { state.toNotificationUiSlice() }
     val dockAzPadSlice: DockAzPadSlice by derivedStateOf { state.toDockAzPadSlice() }
@@ -158,7 +160,7 @@ class LauncherStateHolder(
         }
     )
 
-    private val telemetryWriter = CoalescingDiskWriter>(
+    private val telemetryWriter = CoalescingDiskWriter<UsageStatsMap>(
         onWrite = { stats ->
             storage.saveTelemetry(stats)
         },
@@ -174,7 +176,7 @@ class LauncherStateHolder(
         _stateFlow.value = clean
     }
 
-    private fun publishUsageStats(nextStats: Map<String, ItemUsageStats>) {
+    private fun publishUsageStats(nextStats: UsageStatsMap) {
         usageStats = nextStats
         _usageStatsFlow.value = nextStats
     }
@@ -276,7 +278,7 @@ class LauncherStateHolder(
 
     internal fun updateUsageStats(
         debounceSaveMs: Long = 0L,
-        transform: (Map<String, ItemUsageStats>) -> Map<String, ItemUsageStats>
+        transform: (UsageStatsMap) -> UsageStatsMap
     ) {
         if (!isStateLoaded) {
             synchronized(preLoadUpdatesLock) {
