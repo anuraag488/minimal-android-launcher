@@ -24,6 +24,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import java.io.InterruptedIOException
 import java.net.ConnectException
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.NoRouteToHostException
 import java.net.SocketException
@@ -197,8 +198,8 @@ private data class OwmOneCallDailyResponse(
 object WeatherRepository {
 
     private const val TAG = "WeatherRepository"
-    private const val SNAPSHOT_PREFS_NAME = "weather_snapshot_cache"
-    private const val KEY_SNAPSHOT_JSON = "snapshot_json"
+    private const val SNAPSHOT_CACHE_FILE = "weather_snapshot_cache.json"
+    private const val SNAPSHOT_CACHE_TEMP = "weather_snapshot_cache.json.tmp"
     private const val CACHED_SNAPSHOT_MAX_AGE_MS = 24L * 60L * 60L * 1000L // 24 hours
     private const val MAX_HTTP_RESPONSE_BYTES = 512 * 1024
     private val snapshotCacheLock = Any()
@@ -373,9 +374,8 @@ object WeatherRepository {
         val appCtx = context.applicationContext
         val rawJson = synchronized(snapshotCacheLock) {
             runCatching {
-                appCtx
-                    .getSharedPreferences(SNAPSHOT_PREFS_NAME, Context.MODE_PRIVATE)
-                    .getString(KEY_SNAPSHOT_JSON, null)
+                val file = File(appCtx.filesDir, SNAPSHOT_CACHE_FILE)
+                if (!file.exists() || file.length() > 512L * 1024L) null else file.readText(Charsets.UTF_8)
             }.getOrNull()
         } ?: return@withContext null
 
@@ -465,11 +465,11 @@ object WeatherRepository {
                     fetchedAtMillis = snapshot.fetchedAtMillis,
                     usedCachedLocationFallback = snapshot.usedCachedLocationFallback
                 )
-                appCtx
-                    .getSharedPreferences(SNAPSHOT_PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_SNAPSHOT_JSON, LauncherJson.encodeToString(payload))
-                    .apply()
+                AtomicJsonFileStore.writeAtomicUtf8(
+                    targetFile = File(appCtx.filesDir, SNAPSHOT_CACHE_FILE),
+                    tempFile = File(appCtx.filesDir, SNAPSHOT_CACHE_TEMP),
+                    payload = LauncherJson.encodeToString(payload)
+                )
             } catch (err: Throwable) {
                 if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.w(TAG, "Failed to save cached weather snapshot", err)

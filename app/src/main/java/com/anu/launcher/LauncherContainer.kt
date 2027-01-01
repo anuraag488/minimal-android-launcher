@@ -8,7 +8,6 @@ import com.anu.launcher.data.AppLockSessionStore
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.LauncherStateRegistry
 import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.data.WeatherForecastRepository
 import com.anu.launcher.data.WeatherRepository
@@ -112,14 +111,13 @@ internal class LauncherContainer(
                 onInitialStateLoaded = { oneShotLoaded.getAndSet(null)?.invoke() }
             ).also {
                 stateHolderInstance = it
-                LauncherStateRegistry.loadedStateProvider = { loadedStateOrNull() }
             }
             Triple(holder, host, manager)
         }
     }
 
     fun loadedStateOrNull(): LauncherState? =
-        stateHolderInstance?.takeIf { it.isStateLoaded }?.state
+        stateHolderInstance?.loadedStateOrNull()
 
     fun requestLauncherRestart() {
         pendingRestartFlag.set(true)

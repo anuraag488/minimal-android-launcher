@@ -493,7 +493,7 @@ internal fun LauncherRoot(
                 iconSizePercent = rootChrome.iconSizePercent,
                 sortContext = FolderPreviewSortContext(
                     defaultSortMode = rootChrome.folderSortMode,
-                    usageStatsProvider = { stateHolder.usageStatsSlice }
+                    usageStatsProvider = { stateHolder.usageStats }
                 )
             )
         },

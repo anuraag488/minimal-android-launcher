@@ -109,7 +109,7 @@ internal fun LauncherAppDrawerOverlayHost(
     onEndDragAction: (Boolean) -> Unit,
     callbacks: LauncherActivityCallbacks
 ) {
-    val launcherState = stateHolder.state
+    val launcherState = stateHolder.stateWithUsage
     val context = LocalContext.current
     val latestAppsByKey by rememberUpdatedState(appsByKey)
     val latestIsEditLocked by rememberUpdatedState(isEditLocked)
@@ -198,7 +198,7 @@ internal fun LauncherAppDrawerOverlayHost(
                 if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onMessageContact(phone)
             },
             onLongPressContact = { contact ->
-                openDrawerContactContextMenu(ui, stateHolder.state, contact)
+                openDrawerContactContextMenu(ui, stateHolder.stateWithUsage, contact)
             },
             onFolderClick = { folder ->
                 stateHolder.recordFolderOpen(folder.id)
@@ -355,7 +355,7 @@ internal fun LauncherPagesOverviewHost(
     appIconByPackage: Map<String, ImageBitmap?>,
     callbacks: LauncherActivityCallbacks
 ) {
-        val launcherState = stateHolder.state
+        val launcherState = stateHolder.stateWithUsage
         val transitions = LocalLauncherTransitions.current
         HomePagesOverviewOverlay(
             state = launcherState,

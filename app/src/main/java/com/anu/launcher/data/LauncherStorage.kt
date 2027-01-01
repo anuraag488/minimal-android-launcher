@@ -123,7 +123,7 @@ class LauncherStorage(context: Context) {
     private val telemetryTempFile = File(appContext.filesDir, "launcher_telemetry.json.tmp")
 
 
-    fun load(): LauncherState = synchronized(ioLock) {
+    fun loadLayoutAndTelemetry(): Pair<LauncherState, Map<String, ItemUsageStats>> = synchronized(ioLock) {
         val baseState = AtomicJsonFileStore.readParsedWithBackup(
             primaryFile = stateFile,
             backupFile = backupFile,
@@ -138,7 +138,13 @@ class LauncherStorage(context: Context) {
         } ?: LauncherState()
 
         val telemetry = loadTelemetryIfPresent().orEmpty()
-        baseState.copy(usageStats = telemetry)
+        val layoutOnly = if (baseState.usageStats.isEmpty()) baseState else baseState.copy(usageStats = emptyMap())
+        layoutOnly to telemetry
+    }
+
+    fun load(): LauncherState {
+        val (layoutOnly, telemetry) = loadLayoutAndTelemetry()
+        return if (telemetry.isEmpty()) layoutOnly else layoutOnly.copy(usageStats = telemetry)
     }
 
 
@@ -162,11 +168,13 @@ class LauncherStorage(context: Context) {
         }.getOrDefault(if (stateFile.exists()) stateFile.lastModified() else 0L)
     }
 
-    fun saveTelemetry(state: LauncherState) {
+    fun saveTelemetry(state: LauncherState) = saveTelemetry(state.usageStats)
+
+    fun saveTelemetry(usageStats: Map<String, ItemUsageStats>) {
         synchronized(telemetryLock) {
             try {
                 val nowMs = System.currentTimeMillis()
-                val cleaned = filterValidUsageStats(state.usageStats, nowMs)
+                val cleaned = filterValidUsageStats(usageStats, nowMs)
                 val payload = LauncherJson.encodeToString(LauncherTelemetryPayload(usageStats = cleaned))
                 AtomicJsonFileStore.writeAtomicUtf8(
                     targetFile = telemetryFile,

@@ -84,7 +84,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
         }
     }
     val drag = dragSnapshot ?: return
-    val launcherState = stateHolder.state
+    val launcherState = stateHolder.stateWithUsage
 
     val isDrawerToHomeDrag = drag.isOverHomeCanvas && drag.payload.isDrawerOrSearchOrigin
     val isFolderToHomeDrag = drag.isDraggingOutOfFolder && drag.isOverHomeCanvas

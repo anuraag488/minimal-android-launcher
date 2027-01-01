@@ -1,16 +1,26 @@
 # Minimal Launcher Baseline Profile (HRF for AGP profgen)
 
-# Cold-start activity, root shell, layout registry & data effects
+# Cold-start application, DI container, activity, root shell & data effects
+HSPLcom/anu/launcher/MinimalLauncherApp;->**(**)**
+HSPLcom/anu/launcher/LauncherContainer;->**(**)**
 HSPLcom/anu/launcher/MainActivity;->**(**)**
 HSPLcom/anu/launcher/MainActivity$**->**(**)**
 HSPLcom/anu/launcher/LauncherRootKt;->**(**)**
 HSPLcom/anu/launcher/LauncherRootKt$**->**(**)**
+HSPLcom/anu/launcher/LauncherRootBackdropKt;->**(**)**
 HSPLcom/anu/launcher/LauncherRootHelpersKt;->**(**)**
 HSPLcom/anu/launcher/LauncherRootHelpersKt$**->**(**)**
 HSPLcom/anu/launcher/LauncherRootSectionsKt;->**(**)**
 HSPLcom/anu/launcher/LauncherRootSectionsKt$**->**(**)**
 HSPLcom/anu/launcher/LauncherSharedHelpersKt;->**(**)**
+HSPLcom/anu/launcher/LauncherCommandsKt;->**(**)**
+HSPLcom/anu/launcher/LauncherCommandDispatcherKt;->**(**)**
 HSPLcom/anu/launcher/LauncherUiState;->**(**)**
+HSPLcom/anu/launcher/LauncherAppCatalogState;->**(**)**
+HSPLcom/anu/launcher/LauncherDrawerSessionState;->**(**)**
+HSPLcom/anu/launcher/LauncherGestureDragState;->**(**)**
+HSPLcom/anu/launcher/LauncherOverlayNavigationState;->**(**)**
+HSPLcom/anu/launcher/LauncherLiveFeedsAndPickersState;->**(**)**
 HSPLcom/anu/launcher/LauncherLayoutRegistry;->**(**)**
 HSPLcom/anu/launcher/LauncherDataEffectsKt;->**(**)**
 HSPLcom/anu/launcher/LauncherDataEffectsKt$**->**(**)**
@@ -23,11 +33,15 @@ HPLcom/anu/launcher/LauncherOverlaysKt;->**(**)**
 HPLcom/anu/launcher/LauncherDialogsHostKt;->**(**)**
 HPLcom/anu/launcher/LauncherFolderOverlayHostKt;->**(**)**
 
-# Persistence, JSON codecs, state holder, app, profile & contact loading
+# Core utilities, storage, state holder, app, profile, weather & contact loading
+HSPLcom/anu/launcher/core/AppCoroutineScopes;->**(**)**
+HSPLcom/anu/launcher/core/LauncherLogger;->**(**)**
+HSPLcom/anu/launcher/core/MainThreadKt;->**(**)**
+HSPLcom/anu/launcher/core/RunQuietlyKt;->**(**)**
+HSPLcom/anu/launcher/core/SerializedIoQueue;->**(**)**
 HSPLcom/anu/launcher/data/AtomicJsonFileStore;->**(**)**
 HSPLcom/anu/launcher/data/AtomicJsonFileStore$**->**(**)**
 HSPLcom/anu/launcher/data/CoalescingDiskWriter;->**(**)**
-HSPLcom/anu/launcher/data/LauncherLogger;->**(**)**
 HSPLcom/anu/launcher/data/LauncherStorage;->**(**)**
 HSPLcom/anu/launcher/data/LauncherJsonKt;->**(**)**
 HSPLcom/anu/launcher/data/LauncherStateHolder;->**(**)**
@@ -37,15 +51,17 @@ HSPLcom/anu/launcher/data/LauncherStateReconciliationKt;->**(**)**
 HPLcom/anu/launcher/data/LauncherStateSettingsOpsKt;->**(**)**
 HPLcom/anu/launcher/data/LauncherStateFolderOpsKt;->**(**)**
 HPLcom/anu/launcher/data/LauncherStatePlacementOpsKt;->**(**)**
+HSPLcom/anu/launcher/data/AppLockSessionStore;->**(**)**
 HSPLcom/anu/launcher/data/AppRepository;->**(**)**
 HSPLcom/anu/launcher/data/AppRepository$**->**(**)**
 HSPLcom/anu/launcher/data/AppIconRendererKt;->**(**)**
 HSPLcom/anu/launcher/data/UserProfileRepository;->**(**)**
 HPLcom/anu/launcher/data/ContactsRepository;->**(**)**
 HPLcom/anu/launcher/data/ContactsRepository$**->**(**)**
-HPLcom/anu/launcher/data/CalendarRepository;->**(**)**
-HPLcom/anu/launcher/data/WeatherRepository;->**(**)**
-HPLcom/anu/launcher/data/NotificationHistoryStore;->**(**)**
+HSPLcom/anu/launcher/data/CalendarRepository;->**(**)**
+HSPLcom/anu/launcher/data/WeatherRepository;->**(**)**
+HSPLcom/anu/launcher/data/NotificationHistoryStore;->**(**)**
+HSPLcom/anu/launcher/data/NotificationSnoozeStore;->**(**)**
 
 # Core models, Frequent/Frecency engine & search matcher
 HSPLcom/anu/launcher/model/**->**(**)**
@@ -54,66 +70,69 @@ HSPLcom/anu/launcher/model/**->**(**)**
 HSPLcom/anu/launcher/ui/theme/ThemeKt;->**(**)**
 HSPLcom/anu/launcher/ui/theme/ThemeKt$**->**(**)**
 HSPLcom/anu/launcher/ui/theme/ThemeColorEngineKt;->**(**)**
+HSPLcom/anu/launcher/ui/theme/ThemeSurfaceOverrideEngineKt;->**(**)**
+HSPLcom/anu/launcher/ui/theme/ThemeSystemObservers;->**(**)**
 HSPLcom/anu/launcher/ui/theme/LauncherPalette;->**(**)**
 HSPLcom/anu/launcher/ui/theme/ColorMath;->**(**)**
 HSPLcom/anu/launcher/ui/theme/WallpaperBlurRepository;->**(**)**
 HSPLcom/anu/launcher/ui/theme/WallpaperBlurRepositoryKt;->**(**)**
 
-# Home screen, App Drawer & Embedded App Drawer widget (scroll/fling hot paths)
-HSPLcom/anu/launcher/ui/screens/HomeScreenKt;->**(**)**
-HSPLcom/anu/launcher/ui/screens/HomeScreenKt$**->**(**)**
-HSPLcom/anu/launcher/ui/screens/HomePlacedItemRendererKt;->**(**)**
-HSPLcom/anu/launcher/ui/screens/HomePlacedItemRendererKt$**->**(**)**
-HSPLcom/anu/launcher/ui/screens/HomeScreenTilesAndVirtualizationKt;->**(**)**
-HSPLcom/anu/launcher/ui/screens/EmbeddedAppDrawerWidgetCardKt;->**(**)**
-HSPLcom/anu/launcher/ui/screens/EmbeddedAppDrawerWidgetCardKt$**->**(**)**
-HPLcom/anu/launcher/ui/screens/AppDrawerOverlayKt;->**(**)**
-HPLcom/anu/launcher/ui/screens/AppDrawerOverlayKt$**->**(**)**
-HSPLcom/anu/launcher/ui/screens/AppDrawerCatalogKt;->**(**)**
-HSPLcom/anu/launcher/ui/screens/AppDrawerSharedGridKt;->**(**)**
-HSPLcom/anu/launcher/ui/screens/AppDrawerSharedGridKt$**->**(**)**
-HPLcom/anu/launcher/ui/screens/AppDrawerComponentsKt;->**(**)**
-HPLcom/anu/launcher/ui/screens/AppDrawerAzComponentsKt;->**(**)**
-HPLcom/anu/launcher/ui/screens/AppDrawerProfileComponentsKt;->**(**)**
-HPLcom/anu/launcher/ui/screens/DrawerBuiltInKeyboardKt;->**(**)**
+# Shared Core UI components
+HSPLcom/anu/launcher/core/ui/LauncherComponentsKt;->**(**)**
+HSPLcom/anu/launcher/core/ui/IconShapeUtilsKt;->**(**)**
+HSPLcom/anu/launcher/core/ui/IconBadgesKt;->**(**)**
+HSPLcom/anu/launcher/core/ui/ShortcutAndContactIconsKt;->**(**)**
+HSPLcom/anu/launcher/core/ui/StickyHeaderContainerKt;->**(**)**
+HSPLcom/anu/launcher/core/ui/BoundaryOverscrollTracker;->**(**)**
+HPLcom/anu/launcher/core/ui/ContactActionsDialogKt;->**(**)**
+HPLcom/anu/launcher/core/ui/OverlayPositioningKt;->**(**)**
 
-# Built-in Widgets, Dock, Items Widget, Notifications, Folders & Contact Actions
-HSPLcom/anu/launcher/ui/components/LauncherCommandsKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/LauncherComponentsKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/IconShapeUtilsKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/IconBadgesKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/ShortcutAndContactIconsKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/FolderPreviewIconKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/AppLibraryFolderCardKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/WidgetHostComponentsKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/BuiltInHomeWidgetCardKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/BuiltInHomeWidgetCardKt$**->**(**)**
-HSPLcom/anu/launcher/ui/components/ItemsWidgetCardKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/ItemsWidgetCardKt$**->**(**)**
-HSPLcom/anu/launcher/ui/components/ItemsWidgetResolverKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/LauncherBottomDockRowKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/LauncherBottomDockRowKt$**->**(**)**
-HSPLcom/anu/launcher/ui/components/BuiltinWidgetBridge;->**(**)**
-HSPLcom/anu/launcher/ui/components/SharedNotificationWidgetPipelineKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/NotificationRuntimeStoresKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/NotificationUiRuntimeStore;->**(**)**
-HSPLcom/anu/launcher/ui/components/NotificationSnoozeStore;->**(**)**
-HSPLcom/anu/launcher/ui/components/NotificationItemRowKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/NotificationRowSubsectionsKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/NotificationSectionViewsKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/NotificationRichContentViewsKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/WeatherCalendarSectionKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/StickyHeaderContainerKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/BoundaryOverscrollTracker;->**(**)**
-HPLcom/anu/launcher/ui/components/FolderOpenOverlayKt;->**(**)**
-HPLcom/anu/launcher/ui/components/FolderOpenOverlayGridKt;->**(**)**
-HPLcom/anu/launcher/ui/components/ContactActionsDialogKt;->**(**)**
-HPLcom/anu/launcher/ui/components/OverlayPositioningKt;->**(**)**
+# Home screen, Built-in Widgets, Dock & Items Widget
+HSPLcom/anu/launcher/feature/home/HomeScreenKt;->**(**)**
+HSPLcom/anu/launcher/feature/home/HomeScreenKt$**->**(**)**
+HSPLcom/anu/launcher/feature/home/HomePlacedItemRendererKt;->**(**)**
+HSPLcom/anu/launcher/feature/home/HomePlacedItemRendererKt$**->**(**)**
+HSPLcom/anu/launcher/feature/home/HomeScreenTilesAndVirtualizationKt;->**(**)**
+HSPLcom/anu/launcher/feature/home/WidgetHostComponentsKt;->**(**)**
+HSPLcom/anu/launcher/feature/home/BuiltInHomeWidgetCardKt;->**(**)**
+HSPLcom/anu/launcher/feature/home/BuiltInHomeWidgetCardKt$**->**(**)**
+HSPLcom/anu/launcher/feature/home/ItemsWidgetCardKt;->**(**)**
+HSPLcom/anu/launcher/feature/home/ItemsWidgetCardKt$**->**(**)**
+HSPLcom/anu/launcher/feature/home/ItemsWidgetResolverKt;->**(**)**
+HSPLcom/anu/launcher/feature/home/LauncherBottomDockRowKt;->**(**)**
+HSPLcom/anu/launcher/feature/home/LauncherBottomDockRowKt$**->**(**)**
+HSPLcom/anu/launcher/feature/home/BuiltinWidgetBridge;->**(**)**
 
-# AppWidget host, App Lock & Notification Listener pipeline
+# App Drawer & Embedded App Drawer widget
+HSPLcom/anu/launcher/feature/drawer/EmbeddedAppDrawerWidgetCardKt;->**(**)**
+HSPLcom/anu/launcher/feature/drawer/EmbeddedAppDrawerWidgetCardKt$**->**(**)**
+HPLcom/anu/launcher/feature/drawer/AppDrawerOverlayKt;->**(**)**
+HPLcom/anu/launcher/feature/drawer/AppDrawerOverlayKt$**->**(**)**
+HSPLcom/anu/launcher/feature/drawer/AppDrawerCatalogKt;->**(**)**
+HSPLcom/anu/launcher/feature/drawer/AppDrawerSharedGridKt;->**(**)**
+HSPLcom/anu/launcher/feature/drawer/AppDrawerSharedGridKt$**->**(**)**
+HSPLcom/anu/launcher/feature/drawer/AppDrawerComponentsKt;->**(**)**
+HSPLcom/anu/launcher/feature/drawer/AppDrawerAzComponentsKt;->**(**)**
+HSPLcom/anu/launcher/feature/drawer/AppDrawerProfileComponentsKt;->**(**)**
+HSPLcom/anu/launcher/feature/drawer/DrawerBuiltInKeyboardKt;->**(**)**
+
+# Folders, Notifications & Weather/Calendar UI
+HSPLcom/anu/launcher/feature/folder/FolderPreviewIconKt;->**(**)**
+HSPLcom/anu/launcher/feature/folder/AppLibraryFolderCardKt;->**(**)**
+HPLcom/anu/launcher/feature/folder/FolderOpenOverlayKt;->**(**)**
+HPLcom/anu/launcher/feature/folder/FolderOpenOverlayGridKt;->**(**)**
+HSPLcom/anu/launcher/feature/notifications/SharedNotificationWidgetPipelineKt;->**(**)**
+HSPLcom/anu/launcher/feature/notifications/NotificationRuntimeStoresKt;->**(**)**
+HSPLcom/anu/launcher/feature/notifications/NotificationUiRuntimeStore;->**(**)**
+HSPLcom/anu/launcher/feature/notifications/NotificationItemRowKt;->**(**)**
+HSPLcom/anu/launcher/feature/notifications/NotificationRowSubsectionsKt;->**(**)**
+HSPLcom/anu/launcher/feature/notifications/NotificationSectionViewsKt;->**(**)**
+HSPLcom/anu/launcher/feature/notifications/NotificationRichContentViewsKt;->**(**)**
+HSPLcom/anu/launcher/feature/weather/WeatherCalendarSectionKt;->**(**)**
+
+# AppWidget host & Notification Listener pipeline
 HSPLcom/anu/launcher/widget/LauncherAppWidgetHost;->**(**)**
 HSPLcom/anu/launcher/widget/LauncherAppWidgetHostView;->**(**)**
-HSPLcom/anu/launcher/service/AppLockSessionStore;->**(**)**
 HSPLcom/anu/launcher/service/NotificationHub;->**(**)**
 HPLcom/anu/launcher/service/LauncherNotificationListenerService;->**(**)**
 HPLcom/anu/launcher/service/NotificationParsingPipelineKt;->**(**)**

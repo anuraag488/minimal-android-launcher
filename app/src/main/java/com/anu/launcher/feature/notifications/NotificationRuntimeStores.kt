@@ -13,7 +13,11 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import java.util.concurrent.ConcurrentHashMap
 import com.anu.launcher.data.AtomicJsonFileStore
-import com.anu.launcher.core.SerializedIoQueue
+import com.anu.launcher.data.CoalescingDiskWriter
+import com.anu.launcher.data.LauncherJson
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.launch
 import com.anu.launcher.core.LauncherLogger
@@ -26,15 +30,19 @@ import com.anu.launcher.core.LauncherLogger
 
 object NotificationUiRuntimeStore {
     private const val TAG = "NotificationUiRuntimeStore"
-    private const val PREFS_NAME = "notification_runtime_ui_state"
-    private const val KEY_CARD_PREFIX = "card_expanded_"
+    private const val FILE_NAME = "notification_ui_state.json"
+    private const val TEMP_FILE_NAME = "notification_ui_state.json.tmp"
 
+    private val fileLock = Any()
     @Volatile
-    private var loadedFromPrefs = false
+    private var loadedFromDisk = false
     private val preloadStarted = AtomicBoolean(false)
-    private val prefsIoQueue = SerializedIoQueue()
     private val cardExpandedMap = mutableStateMapOf<String, Boolean>()
     private val conversationExpandedMap = mutableStateMapOf<String, Boolean>()
+    private val persistWriter = CoalescingDiskWriter<Pair<Context, Map<String, Boolean>>>(
+        onWrite = { (appCtx, snapshot) -> writeExpandedMapToDisk(appCtx, snapshot) },
+        onError = { err -> LauncherLogger.w(TAG, "Failed to persist notification UI state", err) }
+    )
 
     private fun runOnMain(block: () -> Unit) {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
@@ -44,42 +52,51 @@ object NotificationUiRuntimeStore {
         }
     }
 
-    private fun readPrefsMap(appCtx: Context): Map<String, Boolean> {
-        val result = HashMap<String, Boolean>()
-        try {
-            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            prefs.all.forEach { (k, v) ->
-                if (k.startsWith(KEY_CARD_PREFIX) && v is Boolean) {
-                    val cardId = k.removePrefix(KEY_CARD_PREFIX)
-                    if (cardId.isNotBlank()) {
-                        result[cardId] = v
-                    }
-                }
-            }
-        } catch (err: Throwable) {
-            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
-            LauncherLogger.w(TAG, "Failed to read notification UI prefs", err)
+    private fun readExpandedMapFromDisk(appCtx: Context): Map<String, Boolean> {
+        return synchronized(fileLock) {
+            val file = File(appCtx.filesDir, FILE_NAME)
+            if (!file.exists() || file.length() > 512L * 1024L) return@synchronized emptyMap()
+            runCatching {
+                LauncherJson.decodeFromString>(file.readText(Charsets.UTF_8))
+                    .filterKeys { it.isNotBlank() }
+            }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to read notification_ui_state.json", err)
+            }.getOrDefault(emptyMap())
         }
-        return result
+    }
+
+    private fun writeExpandedMapToDisk(appCtx: Context, snapshot: Map<String, Boolean>) {
+        synchronized(fileLock) {
+            AtomicJsonFileStore.writeAtomicUtf8(
+                targetFile = File(appCtx.filesDir, FILE_NAME),
+                tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
+                payload = LauncherJson.encodeToString(snapshot)
+            )
+        }
     }
 
     fun preloadFromBackground(context: Context) {
-        if (loadedFromPrefs) return
+        if (loadedFromDisk) return
         val appCtx = context.applicationContext
-        val loaded = readPrefsMap(appCtx)
+        val loaded = readExpandedMapFromDisk(appCtx)
         SharedMainHandler.post {
-            if (loadedFromPrefs) return@post
-            loadedFromPrefs = true
+            if (loadedFromDisk) return@post
+            loadedFromDisk = true
+            var hadPendingEdits = false
+            if (cardExpandedMap.isNotEmpty()) hadPendingEdits = true
             loaded.forEach { (cardId, expanded) ->
                 if (cardId !in cardExpandedMap) {
                     cardExpandedMap[cardId] = expanded
                 }
             }
+            if (hadPendingEdits) {
+                persistWriter.enqueue(appCtx to LinkedHashMap(cardExpandedMap), debounceMs = 200L)
+            }
         }
     }
 
     private fun triggerAsyncPreloadIfNeeded(context: Context) {
-        if (loadedFromPrefs) return
+        if (loadedFromDisk) return
         if (preloadStarted.compareAndSet(false, true)) {
             val appCtx = context.applicationContext
             AtomicJsonFileStore.ioScope.launch {
@@ -95,20 +112,11 @@ object NotificationUiRuntimeStore {
 
     fun setCardExpanded(context: Context, cardId: String, expanded: Boolean) {
         triggerAsyncPreloadIfNeeded(context)
+        val appCtx = context.applicationContext
         runOnMain {
             cardExpandedMap[cardId] = expanded
-        }
-        val appCtx = context.applicationContext
-        prefsIoQueue.execute {
-            try {
-                appCtx
-                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean("$KEY_CARD_PREFIX$cardId", expanded)
-                    .apply()
-            } catch (err: Throwable) {
-                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
-                LauncherLogger.w(TAG, "Failed to persist expanded state for $cardId", err)
+            if (loadedFromDisk) {
+                persistWriter.enqueue(appCtx to LinkedHashMap(cardExpandedMap), debounceMs = 250L)
             }
         }
     }
@@ -119,27 +127,13 @@ object NotificationUiRuntimeStore {
     }
 
     fun pruneOrphanedCardStates(context: Context, activeCardIds: Set<String>) {
-        if (!loadedFromPrefs) return
+        if (!loadedFromDisk) return
+        val appCtx = context.applicationContext
         runOnMain {
             val orphanKeys = cardExpandedMap.keys.filterNot { keyBelongsToAnyCard(it, activeCardIds) }
-            orphanKeys.forEach { cardExpandedMap.remove(it) }
-        }
-        val appCtx = context.applicationContext
-        prefsIoQueue.execute {
-            try {
-                val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val stalePrefKeys = prefs.all.keys.filter { k ->
-                    k.startsWith(KEY_CARD_PREFIX) &&
-                        !keyBelongsToAnyCard(k.removePrefix(KEY_CARD_PREFIX), activeCardIds)
-                }
-                if (stalePrefKeys.isNotEmpty()) {
-                    prefs.edit().apply {
-                        stalePrefKeys.forEach { remove(it) }
-                    }.apply()
-                }
-            } catch (err: Throwable) {
-                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
-                LauncherLogger.w(TAG, "Failed to prune orphaned card prefs", err)
+            if (orphanKeys.isNotEmpty()) {
+                orphanKeys.forEach { cardExpandedMap.remove(it) }
+                persistWriter.enqueue(appCtx to LinkedHashMap(cardExpandedMap), debounceMs = 250L)
             }
         }
     }

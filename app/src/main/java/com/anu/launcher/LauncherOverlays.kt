@@ -232,7 +232,7 @@ private fun LauncherAppMenuOverlay(
 ) {
     val context = LocalContext.current
     val dispatch = LocalLauncherDispatch.current
-    val launcherState = stateHolder.state
+    val launcherState = stateHolder.stateWithUsage
     val isLongPressHeld = remember(ui) {
         androidx.compose.runtime.derivedStateOf {
             ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
@@ -384,7 +384,7 @@ private fun LauncherFolderMenuOverlay(
     notifiedAppKeys: List<String>,
     callbacks: LauncherActivityCallbacks
 ) {
-    val launcherState = stateHolder.state
+    val launcherState = stateHolder.stateWithUsage
     val isLongPressHeld = remember(ui) {
         androidx.compose.runtime.derivedStateOf {
             ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
@@ -555,7 +555,7 @@ private fun LauncherContactMenuOverlay(
     currentPageIndex: Int,
     callbacks: LauncherActivityCallbacks
 ) {
-    val launcherState = stateHolder.state
+    val launcherState = stateHolder.stateWithUsage
     val isLongPressHeld = remember(ui) {
         androidx.compose.runtime.derivedStateOf {
             ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
@@ -745,7 +745,7 @@ private fun LauncherShortcutMenuOverlay(
 ) {
     val context = LocalContext.current
     val dispatch = LocalLauncherDispatch.current
-    val launcherState = stateHolder.state
+    val launcherState = stateHolder.stateWithUsage
     val isLongPressHeld = remember(ui) {
         androidx.compose.runtime.derivedStateOf {
             ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true

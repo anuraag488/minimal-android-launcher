@@ -109,7 +109,7 @@ internal fun LauncherFolderManagementDialogsHost(
     val folderSettingsDialog = ui.findDialog<LauncherDialog.FolderSettings>()
     val renameFolderDialog = ui.findDialog<LauncherDialog.RenameFolder>()
     val context = LocalContext.current
-    val launcherState = stateHolder.state
+    val launcherState = stateHolder.stateWithUsage
     val notifiedAppKeys = LocalNotifiedAppKeys.current
 
     if (homeAddPickerOpen) {
@@ -409,7 +409,7 @@ internal fun LauncherItemPickerDialogsHost(
     val actionPickerDialog = ui.findDialog<LauncherDialog.LauncherActionPicker>()
     val contactPickerDialog = ui.findDialog<LauncherDialog.ContactPicker>()
     val context = LocalContext.current
-    val launcherState = stateHolder.state
+    val launcherState = stateHolder.stateWithUsage
 
     widgetPickerDialog?.destination?.let { dest ->
         val pickerTitle = when (dest) {

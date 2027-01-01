@@ -185,168 +185,200 @@ internal class LauncherActivityCallbacks(
 @Stable
 internal class LauncherUiState {
     val layout = LauncherLayoutRegistry()
+    val catalog = LauncherAppCatalogState()
+    val drawer = LauncherDrawerSessionState()
+    val drag = LauncherGestureDragState()
+    val overlays = LauncherOverlayNavigationState(layout)
+    val feeds = LauncherLiveFeedsAndPickersState()
 
-    var allApps by mutableStateOf<List<AppInfo>>(emptyList())
-    var deviceProfiles by mutableStateOf<List<DeviceProfileInfo>>(emptyList())
-    var profileRefreshTick by mutableIntStateOf(0)
-    var refreshTrigger by mutableIntStateOf(0)
-    var widgetPackageRefreshEpoch by mutableIntStateOf(0)
-    val widgetPackageEpochs = mutableStateMapOf<String, Int>()
+    var allApps: List<AppInfo>
+        get() = catalog.allApps
+        set(value) { catalog.allApps = value }
+    var deviceProfiles: List<DeviceProfileInfo>
+        get() = catalog.deviceProfiles
+        set(value) { catalog.deviceProfiles = value }
+    var profileRefreshTick: Int
+        get() = catalog.profileRefreshTick
+        set(value) { catalog.profileRefreshTick = value }
+    var refreshTrigger: Int
+        get() = catalog.refreshTrigger
+        set(value) { catalog.refreshTrigger = value }
+    var widgetPackageRefreshEpoch: Int
+        get() = catalog.widgetPackageRefreshEpoch
+        set(value) { catalog.widgetPackageRefreshEpoch = value }
+    val widgetPackageEpochs get() = catalog.widgetPackageEpochs
 
-    var isDrawerOpen by mutableStateOf(false)
-    var drawerAutoFocusSearch by mutableStateOf(false)
-    var drawerSearchQuery by mutableStateOf("")
-    var drawerAzFilterLetter by mutableStateOf<String?>(null)
-    var drawerFilterMode by mutableStateOf(DrawerFilterMode.ALL)
-    var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
-    var resizingWidgetId by mutableStateOf<String?>(null)
-    var isResizeModeActive by mutableStateOf(false)
+    var isDrawerOpen: Boolean
+        get() = drawer.isDrawerOpen
+        set(value) { drawer.isDrawerOpen = value }
+    var drawerAutoFocusSearch: Boolean
+        get() = drawer.drawerAutoFocusSearch
+        set(value) { drawer.drawerAutoFocusSearch = value }
+    var drawerSearchQuery: String
+        get() = drawer.drawerSearchQuery
+        set(value) { drawer.drawerSearchQuery = value }
+    var drawerAzFilterLetter: String?
+        get() = drawer.drawerAzFilterLetter
+        set(value) { drawer.drawerAzFilterLetter = value }
+    var drawerFilterMode: DrawerFilterMode
+        get() = drawer.drawerFilterMode
+        set(value) { drawer.drawerFilterMode = value }
+    var activeWidgetAzPadOverlay: ActiveAzPadOverlayState?
+        get() = drawer.activeWidgetAzPadOverlay
+        set(value) { drawer.activeWidgetAzPadOverlay = value }
 
-    var activeContextMenu by mutableStateOf<ContextMenuTarget?>(null)
+    var resizingWidgetId: String?
+        get() = drag.resizingWidgetId
+        set(value) { drag.resizingWidgetId = value }
+    var isResizeModeActive: Boolean
+        get() = drag.isResizeModeActive
+        set(value) { drag.isResizeModeActive = value }
+    var activeDrag: ActiveDrag?
+        get() = drag.activeDrag
+        set(value) { drag.activeDrag = value }
+    var rootSize: IntSize
+        get() = drag.rootSize
+        set(value) { drag.rootSize = value }
+
+    var activeContextMenu: ContextMenuTarget?
+        get() = overlays.activeContextMenu
+        set(value) { overlays.activeContextMenu = value }
     val activeAppMenuTarget: AppMenuTarget?
-        get() = (activeContextMenu as? ContextMenuTarget.App)?.target
-
-    var activeDialogs by mutableStateOf<List<LauncherDialog>>(emptyList())
-
-    var activeDrag by mutableStateOf<ActiveDrag?>(null)
-    var rootSize by mutableStateOf(IntSize.Zero)
-
-    var isPagesOverviewOpen by mutableStateOf(false)
-    var activePopupWidgetShortcutId by mutableStateOf<String?>(null)
-    var pickerAutoSelectToken by mutableStateOf<Pair<Int, String>?>(null)
-
-    fun emitPickerAutoSelect(token: String) {
-        val nextTick = (pickerAutoSelectToken?.first ?: 0) + 1
-        pickerAutoSelectToken = nextTick to token
-    }
-
-    fun openDialog(dialog: LauncherDialog) {
-        val filtered = activeDialogs.filterNot { it::class == dialog::class }
-        activeDialogs = filtered + dialog
-    }
-
-    inline fun <reified T : LauncherDialog> closeDialog() {
-        if (activeDialogs.any { it is T }) {
-            activeDialogs = activeDialogs.filterNot { it is T }
-        }
-    }
-
-    inline fun <reified T : LauncherDialog> findDialog(): T? =
-        activeDialogs.lastOrNull { it is T } as? T
-
-    inline fun <reified T : LauncherDialog> hasDialog(): Boolean =
-        activeDialogs.any { it is T }
-
-    fun openWeatherCalendarSectionSettings() {
-        openDialog(LauncherDialog.WeatherCalendarSectionSettings)
-    }
-
-    fun openNotificationsSectionSettings() {
-        openDialog(LauncherDialog.NotificationsSectionSettings)
-    }
-
-    var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
+        get() = overlays.activeAppMenuTarget
+    var activeDialogs: List<LauncherDialog>
+        get() = overlays.activeDialogs
+        set(value) { overlays.activeDialogs = value }
+    var isPagesOverviewOpen: Boolean
+        get() = overlays.isPagesOverviewOpen
+        set(value) { overlays.isPagesOverviewOpen = value }
+    var activePopupWidgetShortcutId: String?
+        get() = overlays.activePopupWidgetShortcutId
+        set(value) { overlays.activePopupWidgetShortcutId = value }
+    var pickerAutoSelectToken: Pair<Int, String>?
+        get() = overlays.pickerAutoSelectToken
+        set(value) { overlays.pickerAutoSelectToken = value }
+    var openFolderStack: List<FolderContextTarget>
+        get() = overlays.openFolderStack
+        set(value) { overlays.openFolderStack = value }
     var openFolderTarget: FolderContextTarget?
-        get() = openFolderStack.lastOrNull()
-        set(value) {
-            openFolderStack = if (value == null) emptyList() else listOf(value)
-        }
-    var pendingReorderFolderId by mutableStateOf<String?>(null)
+        get() = overlays.openFolderTarget
+        set(value) { overlays.openFolderTarget = value }
+    var pendingReorderFolderId: String?
+        get() = overlays.pendingReorderFolderId
+        set(value) { overlays.pendingReorderFolderId = value }
 
-    fun pushNestedFolder(childFolderId: String) {
-        val current = openFolderStack.lastOrNull() ?: return
-        if (openFolderStack.any { it.folderId == childFolderId }) return
-        openFolderStack = openFolderStack + FolderContextTarget(
-            folderId = childFolderId,
-            location = current.location,
-            anchorRect = current.anchorRect,
-            parentFolderId = current.folderId,
-            touchPosition = layout.lastTouchRootPos ?: current.touchPosition
-        )
-    }
+    fun emitPickerAutoSelect(token: String) = overlays.emitPickerAutoSelect(token)
+    fun openDialog(dialog: LauncherDialog) = overlays.openDialog(dialog)
+    inline fun <reified T : LauncherDialog> closeDialog() = overlays.closeDialog<T>()
+    inline fun <reified T : LauncherDialog> findDialog(): T? = overlays.findDialog<T>()
+    inline fun <reified T : LauncherDialog> hasDialog(): Boolean = overlays.hasDialog<T>()
+    fun openWeatherCalendarSectionSettings() = overlays.openDialog(LauncherDialog.WeatherCalendarSectionSettings)
+    fun openNotificationsSectionSettings() = overlays.openDialog(LauncherDialog.NotificationsSectionSettings)
+    fun pushNestedFolder(childFolderId: String) = overlays.pushNestedFolder(childFolderId)
+    fun popFolder() = overlays.popFolder()
 
-    fun popFolder() {
-        if (openFolderStack.size > 1) {
-            openFolderStack = openFolderStack.dropLast(1)
-        } else {
-            openFolderStack = emptyList()
-        }
-    }
+    var shortcutIcons: Map<String, ImageBitmap?>
+        get() = catalog.shortcutIcons
+        set(value) { catalog.shortcutIcons = value }
+    var cachedContactPhotos: Map<String, ImageBitmap?>
+        get() = catalog.cachedContactPhotos
+        set(value) { catalog.cachedContactPhotos = value }
+    var appShortcutSearchResults: List<AvailableAppShortcutItem>
+        get() = drawer.appShortcutSearchResults
+        set(value) { drawer.appShortcutSearchResults = value }
+    var contactSearchResults: List<ContactInfo>
+        get() = drawer.contactSearchResults
+        set(value) { drawer.contactSearchResults = value }
 
-    var shortcutIcons by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
-    var cachedContactPhotos by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
-    var appShortcutSearchResults by mutableStateOf<List<AvailableAppShortcutItem>>(emptyList())
-    var contactSearchResults by mutableStateOf<List<ContactInfo>>(emptyList())
+    var weatherRefreshTick: Int
+        get() = feeds.weatherRefreshTick
+        set(value) { feeds.weatherRefreshTick = value }
+    var lastHandledWeatherRefreshTick: Int
+        get() = feeds.lastHandledWeatherRefreshTick
+        set(value) { feeds.lastHandledWeatherRefreshTick = value }
+    var weatherScheduleTick: Int
+        get() = feeds.weatherScheduleTick
+        set(value) { feeds.weatherScheduleTick = value }
+    var weatherState: WeatherUiState
+        get() = feeds.weatherState
+        set(value) { feeds.weatherState = value }
+    var lastWeatherFetchKey: String
+        get() = feeds.lastWeatherFetchKey
+        set(value) { feeds.lastWeatherFetchKey = value }
+    var upcomingCalendarEvents: List<UpcomingCalendarEvent>
+        get() = feeds.upcomingCalendarEvents
+        set(value) { feeds.upcomingCalendarEvents = value }
 
-    var weatherRefreshTick by mutableIntStateOf(0)
-    var lastHandledWeatherRefreshTick: Int = 0
-    var weatherScheduleTick by mutableIntStateOf(0)
-    var weatherState by mutableStateOf<WeatherUiState>(WeatherUiState.Loading())
-    var lastWeatherFetchKey: String = ""
-    var upcomingCalendarEvents by mutableStateOf<List<UpcomingCalendarEvent>>(emptyList())
+    var appMenuShortcuts: List<AppShortcutItem>
+        get() = feeds.appMenuShortcuts
+        set(value) { feeds.appMenuShortcuts = value }
+    var appMenuCreateShortcuts: List<CreateShortcutActivityItem>
+        get() = feeds.appMenuCreateShortcuts
+        set(value) { feeds.appMenuCreateShortcuts = value }
+    var appMenuWidgets: List<WidgetProviderItem>
+        get() = feeds.appMenuWidgets
+        set(value) { feeds.appMenuWidgets = value }
+    var hasShortcutPermission: Boolean
+        get() = feeds.hasShortcutPermission
+        set(value) { feeds.hasShortcutPermission = value }
 
-    var appMenuShortcuts by mutableStateOf<List<AppShortcutItem>>(emptyList())
-    var appMenuCreateShortcuts by mutableStateOf<List<CreateShortcutActivityItem>>(emptyList())
-    var appMenuWidgets by mutableStateOf<List<WidgetProviderItem>>(emptyList())
-    var hasShortcutPermission by mutableStateOf(false)
+    var availableWidgets: List<WidgetProviderItem>
+        get() = feeds.availableWidgets
+        set(value) { feeds.availableWidgets = value }
+    var isLoadingWidgets: Boolean
+        get() = feeds.isLoadingWidgets
+        set(value) { feeds.isLoadingWidgets = value }
 
-    var availableWidgets by mutableStateOf<List<WidgetProviderItem>>(emptyList())
-    var isLoadingWidgets by mutableStateOf(false)
+    var availableAppShortcuts: List<AvailableAppShortcutItem>
+        get() = feeds.availableAppShortcuts
+        set(value) { feeds.availableAppShortcuts = value }
+    var availableCreateShortcuts: List<CreateShortcutActivityItem>
+        get() = feeds.availableCreateShortcuts
+        set(value) { feeds.availableCreateShortcuts = value }
+    var isLoadingShortcuts: Boolean
+        get() = feeds.isLoadingShortcuts
+        set(value) { feeds.isLoadingShortcuts = value }
+    var shortcutPickerHasHostPerm: Boolean
+        get() = feeds.shortcutPickerHasHostPerm
+        set(value) { feeds.shortcutPickerHasHostPerm = value }
 
-    var availableAppShortcuts by mutableStateOf<List<AvailableAppShortcutItem>>(emptyList())
-    var availableCreateShortcuts by mutableStateOf<List<CreateShortcutActivityItem>>(emptyList())
-    var isLoadingShortcuts by mutableStateOf(false)
-    var shortcutPickerHasHostPerm by mutableStateOf(false)
+    var availableContacts: List<ContactInfo>
+        get() = feeds.availableContacts
+        set(value) { feeds.availableContacts = value }
+    var isLoadingContacts: Boolean
+        get() = feeds.isLoadingContacts
+        set(value) { feeds.isLoadingContacts = value }
 
-    var availableContacts by mutableStateOf<List<ContactInfo>>(emptyList())
-    var isLoadingContacts by mutableStateOf(false)
-
-    fun dismissImmediateOverlays() {
-        activeContextMenu = null
-    }
+    fun dismissImmediateOverlays() = overlays.dismissImmediateOverlays()
 
     val hasGlassBackdropOverlay: Boolean by derivedStateOf {
-        isDrawerOpen ||
-            openFolderTarget != null ||
-            activeWidgetAzPadOverlay != null ||
-            isPagesOverviewOpen ||
-            activePopupWidgetShortcutId != null ||
-            activeDialogs.isNotEmpty()
+        drawer.isDrawerOpen ||
+            overlays.openFolderTarget != null ||
+            drawer.activeWidgetAzPadOverlay != null ||
+            overlays.isPagesOverviewOpen ||
+            overlays.activePopupWidgetShortcutId != null ||
+            overlays.activeDialogs.isNotEmpty()
     }
 
     fun shouldBlurHomeBackdrop(blurBehindFolder: Boolean, blurBehindAppDrawer: Boolean): Boolean =
-        (blurBehindAppDrawer && isDrawerOpen) ||
-            (blurBehindFolder && openFolderTarget != null) ||
-            isPagesOverviewOpen ||
-            activePopupWidgetShortcutId != null ||
-            activeDialogs.isNotEmpty()
+        (blurBehindAppDrawer && drawer.isDrawerOpen) ||
+            (blurBehindFolder && overlays.openFolderTarget != null) ||
+            overlays.isPagesOverviewOpen ||
+            overlays.activePopupWidgetShortcutId != null ||
+            overlays.activeDialogs.isNotEmpty()
 
     fun hasAnyModalOverlayOpen(): Boolean =
         hasGlassBackdropOverlay ||
-            activeDrag != null ||
-            resizingWidgetId != null ||
-            isResizeModeActive ||
-            activeContextMenu != null ||
-            pendingReorderFolderId != null
+            drag.activeDrag != null ||
+            drag.resizingWidgetId != null ||
+            drag.isResizeModeActive ||
+            overlays.activeContextMenu != null ||
+            overlays.pendingReorderFolderId != null
 
     fun dismissAllModalOverlays() {
-        activeDrag = null
-        dismissImmediateOverlays()
-        openFolderTarget = null
-        isPagesOverviewOpen = false
-        activePopupWidgetShortcutId = null
-        resizingWidgetId = null
-        isResizeModeActive = false
-        activeWidgetAzPadOverlay = null
-        pendingReorderFolderId = null
-        activeDialogs = emptyList()
-        if (isDrawerOpen) {
-            isDrawerOpen = false
-            drawerAutoFocusSearch = false
-            drawerSearchQuery = ""
-            drawerAzFilterLetter = null
-            drawerFilterMode = DrawerFilterMode.ALL
-        }
+        drag.clear()
+        overlays.dismissAll()
+        drawer.closeAndReset()
     }
 
     fun showImmediateLongPressOverlay(

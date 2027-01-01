@@ -93,7 +93,7 @@ internal fun handleLauncherDragEnd(
 
     ui.dismissImmediateOverlays()
 
-    val liveState = stateHolder.state
+    val liveState = stateHolder.stateWithUsage
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (liveState.pages.size - 1).coerceAtLeast(0))
     val rawGridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex]
     val zoomedGridBounds = transformGridBoundsForDragZoom(
@@ -176,7 +176,7 @@ internal fun handleLauncherDragEnd(
         ui = ui,
         context = context,
         stateHolder = stateHolder,
-        liveState = stateHolder.state,
+        liveState = stateHolder.stateWithUsage,
         appsByKey = appsByKey,
         drag = drag,
         payload = effectivePayload,

@@ -159,7 +159,7 @@ internal fun rememberBuiltinWidgetBridge(
     callbacks: LauncherActivityCallbacks
 ): BuiltinWidgetBridge {
     val widgetBridgeSlice = stateHolder.builtinWidgetBridgeSlice
-    val nonUsageState = stateHolder.nonUsageStateSlice
+    val nonUsageState = stateHolder.state
     val latestOnLaunchApp by rememberUpdatedState(onLaunchApp)
     val latestOnExecutePinnedShortcut by rememberUpdatedState(onExecutePinnedShortcut)
     val latestOnOpenContact by rememberUpdatedState(onOpenContact)
@@ -178,7 +178,7 @@ internal fun rememberBuiltinWidgetBridge(
     ) {
         BuiltinWidgetBridge(
             launcherState = nonUsageState,
-            liveStateProvider = { stateHolder.state },
+            liveStateProvider = { stateHolder.stateWithUsage },
             allApps = ui.allApps,
             appsByKey = appsByKey,
             appIconByPackage = appIconByPackage,
@@ -235,7 +235,7 @@ internal fun rememberBuiltinWidgetBridge(
                                 homeItemId = null,
                                 folderId = userFolderId,
                                 isInDrawer = userFolderId == null && inDrawer,
-                                isFrequentOnly = folderId == null && !inDrawer && live.hasActiveUsage(UsageKeys.forContact(tile.contact.lookupKey)),
+                                isFrequentOnly = folderId == null && !inDrawer && stateHolder.hasActiveUsage(UsageKeys.forContact(tile.contact.lookupKey)),
                                 anchorRect = anchor
                             )
                         )

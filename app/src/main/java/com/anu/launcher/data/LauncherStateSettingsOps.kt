@@ -315,16 +315,16 @@ fun LauncherStateHolder.toggleFolderWidgetPadding(folderId: String, folderWidget
 
 fun LauncherStateHolder.recordAppLaunch(appKey: String, nowMillis: Long = System.currentTimeMillis()) {
     if (appKey.isBlank()) return
-    update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        current.copy(usageStats = incrementUsageStat(current.usageStats, appKey, nowMillis))
+    updateUsageStats(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+        incrementUsageStat(current, appKey, nowMillis)
     }
 }
 
 fun LauncherStateHolder.recordShortcutLaunch(shortcutId: String, nowMillis: Long = System.currentTimeMillis()) {
     if (shortcutId.isBlank() || shortcutId !in state.pinnedShortcuts) return
     val usageKey = UsageKeys.forShortcut(shortcutId)
-    update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        current.copy(usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis))
+    updateUsageStats(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+        incrementUsageStat(current, usageKey, nowMillis)
     }
 }
 
@@ -341,21 +341,23 @@ fun LauncherStateHolder.recordAppShortcutLaunch(
         }
         val targetId = existing?.id ?: shortcut.id
         resolvedId = targetId
-        val nextShortcuts = if (existing != null) {
-            current.pinnedShortcuts + (
-                existing.id to existing.copy(
-                    label = shortcut.label,
-                    iconBase64 = shortcut.iconBase64 ?: existing.iconBase64
-                )
+        val nextEntry = if (existing != null) {
+            existing.copy(
+                label = shortcut.label,
+                iconBase64 = shortcut.iconBase64 ?: existing.iconBase64
             )
         } else {
-            current.pinnedShortcuts + (shortcut.id to shortcut)
+            shortcut
         }
-        val usageKey = UsageKeys.forShortcut(targetId)
-        current.copy(
-            pinnedShortcuts = nextShortcuts,
-            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis)
-        )
+        if (existing != null && nextEntry == existing) {
+            current
+        } else {
+            current.copy(pinnedShortcuts = current.pinnedShortcuts + (targetId to nextEntry))
+        }
+    }
+    val usageKey = UsageKeys.forShortcut(resolvedId)
+    updateUsageStats(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+        incrementUsageStat(current, usageKey, nowMillis)
     }
     return resolvedId
 }
@@ -366,19 +368,21 @@ fun LauncherStateHolder.recordContactInteraction(
 ) {
     if (contact.lookupKey.isBlank()) return
     val usageKey = UsageKeys.forContact(contact.lookupKey)
-    update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        current.copy(
-            cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
-            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis)
-        )
+    if (state.cachedContacts[contact.lookupKey] != contact) {
+        update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+            current.copy(cachedContacts = current.cachedContacts + (contact.lookupKey to contact))
+        }
+    }
+    updateUsageStats(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+        incrementUsageStat(current, usageKey, nowMillis)
     }
 }
 
 fun LauncherStateHolder.recordFolderOpen(folderId: String, nowMillis: Long = System.currentTimeMillis()) {
     if (folderId.isBlank() || SmartFolders.isSmartFolder(folderId) || folderId !in state.folders) return
     val usageKey = UsageKeys.forFolder(folderId)
-    update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        current.copy(usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis))
+    updateUsageStats(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+        incrementUsageStat(current, usageKey, nowMillis)
     }
 }
 
@@ -422,24 +426,24 @@ private fun clearUsageMapPreservingRecentLaunches(
 fun LauncherStateHolder.removeFromFrequent(usageKey: String) {
     if (usageKey.isBlank()) return
     val nowMillis = System.currentTimeMillis()
-    update { current ->
-        current.copy(usageStats = resetUsageMapEntry(current.usageStats, usageKey, nowMillis))
+    updateUsageStats { current ->
+        resetUsageMapEntry(current, usageKey, nowMillis)
     }
 }
 
 fun LauncherStateHolder.resetItemUsage(usageKey: String?) {
     val cleanUsageKey = usageKey?.takeIf { it.isNotBlank() } ?: return
     val nowMillis = System.currentTimeMillis()
-    update { current ->
-        if (cleanUsageKey !in current.usageStats) return@update current
-        current.copy(usageStats = resetUsageMapEntry(current.usageStats, cleanUsageKey, nowMillis))
+    updateUsageStats { current ->
+        if (cleanUsageKey !in current) return@updateUsageStats current
+        resetUsageMapEntry(current, cleanUsageKey, nowMillis)
     }
 }
 
 fun LauncherStateHolder.clearUsageHistory() {
     val nowMillis = System.currentTimeMillis()
-    update { current ->
-        current.copy(usageStats = clearUsageMapPreservingRecentLaunches(current.usageStats, nowMillis))
+    updateUsageStats { current ->
+        clearUsageMapPreservingRecentLaunches(current, nowMillis)
     }
 }
 

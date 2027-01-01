@@ -79,7 +79,7 @@ object AtomicJsonFileStore {
  * Latest-wins coalesced coroutine disk writer on [Dispatchers.IO].
  * Supports optional debouncing and synchronous flush without maintaining dedicated OS threads.
  */
-internal class CoalescingDiskWriter<T : Any>(
+class CoalescingDiskWriter<T : Any>(
     private val scope: CoroutineScope = AtomicJsonFileStore.ioScope,
     private val onWrite: (T) -> Unit,
     private val onError: (Throwable) -> Unit = {}

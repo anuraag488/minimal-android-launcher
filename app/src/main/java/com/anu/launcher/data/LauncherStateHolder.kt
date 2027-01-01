@@ -1,36 +1,40 @@
 package com.anu.launcher.data
-import com.anu.launcher.core.LauncherLogger
 
 import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.GestureSettings
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.HomeScreenPlacedItems
+import com.anu.launcher.model.IconStyleSettings
 import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.LauncherFolder
-import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
-import com.anu.launcher.model.GestureSettings
-import com.anu.launcher.model.IconStyleSettings
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.LauncherThemeConfig
+import com.anu.launcher.model.LayoutSpacingConfig
+import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SystemBarSettings
 import com.anu.launcher.model.gestureSettings
 import com.anu.launcher.model.iconStyleSettings
 import com.anu.launcher.model.systemBarSettings
 import com.anu.launcher.model.themeConfig
-import com.anu.launcher.model.PinnedShortcut
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
 
 data class RestoreSummary(
     val pageCount: Int,
@@ -51,16 +55,50 @@ class LauncherStateHolder(
         val transform: (LauncherState) -> LauncherState
     )
 
+    private data class PendingPreLoadUsageUpdate(
+        val debounceSaveMs: Long,
+        val transform: (Map<String, ItemUsageStats>) -> Map<String, ItemUsageStats>
+    )
+
     private val preLoadUpdatesLock = Any()
     private val pendingPreLoadUpdates = ArrayList<PendingPreLoadUpdate>()
+    private val pendingPreLoadUsageUpdates = ArrayList<PendingPreLoadUsageUpdate>()
     private var initialLoadJob: Job? = null
     private val initialLoadReady = CompletableDeferred<Unit>()
+
+    // Thread-safe mirrors for background services (e.g. NotificationListenerService)
+    private val loadedStateRef = AtomicReference<LauncherState?>(null)
+    private val _stateFlow = MutableStateFlow(LauncherState())
+    val stateFlow: StateFlow<LauncherState> = _stateFlow.asStateFlow()
+
+    private val _usageStatsFlow = MutableStateFlow>(emptyMap())
+    val usageStatsFlow: StateFlow> = _usageStatsFlow.asStateFlow()
 
     var isStateLoaded by mutableStateOf(!loadAsync)
         private set
 
-    var state by mutableStateOf(if (loadAsync) LauncherState() else storage.load())
+    /**
+     * Core layout & settings state (always excludes usageStats so telemetry writes
+     * never copy LauncherState or invalidate layout/settings slices).
+     */
+    var state by mutableStateOf(LauncherState())
         private set
+
+    /**
+     * Independently observed app/shortcut/contact/folder usage telemetry.
+     */
+    var usageStats by mutableStateOf>(emptyMap())
+        private set
+
+    /**
+     * Combined view only for usage-aware consumers (drawer catalog, smart folders,
+     * Items widget in frecency/recent mode, and context menus).
+     */
+    val stateWithUsage: LauncherState by derivedStateOf {
+        val current = state
+        val stats = usageStats
+        if (stats.isEmpty()) current else current.copy(usageStats = stats)
+    }
 
     val themeSlice: LauncherThemeConfig by derivedStateOf { state.settings.themeConfig }
     val notificationConfigSlice: NotificationConfigSlice by derivedStateOf { state.toNotificationConfigSlice() }
@@ -73,6 +111,7 @@ class LauncherStateHolder(
     val appLockSlice: AppLockSlice by derivedStateOf { state.toAppLockSlice() }
     val contactDefaultsSlice: ContactDefaultsSlice by derivedStateOf { state.toContactDefaultsSlice() }
     val gestureSettingsSlice: GestureSettings by derivedStateOf { state.settings.gestureSettings }
+
     private class HomePlacedInputs(
         val pages: List<HomePage>,
         val folders: Map<String, LauncherFolder>
@@ -99,16 +138,10 @@ class LauncherStateHolder(
     }
     val azPadSettingsSlice: AzPadSettingsSlice by derivedStateOf { state.toAzPadSettingsSlice() }
     val pagesSlice: List<HomePage> by derivedStateOf { state.pages }
-    val usageStatsSlice: Map<String, ItemUsageStats> by derivedStateOf { state.usageStats }
-    val nonUsageStateSlice: LauncherState by derivedStateOf {
-        val current = state
-        if (current.usageStats.isEmpty()) current else current.copy(usageStats = emptyMap())
-    }
+    val usageStatsSlice: Map<String, ItemUsageStats> get() = usageStats
     val rootChromeSlice: LauncherRootChromeSlice by derivedStateOf { state.toRootChromeSlice() }
     val notificationUiSlice: NotificationUiSlice by derivedStateOf { state.toNotificationUiSlice() }
     val dockAzPadSlice: DockAzPadSlice by derivedStateOf { state.toDockAzPadSlice() }
-
-
 
     @Volatile
     private var deferLayoutSaves: Boolean = false
@@ -125,37 +158,63 @@ class LauncherStateHolder(
         }
     )
 
-    private val telemetryWriter = CoalescingDiskWriter<LauncherState>(
-        onWrite = { snapshot ->
-            storage.saveTelemetry(snapshot)
+    private val telemetryWriter = CoalescingDiskWriter>(
+        onWrite = { stats ->
+            storage.saveTelemetry(stats)
         },
         onError = { err ->
             LauncherLogger.e("LauncherStateHolder", "Async telemetry save failed", err)
         }
     )
 
+    private fun publishLayoutState(nextLayout: LauncherState) {
+        val clean = if (nextLayout.usageStats.isEmpty()) nextLayout else nextLayout.copy(usageStats = emptyMap())
+        state = clean
+        loadedStateRef.set(clean)
+        _stateFlow.value = clean
+    }
+
+    private fun publishUsageStats(nextStats: Map<String, ItemUsageStats>) {
+        usageStats = nextStats
+        _usageStatsFlow.value = nextStats
+    }
+
+    /**
+     * Lock-free, thread-safe read of the latest loaded layout/settings state for
+     * background services without touching Compose SnapshotState off the main thread.
+     */
+    fun loadedStateOrNull(): LauncherState? = loadedStateRef.get()
+
+    fun hasActiveUsage(usageKey: String): Boolean =
+        usageStats[usageKey]?.isActiveUsage == true
+
     init {
         if (loadAsync) {
             initialLoadJob = AtomicJsonFileStore.ioScope.launch {
-                val loaded = storage.load()
+                val (loadedLayout, loadedTelemetry) = storage.loadLayoutAndTelemetry()
                 withContext(Dispatchers.Main.immediate) {
                     if (!isActive) return@withContext
-                    val queued = synchronized(preLoadUpdatesLock) {
+                    val (queuedLayout, queuedUsage) = synchronized(preLoadUpdatesLock) {
                         if (isStateLoaded) return@withContext
-                        state = loaded
-                        LauncherLogger.mirrorDebugToLogcat = loaded.settings.enableDebugLogging
+                        publishLayoutState(loadedLayout)
+                        publishUsageStats(loadedTelemetry)
+                        LauncherLogger.mirrorDebugToLogcat = loadedLayout.settings.enableDebugLogging
                         isStateLoaded = true
-                        if (pendingPreLoadUpdates.isEmpty()) {
-                            emptyList()
-                        } else {
-                            pendingPreLoadUpdates.toList().also { pendingPreLoadUpdates.clear() }
-                        }
+                        val lq = if (pendingPreLoadUpdates.isEmpty()) emptyList() else pendingPreLoadUpdates.toList().also { pendingPreLoadUpdates.clear() }
+                        val uq = if (pendingPreLoadUsageUpdates.isEmpty()) emptyList() else pendingPreLoadUsageUpdates.toList().also { pendingPreLoadUsageUpdates.clear() }
+                        lq to uq
                     }
                     initialLoadReady.complete(Unit)
-                    onInitialStateLoaded?.invoke(loaded)
-                    queued.forEach { op ->
+                    onInitialStateLoaded?.invoke(loadedLayout)
+                    queuedLayout.forEach { op ->
                         update(
                             pruneEmptyPages = op.pruneEmptyPages,
+                            debounceSaveMs = op.debounceSaveMs,
+                            transform = op.transform
+                        )
+                    }
+                    queuedUsage.forEach { op ->
+                        updateUsageStats(
                             debounceSaveMs = op.debounceSaveMs,
                             transform = op.transform
                         )
@@ -163,9 +222,12 @@ class LauncherStateHolder(
                 }
             }
         } else {
-            LauncherLogger.mirrorDebugToLogcat = state.settings.enableDebugLogging
+            val (loadedLayout, loadedTelemetry) = storage.loadLayoutAndTelemetry()
+            publishLayoutState(loadedLayout)
+            publishUsageStats(loadedTelemetry)
+            LauncherLogger.mirrorDebugToLogcat = loadedLayout.settings.enableDebugLogging
             initialLoadReady.complete(Unit)
-            onInitialStateLoaded?.invoke(state)
+            onInitialStateLoaded?.invoke(loadedLayout)
         }
     }
 
@@ -177,14 +239,13 @@ class LauncherStateHolder(
                 if (!currentCoroutineContext().isActive) throw err
             }
         }
-        return withContext(Dispatchers.Main.immediate) { state }
+        return withContext(Dispatchers.Main.immediate) {
+            val current = state
+            val stats = usageStats
+            if (stats.isEmpty()) current else current.copy(usageStats = stats)
+        }
     }
 
-    /**
-     * Suspends layout JSON disk writes while interactive Home editing (resizing, moving,
-     * nudging, or slider adjustments) is in progress. When turned off, writes a single
-     * consolidated JSON snapshot if any layout edit occurred during the session.
-     */
     fun setDeferLayoutSaves(defer: Boolean) {
         if (deferLayoutSaves == defer) return
         deferLayoutSaves = defer
@@ -194,22 +255,12 @@ class LauncherStateHolder(
         }
     }
 
-    private fun enqueueSave(
-        nextState: LauncherState,
-        debounceMs: Long = 0L,
-        saveLayout: Boolean = true,
-        saveTelemetry: Boolean = true
-    ) {
-        if (saveLayout) {
-            if (deferLayoutSaves) {
-                hasDeferredLayoutSave = true
-            } else {
-                hasDeferredLayoutSave = false
-                diskWriter.enqueue(nextState, debounceMs = debounceMs)
-            }
-        }
-        if (saveTelemetry) {
-            telemetryWriter.enqueue(nextState, debounceMs = debounceMs)
+    private fun enqueueLayoutSave(nextLayout: LauncherState, debounceMs: Long = 0L) {
+        if (deferLayoutSaves) {
+            hasDeferredLayoutSave = true
+        } else {
+            hasDeferredLayoutSave = false
+            diskWriter.enqueue(nextLayout, debounceMs = debounceMs)
         }
     }
 
@@ -221,6 +272,27 @@ class LauncherStateHolder(
         }
         diskWriter.flush(awaitCompletion = awaitCompletion)
         telemetryWriter.flush(awaitCompletion = awaitCompletion)
+    }
+
+    internal fun updateUsageStats(
+        debounceSaveMs: Long = 0L,
+        transform: (Map<String, ItemUsageStats>) -> Map<String, ItemUsageStats>
+    ) {
+        if (!isStateLoaded) {
+            synchronized(preLoadUpdatesLock) {
+                if (!isStateLoaded) {
+                    pendingPreLoadUsageUpdates.add(
+                        PendingPreLoadUsageUpdate(debounceSaveMs = debounceSaveMs, transform = transform)
+                    )
+                    return
+                }
+            }
+        }
+        val previous = usageStats
+        val next = transform(previous)
+        if (next === previous || next == previous) return
+        publishUsageStats(next)
+        telemetryWriter.enqueue(next, debounceMs = debounceSaveMs)
     }
 
     fun updateSettings(
@@ -253,29 +325,31 @@ class LauncherStateHolder(
                 }
             }
         }
-        val previousState = state
-        val transformed = transform(previousState)
+        val previousLayout = state
+        val previousUsage = usageStats
+        val previousCombined = if (previousUsage.isEmpty()) previousLayout else previousLayout.copy(usageStats = previousUsage)
+        val transformed = transform(previousCombined)
         val referencesUnchanged =
-            transformed.pages === previousState.pages &&
-                transformed.folders === previousState.folders &&
-                transformed.drawerFolderIds === previousState.drawerFolderIds &&
-                transformed.drawerShortcutIds === previousState.drawerShortcutIds &&
-                transformed.drawerContactLookupKeys === previousState.drawerContactLookupKeys &&
-                transformed.pinnedDrawerItemOrder === previousState.pinnedDrawerItemOrder &&
-                transformed.hiddenDrawerItemKeys === previousState.hiddenDrawerItemKeys &&
-                transformed.pinnedShortcuts === previousState.pinnedShortcuts &&
-                transformed.cachedContacts === previousState.cachedContacts &&
-                transformed.settings.dockTokens === previousState.settings.dockTokens &&
-                transformed.usageStats === previousState.usageStats &&
-                transformed.settings.doubleTapHomeAction == previousState.settings.doubleTapHomeAction &&
-                transformed.settings.doubleTapHomeTarget == previousState.settings.doubleTapHomeTarget &&
-                transformed.settings.swipeUpHomeAction == previousState.settings.swipeUpHomeAction &&
-                transformed.settings.swipeUpHomeTarget == previousState.settings.swipeUpHomeTarget &&
-                transformed.settings.swipeDownHomeAction == previousState.settings.swipeDownHomeAction &&
-                transformed.settings.swipeDownHomeTarget == previousState.settings.swipeDownHomeTarget
+            transformed.pages === previousCombined.pages &&
+                transformed.folders === previousCombined.folders &&
+                transformed.drawerFolderIds === previousCombined.drawerFolderIds &&
+                transformed.drawerShortcutIds === previousCombined.drawerShortcutIds &&
+                transformed.drawerContactLookupKeys === previousCombined.drawerContactLookupKeys &&
+                transformed.pinnedDrawerItemOrder === previousCombined.pinnedDrawerItemOrder &&
+                transformed.hiddenDrawerItemKeys === previousCombined.hiddenDrawerItemKeys &&
+                transformed.pinnedShortcuts === previousCombined.pinnedShortcuts &&
+                transformed.cachedContacts === previousCombined.cachedContacts &&
+                transformed.settings.dockTokens === previousCombined.settings.dockTokens &&
+                transformed.usageStats === previousCombined.usageStats &&
+                transformed.settings.doubleTapHomeAction == previousCombined.settings.doubleTapHomeAction &&
+                transformed.settings.doubleTapHomeTarget == previousCombined.settings.doubleTapHomeTarget &&
+                transformed.settings.swipeUpHomeAction == previousCombined.settings.swipeUpHomeAction &&
+                transformed.settings.swipeUpHomeTarget == previousCombined.settings.swipeUpHomeTarget &&
+                transformed.settings.swipeDownHomeAction == previousCombined.settings.swipeDownHomeAction &&
+                transformed.settings.swipeDownHomeTarget == previousCombined.settings.swipeDownHomeTarget
         var next = if (referencesUnchanged) transformed else pruneOrphanPinnedShortcuts(transformed)
-        if (previousState.pinnedShortcuts.isNotEmpty()) {
-            previousState.pinnedShortcuts.forEach { (scId, sc) ->
+        if (previousLayout.pinnedShortcuts.isNotEmpty()) {
+            previousLayout.pinnedShortcuts.forEach { (scId, sc) ->
                 if (scId !in next.pinnedShortcuts && sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                     safeDeleteWidgetId(sc.popupWidgetId)
                 }
@@ -284,7 +358,7 @@ class LauncherStateHolder(
         if (next.pinnedShortcuts.size < transformed.pinnedShortcuts.size) {
             transformed.pinnedShortcuts.forEach { (scId, sc) ->
                 if (
-                    scId !in previousState.pinnedShortcuts &&
+                    scId !in previousLayout.pinnedShortcuts &&
                     scId !in next.pinnedShortcuts &&
                     sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
                 ) {
@@ -295,35 +369,20 @@ class LauncherStateHolder(
         if (pruneEmptyPages && next.settings.autoRemoveEmptyPages) {
             next = pruneEmptyPagesFromState(next)
         }
-        if (next === previousState || next == previousState) {
-            return
+        val nextUsage = next.usageStats
+        val nextLayout = if (nextUsage.isEmpty()) next else next.copy(usageStats = emptyMap())
+
+        val telemetryChanged = nextUsage !== previousUsage && nextUsage != previousUsage
+        val layoutChanged = nextLayout !== previousLayout && nextLayout != previousLayout
+
+        if (layoutChanged) {
+            publishLayoutState(nextLayout)
+            enqueueLayoutSave(nextLayout, debounceMs = debounceSaveMs)
         }
-        val telemetryChanged =
-            next.usageStats !== previousState.usageStats && next.usageStats != previousState.usageStats
-        val layoutChanged = !telemetryChanged ||
-            next.folders !== previousState.folders ||
-            next.drawerFolderIds !== previousState.drawerFolderIds ||
-            next.drawerShortcutIds !== previousState.drawerShortcutIds ||
-            next.drawerContactLookupKeys !== previousState.drawerContactLookupKeys ||
-            next.pinnedDrawerItemOrder !== previousState.pinnedDrawerItemOrder ||
-            next.hiddenDrawerItemKeys !== previousState.hiddenDrawerItemKeys ||
-            next.lockedAppKeys !== previousState.lockedAppKeys ||
-            next.pages !== previousState.pages ||
-            next.primaryPageIndex != previousState.primaryPageIndex ||
-            next.settings !== previousState.settings ||
-            next.pinnedShortcuts !== previousState.pinnedShortcuts ||
-            next.cachedContacts !== previousState.cachedContacts ||
-            next.contactDefaultActions !== previousState.contactDefaultActions ||
-            next.rememberedAppLabels !== previousState.rememberedAppLabels ||
-            next.notificationRules !== previousState.notificationRules ||
-            next.savedThemePresets !== previousState.savedThemePresets
-        state = next
-        enqueueSave(
-            nextState = next,
-            debounceMs = debounceSaveMs,
-            saveLayout = layoutChanged,
-            saveTelemetry = telemetryChanged
-        )
+        if (telemetryChanged) {
+            publishUsageStats(nextUsage)
+            telemetryWriter.enqueue(nextUsage, debounceMs = debounceSaveMs)
+        }
     }
 
     fun pruneEmptyPagesIfEnabled() {
@@ -353,15 +412,18 @@ class LauncherStateHolder(
         }
     }
 
-    // -----------------------------------------------------------------------
-    // Backup & Restore (keeps unbound widgets as tap-to-restore placeholders if provider is installed)
-    // -----------------------------------------------------------------------
-
     fun exportBackupJsonSnapshot(
         snapshot: LauncherState,
         resolveProvider: (Int) -> String?,
         includeApiKeys: Boolean = false
-    ): String = storage.exportBackupJson(snapshot, resolveProvider, includeApiKeys = includeApiKeys)
+    ): String {
+        val withUsage = if (snapshot.usageStats.isNotEmpty() || usageStats.isEmpty()) {
+            snapshot
+        } else {
+            snapshot.copy(usageStats = usageStats)
+        }
+        return storage.exportBackupJson(withUsage, resolveProvider, includeApiKeys = includeApiKeys)
+    }
 
     internal fun prepareBackupRestore(
         rawJson: String,
@@ -385,20 +447,25 @@ class LauncherStateHolder(
         initialLoadJob = null
         synchronized(preLoadUpdatesLock) {
             pendingPreLoadUpdates.clear()
+            pendingPreLoadUsageUpdates.clear()
             isStateLoaded = true
         }
         initialLoadReady.complete(Unit)
         prepared.widgetIdsToDelete.forEach { safeDeleteWidgetId(it) }
-        state = prepared.cleanedState
-        LauncherLogger.mirrorDebugToLogcat = prepared.cleanedState.settings.enableDebugLogging
-        enqueueSave(prepared.cleanedState)
+        val restoredUsage = prepared.cleanedState.usageStats
+        val restoredLayout = if (restoredUsage.isEmpty()) {
+            prepared.cleanedState
+        } else {
+            prepared.cleanedState.copy(usageStats = emptyMap())
+        }
+        publishLayoutState(restoredLayout)
+        publishUsageStats(restoredUsage)
+        LauncherLogger.mirrorDebugToLogcat = restoredLayout.settings.enableDebugLogging
+        enqueueLayoutSave(restoredLayout)
+        telemetryWriter.enqueue(restoredUsage)
         flushPendingSave()
         return prepared.summary
     }
-
-    // -----------------------------------------------------------------------
-    // Settings & Configurable Grid Size
-    // -----------------------------------------------------------------------
 
     fun updateClampedInt(
         value: Int,
@@ -458,7 +525,4 @@ class LauncherStateHolder(
         internal const val USAGE_SAVE_DEBOUNCE_MS = 3_000L
         internal const val SLIDER_SAVE_DEBOUNCE_MS = 300L
     }
-
 }
-
-

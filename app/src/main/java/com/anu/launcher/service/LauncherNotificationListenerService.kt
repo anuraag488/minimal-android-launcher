@@ -18,7 +18,7 @@ import android.service.notification.StatusBarNotification
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.core.LauncherLogger
-import com.anu.launcher.data.LauncherStateRegistry
+import com.anu.launcher.LauncherContainer
 import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.data.needsNotificationMonitoring
 import com.anu.launcher.data.NotificationHistoryStore
@@ -396,7 +396,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             try {
                 if (!NotificationHub.rulesLoaded) {
                     try {
-                        val savedState = LauncherStateRegistry.loadedStateOrNull()
+                        val savedState = LauncherContainer.from(applicationContext).loadedStateOrNull()
                             ?: LauncherStorage(applicationContext).load()
                         NotificationHub.applyInitialConfigIfUnloaded(
                             initialRules = savedState.notificationRules,

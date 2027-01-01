@@ -138,7 +138,7 @@ internal fun LauncherHomeScreenHost(
     interactions: HomeScreenInteractionCallbacks
 ) {
     HomeScreen(
-        state = stateHolder.nonUsageStateSlice,
+        state = stateHolder.state,
         pagerState = pagerState,
         data = data,
         drag = drag,

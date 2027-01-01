@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -27,8 +28,9 @@ data class SnoozedNotificationEntry(
 )
 
 object NotificationSnoozeStore {
-    private const val PREFS_NAME = "notification_snooze_queue_store"
-    private const val KEY_ENTRIES_JSON = "entries_json"
+    private const val FILE_NAME = "notification_snooze.json"
+    private const val TEMP_FILE_NAME = "notification_snooze.json.tmp"
+    private val fileLock = Any()
 
     private const val TAG = "SnoozedNotificationStore"
 
@@ -117,13 +119,13 @@ object NotificationSnoozeStore {
     }
 
     private fun parseEntriesFromPrefs(appCtx: Context): Pair<List<SnoozedNotificationEntry>, Boolean> {
-        val raw = runCatching {
-            appCtx
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_ENTRIES_JSON, null)
-        }.onFailure { err ->
-            LauncherLogger.w(TAG, "Failed to read snoozed notifications prefs", err)
-        }.getOrNull() ?: return emptyList<SnoozedNotificationEntry>() to false
+        val raw = synchronized(fileLock) {
+            val file = File(appCtx.filesDir, FILE_NAME)
+            if (!file.exists() || file.length() > 2L * 1024L * 1024L) return@synchronized null
+            runCatching { file.readText(Charsets.UTF_8) }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to read notification_snooze.json", err)
+            }.getOrNull()
+        } ?: return emptyList<SnoozedNotificationEntry>() to false
         val now = System.currentTimeMillis()
         return runCatching {
             val decoded = LauncherJson.decodeFromString<List<SnoozedNotificationEntry>>(raw)
@@ -197,14 +199,17 @@ object NotificationSnoozeStore {
     }
 
     private fun writeSnapshotToPrefs(appCtx: Context, snapshot: List<SnoozedNotificationEntry>) {
-        try {
-            appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_ENTRIES_JSON, LauncherJson.encodeToString(snapshot))
-                .apply()
-        } catch (err: Throwable) {
-            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
-            LauncherLogger.w(TAG, "Failed to persist snoozed notifications", err)
+        synchronized(fileLock) {
+            try {
+                AtomicJsonFileStore.writeAtomicUtf8(
+                    targetFile = File(appCtx.filesDir, FILE_NAME),
+                    tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
+                    payload = LauncherJson.encodeToString(snapshot)
+                )
+            } catch (err: Throwable) {
+                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
+                LauncherLogger.w(TAG, "Failed to persist snoozed notifications", err)
+            }
         }
     }
 

@@ -22,6 +22,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import java.io.File
 import java.util.Locale
 import kotlin.coroutines.resume
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,6 +67,14 @@ private data class NominatimPlaceDto(
     val address: NominatimAddressDto? = null
 )
 
+@Serializable
+private data class CachedLocationPayload(
+    val latitude: Double,
+    val longitude: Double,
+    val displayName: String,
+    val savedAtMillis: Long
+)
+
 internal data class ResolvedCoordinates(
     val latitude: Double,
     val longitude: Double,
@@ -79,11 +89,9 @@ internal data class ResolvedCoordinates(
 internal object WeatherGeocoder {
 
     private const val LAST_KNOWN_MAX_AGE_MS = 5L * 60L * 1000L // 5 min
-    private const val LOCATION_PREFS_NAME = "weather_location_cache"
-    private const val KEY_LAST_LAT_BITS = "last_lat_bits"
-    private const val KEY_LAST_LON_BITS = "last_lon_bits"
-    private const val KEY_LAST_NAME = "last_name"
-    private const val KEY_LAST_SAVED_AT = "last_saved_at"
+    private const val LOCATION_CACHE_FILE = "weather_location_cache.json"
+    private const val LOCATION_CACHE_TEMP = "weather_location_cache.json.tmp"
+    private val locationCacheLock = Any()
     private const val CACHED_LOCATION_MAX_AGE_MS = 14L * 24L * 60L * 60L * 1000L // 14 days
     private const val GEOCODE_USER_AGENT = "MinimalLauncher/3.0 (https://github.com/anuraag488/minimal-android-launcher)"
     private const val NOMINATIM_MIN_INTERVAL_MS = 1_100L
@@ -185,43 +193,48 @@ internal object WeatherGeocoder {
         displayName: String
     ) {
         if (!latitude.isFinite() || !longitude.isFinite()) return
-        runQuietly {
-            context.applicationContext
-                .getSharedPreferences(LOCATION_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putLong(KEY_LAST_LAT_BITS, latitude.toBits())
-                .putLong(KEY_LAST_LON_BITS, longitude.toBits())
-                .putString(KEY_LAST_NAME, displayName)
-                .putLong(KEY_LAST_SAVED_AT, System.currentTimeMillis())
-                .apply()
+        val filesDir = context.applicationContext.filesDir
+        synchronized(locationCacheLock) {
+            runQuietly {
+                val payload = CachedLocationPayload(
+                    latitude = latitude,
+                    longitude = longitude,
+                    displayName = displayName,
+                    savedAtMillis = System.currentTimeMillis()
+                )
+                AtomicJsonFileStore.writeAtomicUtf8(
+                    targetFile = File(filesDir, LOCATION_CACHE_FILE),
+                    tempFile = File(filesDir, LOCATION_CACHE_TEMP),
+                    payload = LauncherJson.encodeToString(payload)
+                )
+            }
         }
     }
 
     private fun loadLastResolvedLocation(context: Context): ResolvedCoordinates? {
-        return runCatching {
-            val prefs = context.applicationContext
-                .getSharedPreferences(LOCATION_PREFS_NAME, Context.MODE_PRIVATE)
-            if (!prefs.contains(KEY_LAST_LAT_BITS) || !prefs.contains(KEY_LAST_LON_BITS)) {
-                return@runCatching null
-            }
-            val savedAt = prefs.getLong(KEY_LAST_SAVED_AT, 0L)
-            val ageMs = System.currentTimeMillis() - savedAt
-            if (savedAt <= 0L || ageMs !in 0L..CACHED_LOCATION_MAX_AGE_MS) {
-                return@runCatching null
-            }
-            val lat = Double.fromBits(prefs.getLong(KEY_LAST_LAT_BITS, 0L))
-            val lon = Double.fromBits(prefs.getLong(KEY_LAST_LON_BITS, 0L))
-            if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
-                return@runCatching null
-            }
-            val name = prefs.getString(KEY_LAST_NAME, null)?.takeIf { it.isNotBlank() } ?: "Local Weather"
-            ResolvedCoordinates(
-                latitude = lat,
-                longitude = lon,
-                displayName = name,
-                isCachedFallback = true
-            )
-        }.getOrNull()
+        val file = File(context.applicationContext.filesDir, LOCATION_CACHE_FILE)
+        val payload = synchronized(locationCacheLock) {
+            if (!file.exists() || file.length() > 64L * 1024L) return@synchronized null
+            runCatching {
+                LauncherJson.decodeFromString<CachedLocationPayload>(file.readText(Charsets.UTF_8))
+            }.getOrNull()
+        } ?: return null
+        val ageMs = System.currentTimeMillis() - payload.savedAtMillis
+        if (payload.savedAtMillis <= 0L || ageMs !in 0L..CACHED_LOCATION_MAX_AGE_MS) {
+            return null
+        }
+        if (!payload.latitude.isFinite() || !payload.longitude.isFinite() ||
+            payload.latitude !in -90.0..90.0 || payload.longitude !in -180.0..180.0
+        ) {
+            return null
+        }
+        val name = payload.displayName.takeIf { it.isNotBlank() } ?: "Local Weather"
+        return ResolvedCoordinates(
+            latitude = payload.latitude,
+            longitude = payload.longitude,
+            displayName = name,
+            isCachedFallback = true
+        )
     }
 
     @SuppressLint("MissingPermission")

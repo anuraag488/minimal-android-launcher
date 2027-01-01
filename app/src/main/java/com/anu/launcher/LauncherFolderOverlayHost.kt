@@ -53,7 +53,7 @@ internal fun LauncherFolderOverlayHost(
     onEndDrag: (Boolean) -> Unit
 ) {
     val dispatch = LocalLauncherDispatch.current
-    val launcherState = stateHolder.state
+    val launcherState = stateHolder.stateWithUsage
     target.let { target ->
         val effectiveKeys = if (target.folderId == SmartFolders.OTHER_APPS_ID) {
             SmartFolders.personalAndCloneAppKeys(appsByKey)
