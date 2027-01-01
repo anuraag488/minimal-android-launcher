@@ -2,7 +2,7 @@ package com.anu.launcher.feature.themeeditor
 import com.anu.launcher.core.ui.ActionMenuRow
 import com.anu.launcher.core.ui.CollapsibleSettingsSection
 import com.anu.launcher.core.ui.ExpressiveConnectedButtonGroup
-import com.anu.launcher.core.ui.BoundSettingSliderRow
+import com.anu.launcher.feature.settings.BoundSettingSliderRow
 import com.anu.launcher.core.ui.SettingSliderRow
 import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.core.ui.rememberLauncherIconShape
@@ -42,7 +42,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.resetThemeAndSurfacesToDefaults
 import com.anu.launcher.data.updateModeSurfaceOpacityPercent
@@ -575,34 +575,13 @@ internal fun ThemeAndSystemBarsSettingsSection(
             }
         }
 
-        val isCustomThemeAndSurfaces = settings.themeMode != themeDefaults.themeMode ||
-            settings.transparentSurfaces != themeDefaults.transparentSurfaces ||
-            settings.useAmoledInDarkMode != themeDefaults.useAmoledInDarkMode ||
-            settings.themeAccent != themeDefaults.themeAccent ||
-            settings.themeSchemeStyle != themeDefaults.themeSchemeStyle ||
-            settings.customAccentColorArgb != themeDefaults.customAccentColorArgb ||
-            settings.wallpaperSwatchIndex != themeDefaults.wallpaperSwatchIndex ||
-            settings.themeContrast != themeDefaults.themeContrast ||
-            settings.themeSurfaceTint != themeDefaults.themeSurfaceTint ||
-            settings.themeMotionStyle != themeDefaults.themeMotionStyle ||
-            settings.transitionDurationMs != themeDefaults.transitionDurationMs ||
-            settings.themeFontStyle != themeDefaults.themeFontStyle ||
-            settings.themeTextScalePercent != themeDefaults.themeTextScalePercent ||
-            settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
-            settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||
+        val isCustomThemeAndSurfaces =
+            settings.toThemePresetConfig().copy(iconLabelSizeSp = themeDefaults.iconLabelSizeSp) != themeDefaults.toThemePresetConfig() ||
             settings.blurBehindFolder != themeDefaults.blurBehindFolder ||
             settings.blurBehindAppDrawer != themeDefaults.blurBehindAppDrawer ||
-            settings.cardCornerRadiusDp != themeDefaults.cardCornerRadiusDp ||
-            settings.showWidgetBorders != themeDefaults.showWidgetBorders ||
-            settings.widgetBlurEnabled != themeDefaults.widgetBlurEnabled ||
-            settings.widgetBlurRadiusDp != themeDefaults.widgetBlurRadiusDp ||
-            settings.widgetBlurVibrancyPercent != themeDefaults.widgetBlurVibrancyPercent ||
-            settings.widgetBlurGrainEnabled != themeDefaults.widgetBlurGrainEnabled ||
             settings.transparentStatusBar != themeDefaults.transparentStatusBar ||
             settings.transparentNavigationBar != themeDefaults.transparentNavigationBar ||
-            !settings.surfaceColorOverrides.isEmpty ||
-            !settings.lightThemeAdjustments.isEmpty ||
-            !settings.darkThemeAdjustments.isEmpty
+            !settings.surfaceColorOverrides.isEmpty
 
         Spacer(modifier = Modifier.height(8.dp))
         ActionMenuRow(

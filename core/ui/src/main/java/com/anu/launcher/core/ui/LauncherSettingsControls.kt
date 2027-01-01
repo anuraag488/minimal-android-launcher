@@ -65,14 +65,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.IconShapeOption
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -83,7 +82,7 @@ import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun CollapsibleSettingsSection(
+fun CollapsibleSettingsSection(
     iconRes: Int,
     title: String,
     summary: String,
@@ -172,7 +171,7 @@ internal fun CollapsibleSettingsSection(
 }
 
 @Composable
-internal fun LauncherSwitch(
+fun LauncherSwitch(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier
@@ -206,7 +205,7 @@ internal fun LauncherSwitch(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun <T> ExpressiveConnectedButtonGroup(
+fun <T> ExpressiveConnectedButtonGroup(
     options: List<T>,
     selected: T,
     labelOf: (T) -> String,
@@ -264,7 +263,7 @@ internal fun <T> ExpressiveConnectedButtonGroup(
 }
 
 @Composable
-internal fun ExpressiveOptionChip(
+fun ExpressiveOptionChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -324,7 +323,7 @@ internal fun ExpressiveOptionChip(
 }
 
 @Composable
-internal fun <T> SettingsSegmentedOptionRow(
+fun <T> SettingsSegmentedOptionRow(
     options: List<T>,
     selected: T,
     labelOf: (T) -> String,
@@ -425,7 +424,7 @@ private fun RepeatableStepperIconButton(
 }
 
 @Composable
-internal fun SettingsFilterChip(
+fun SettingsFilterChip(
     label: String,
     iconRes: Int,
     selected: Boolean,
@@ -490,7 +489,7 @@ internal fun SettingsFilterChip(
 }
 
 @Composable
-internal fun GridStepperRow(
+fun GridStepperRow(
     title: String,
     value: Int,
     min: Int,
@@ -548,7 +547,7 @@ internal fun GridStepperRow(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun SettingSliderRow(
+fun SettingSliderRow(
     title: String,
     subtitle: String,
     value: Int,
@@ -637,7 +636,7 @@ internal fun SettingSliderRow(
 }
 
 @Composable
-internal fun SettingToggleRow(
+fun SettingToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -677,7 +676,7 @@ internal fun SettingToggleRow(
 }
 
 @Composable
-internal fun IconShapePickerGrid(
+fun IconShapePickerGrid(
     selectedShape: IconShapeOption,
     onSelectShape: (IconShapeOption) -> Unit
 ) {
@@ -755,7 +754,7 @@ internal fun IconShapePickerGrid(
     }
 }
 
-internal fun formatHomeGestureLabel(
+fun formatHomeGestureLabel(
     action: HomeGestureAction,
     target: String,
     appsByKey: Map<String, AppInfo>,
@@ -774,7 +773,7 @@ internal fun formatHomeGestureLabel(
 }
 
 @Composable
-internal fun GestureActionPickerSection(
+fun GestureActionPickerSection(
     title: String,
     subtitle: String,
     selectedAction: HomeGestureAction,
@@ -926,7 +925,7 @@ internal fun GestureActionPickerSection(
 }
 
 @Composable
-internal fun NotificationSwipeActionRow(
+fun NotificationSwipeActionRow(
     selected: NotificationSwipeAction,
     onSelect: (NotificationSwipeAction) -> Unit
 ) {
@@ -940,44 +939,8 @@ internal fun NotificationSwipeActionRow(
     )
 }
 
-/**
- * Slider bound directly to [LauncherStateHolder] with automatic bounds clamping/sanitizing
- * and optional save debouncing, eliminating one-line setter methods on [LauncherStateHolder].
- */
 @Composable
-internal fun BoundSettingSliderRow(
-    stateHolder: LauncherStateHolder,
-    title: String,
-    subtitle: String? = null,
-    value: Int,
-    min: Int,
-    max: Int,
-    step: Int = 1,
-    valueSuffix: String = "",
-    debounce: Boolean = true,
-    sanitize: ((Int) -> Int)? = null,
-    onAfterChange: ((Int) -> Unit)? = null,
-    apply: LauncherSettings.(Int) -> LauncherSettings
-) {
-    val debounceMs = if (debounce) LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS else 0L
-    SettingSliderRow(
-        title = title,
-        subtitle = subtitle.orEmpty(),
-        value = value,
-        min = min,
-        max = max,
-        step = step,
-        valueSuffix = valueSuffix,
-        onValueChange = { next ->
-            val resolved = sanitize?.invoke(next) ?: next.coerceIn(min, max)
-            stateHolder.updateSettings(debounceSaveMs = debounceMs) { apply(resolved) }
-            onAfterChange?.invoke(resolved)
-        }
-    )
-}
-
-@Composable
-internal fun <T> SettingsChoiceChipRow(
+fun <T> SettingsChoiceChipRow(
     options: List<T>,
     selected: T,
     labelOf: (T) -> String,
@@ -1023,7 +986,7 @@ internal fun <T> SettingsChoiceChipRow(
 }
 
 @Composable
-internal fun SettingsStatusBanner(
+fun SettingsStatusBanner(
     iconRes: Int,
     text: String,
     isWarning: Boolean,
@@ -1062,7 +1025,7 @@ internal fun SettingsStatusBanner(
 }
 
 @Composable
-internal fun <T> SettingsSearchPickerDialog(
+fun <T> SettingsSearchPickerDialog(
     title: String,
     searchPlaceholder: String,
     items: List<T>,
@@ -1126,10 +1089,10 @@ internal fun <T> SettingsSearchPickerDialog(
     }
 }
 
-internal val DefaultLauncherSettings = LauncherSettings()
+val DefaultLauncherSettings = LauncherSettings()
 
 @Composable
-internal fun SettingsGroupSubheader(
+fun SettingsGroupSubheader(
     title: String,
     addTopDivider: Boolean = true
 ) {

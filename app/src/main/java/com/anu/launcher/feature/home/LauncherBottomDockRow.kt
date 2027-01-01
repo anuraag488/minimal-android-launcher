@@ -48,7 +48,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.SmartFolders

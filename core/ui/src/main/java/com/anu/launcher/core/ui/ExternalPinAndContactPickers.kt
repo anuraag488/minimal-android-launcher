@@ -31,14 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import android.content.Context
 import androidx.compose.ui.platform.LocalContext
-import com.anu.launcher.data.ContactsRepository
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.IconShapeOption
@@ -204,6 +204,11 @@ fun ContactPickerDialog(
     hasContactsPermission: Boolean,
     isLoading: Boolean,
     iconShape: IconShapeOption,
+    matchContactRank: (ContactInfo, query: String, digitsQuery: String) -> Int = { contact, q, _ ->
+        if (contact.displayName.contains(q, ignoreCase = true)) 0 else -1
+    },
+    getCachedContactPhoto: (Context, String, IconShapeOption) -> ImageBitmap? = { _, _, _ -> null },
+    loadContactPhoto: suspend (Context, ContactInfo, IconShapeOption) -> ImageBitmap? = { _, _, _ -> null },
     onDismiss: () -> Unit,
     onRequestPermission: () -> Unit,
     onCreateNewContact: () -> Unit,
@@ -221,7 +226,7 @@ fun ContactPickerDialog(
             val digitsQuery = q.filter { it.isDigit() }
             contacts
                 .mapNotNull { contact ->
-                    val rank = ContactsRepository.matchRank(contact.toCachedContact(), q, digitsQuery)
+                    val rank = matchContactRank(contact, q, digitsQuery)
                     if (rank >= 0) rank to contact else null
                 }
                 .sortedWith(compareBy<Pair<Int, ContactInfo>> { it.first }.thenBy { it.second.displayName.lowercase() })
@@ -312,20 +317,13 @@ fun ContactPickerDialog(
                                     var rowPhoto by remember(contact.lookupKey, contact.photoUri, iconShape) {
                                         mutableStateOf(
                                             contact.photo ?: contact.photoUri?.let { uri ->
-                                                ContactsRepository.getCachedPickerPhoto(rowContext, uri, iconShape)
+                                                getCachedContactPhoto(rowContext, uri, iconShape)
                                             }
                                         )
                                     }
                                     LaunchedEffect(contact.lookupKey, contact.contactId, contact.photoUri, contact.primaryPhone, iconShape) {
                                         if (rowPhoto == null) {
-                                            rowPhoto = ContactsRepository.loadSingleContactPhoto(
-                                                context = rowContext,
-                                                photoUri = contact.photoUri.orEmpty(),
-                                                iconShape = iconShape,
-                                                contactId = contact.contactId,
-                                                lookupKey = contact.lookupKey,
-                                                primaryPhone = contact.primaryPhone
-                                            )
+                                            rowPhoto = loadContactPhoto(rowContext, contact, iconShape)
                                         }
                                     }
                                     Row(

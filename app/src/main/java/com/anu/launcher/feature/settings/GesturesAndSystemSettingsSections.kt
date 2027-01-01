@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.resetGesturesToDefaults
 import com.anu.launcher.data.setAppLockTimeoutSeconds

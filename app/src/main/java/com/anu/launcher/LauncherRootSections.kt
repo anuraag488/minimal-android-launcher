@@ -4,12 +4,6 @@ import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -23,7 +17,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -89,26 +82,28 @@ internal fun openDrawerContactContextMenu(
 
 @Composable
 internal fun LauncherAppDrawerOverlayHost(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
-    appsByKey: Map<String, AppInfo>,
-    hasContactsPermission: Boolean,
-    resumeTick: Int,
+    rootCtx: LauncherRootContext,
+    rootActions: LauncherRootActions,
     isDraggingOverHomeGlobal: Boolean,
     isDraggingDrawerAppInDrawerGlobal: Boolean,
     draggedDrawerAppKey: String?,
     draggedDrawerShortcutId: String?,
     draggedDrawerContactLookupKey: String?,
     hoverTarget: HoverTarget?,
-    isEditLocked: Boolean,
-    resolveDragThresholdPx: (DragPayload) -> Float,
-    requestBackupLayout: () -> Unit,
-    launchOrPreviewApp: (AppInfo) -> Unit,
-    executePinnedShortcut: (PinnedShortcut) -> Unit,
-    onOpenContact: (CachedContact) -> Unit,
-    onEndDragAction: (Boolean) -> Unit,
-    callbacks: LauncherActivityCallbacks
+    isEditLocked: Boolean
 ) {
+    val ui = rootCtx.ui
+    val stateHolder = rootCtx.stateHolder
+    val appsByKey = rootCtx.appsByKey
+    val hasContactsPermission = rootCtx.hasContactsPermission
+    val resumeTick = rootCtx.resumeTick
+    val callbacks = rootCtx.callbacks
+    val resolveDragThresholdPx = rootActions.resolveDragThresholdPx
+    val requestBackupLayout = rootActions.requestBackupLayout
+    val launchOrPreviewApp = rootActions.launchOrPreviewApp
+    val executePinnedShortcut = rootActions.executePinnedShortcut
+    val onOpenContact = rootActions.onOpenContact
+    val onEndDragAction = rootActions.onEndDrag
     val launcherState = stateHolder.stateWithUsage
     val context = LocalContext.current
     val latestAppsByKey by rememberUpdatedState(appsByKey)
@@ -270,32 +265,6 @@ internal fun LauncherAppDrawerOverlayHost(
 }
 
 @Composable
-internal fun BoxScope.LauncherSystemBarScrims(
-    transparentStatusBar: Boolean,
-    transparentNavigationBar: Boolean
-) {
-    if (!transparentStatusBar) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .windowInsetsTopHeight(WindowInsets.statusBars)
-                .background(Color.Black)
-        )
-    }
-
-    if (!transparentNavigationBar) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                .background(Color.Black)
-        )
-    }
-}
-
-@Composable
 internal fun BoxScope.LauncherDragEdgeIndicator(
     dragEdgeDirection: Int,
     currentPageIndex: Int,
@@ -346,15 +315,16 @@ internal fun BoxScope.LauncherDragEdgeIndicator(
 
 @Composable
 internal fun LauncherPagesOverviewHost(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
+    rootCtx: LauncherRootContext,
     pagerState: PagerState,
-    scope: CoroutineScope,
-    currentPageIndex: Int,
-    appsByKey: Map<String, AppInfo>,
-    appIconByPackage: Map<String, ImageBitmap?>,
-    callbacks: LauncherActivityCallbacks
+    scope: CoroutineScope
 ) {
+        val ui = rootCtx.ui
+        val stateHolder = rootCtx.stateHolder
+        val currentPageIndex = rootCtx.currentPageIndex
+        val appsByKey = rootCtx.appsByKey
+        val appIconByPackage = rootCtx.appIconByPackage
+        val callbacks = rootCtx.callbacks
         val launcherState = stateHolder.stateWithUsage
         val transitions = LocalLauncherTransitions.current
         HomePagesOverviewOverlay(
@@ -413,13 +383,14 @@ internal fun LauncherPagesOverviewHost(
 
 @Composable
 internal fun LauncherPopupWidgetDialogHost(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
-    appWidgetHost: LauncherAppWidgetHost,
-    appWidgetManager: AppWidgetManager,
-    appsByKey: Map<String, AppInfo>,
-    callbacks: LauncherActivityCallbacks
+    rootCtx: LauncherRootContext
 ) {
+    val ui = rootCtx.ui
+    val stateHolder = rootCtx.stateHolder
+    val appWidgetHost = rootCtx.appWidgetHost
+    val appWidgetManager = rootCtx.appWidgetManager
+    val appsByKey = rootCtx.appsByKey
+    val callbacks = rootCtx.callbacks
     ui.activePopupWidgetShortcutId?.let { scId ->
         val popupSc = stateHolder.pinnedShortcutsSlice[scId]
         if (popupSc == null || !LauncherBuiltinShortcuts.isPopupWidget(popupSc)) {

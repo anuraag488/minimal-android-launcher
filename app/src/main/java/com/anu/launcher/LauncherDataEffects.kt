@@ -122,7 +122,7 @@ internal fun LauncherDataEffects(
 }
 
 @Composable
-private fun LauncherNotificationConfigSyncEffect(
+internal fun LauncherNotificationConfigSyncEffect(
     stateHolder: LauncherStateHolder
 ) {
     val notifConfig = stateHolder.notificationConfigSlice
@@ -155,8 +155,18 @@ private fun LauncherSystemBarAppearanceEffect(
         ui.isDrawerOpen -> !palette.isDark
         else -> palette.homeUsesDarkText
     }
-    LaunchedEffect(lightStatusBarIcons, lightNavBarIcons) {
-        callbacks.onUpdateSystemBarAppearance(lightStatusBarIcons, lightNavBarIcons)
+    LaunchedEffect(
+        lightStatusBarIcons,
+        lightNavBarIcons,
+        systemBarSlice.transparentStatusBar,
+        systemBarSlice.transparentNavigationBar
+    ) {
+        callbacks.onUpdateSystemBarAppearance(
+            lightStatusBarIcons,
+            lightNavBarIcons,
+            systemBarSlice.transparentStatusBar,
+            systemBarSlice.transparentNavigationBar
+        )
     }
 }
 

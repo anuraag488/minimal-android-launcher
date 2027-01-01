@@ -74,24 +74,20 @@ import com.anu.launcher.model.HomeItem
 
 @Composable
 internal fun LauncherInWindowOverlays(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
-    appWidgetHost: LauncherAppWidgetHost,
-    appWidgetManager: AppWidgetManager,
-    appsByKey: Map<String, AppInfo>,
-    appIconByPackage: Map<String, ImageBitmap?>,
-    resolveDragThresholdPx: (DragPayload) -> Float,
-    currentPageIndex: Int,
-    notifiedAppKeys: List<String>,
-    hasNotificationAccess: Boolean,
-    hasLockAccessibility: Boolean,
-    resumeTick: Int,
-    callbacks: LauncherActivityCallbacks,
-    onLaunchOrPreviewApp: (AppInfo) -> Unit,
-    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    onOpenContact: (CachedContact) -> Unit,
-    onEndDrag: (Boolean) -> Unit
+    rootCtx: LauncherRootContext,
+    rootActions: LauncherRootActions
 ) {
+    val ui = rootCtx.ui
+    val stateHolder = rootCtx.stateHolder
+    val appWidgetManager = rootCtx.appWidgetManager
+    val appsByKey = rootCtx.appsByKey
+    val appIconByPackage = rootCtx.appIconByPackage
+    val currentPageIndex = rootCtx.currentPageIndex
+    val notifiedAppKeys = rootCtx.notifiedAppKeys
+    val hasNotificationAccess = rootCtx.hasNotificationAccess
+    val hasLockAccessibility = rootCtx.hasLockAccessibility
+    val callbacks = rootCtx.callbacks
+    val onLaunchPinnedShortcut = rootActions.executePinnedShortcut
     val transitions = LocalLauncherTransitions.current
     val liveFolderTarget = ui.openFolderTarget
     val isDraggingOutOfFolder = remember(ui) {
@@ -124,22 +120,8 @@ internal fun LauncherInWindowOverlays(
         val target = liveFolderTarget ?: lastFolderHolder[0] ?: return@AnimatedVisibility
         LauncherFolderOverlayHost(
             target = target,
-            ui = ui,
-            stateHolder = stateHolder,
-            appWidgetHost = appWidgetHost,
-            appWidgetManager = appWidgetManager,
-            appsByKey = appsByKey,
-            appIconByPackage = appIconByPackage,
-            resolveDragThresholdPx = resolveDragThresholdPx,
-            currentPageIndex = currentPageIndex,
-            notifiedAppKeys = notifiedAppKeys,
-            hasNotificationAccess = hasNotificationAccess,
-            resumeTick = resumeTick,
-            callbacks = callbacks,
-            onLaunchOrPreviewApp = onLaunchOrPreviewApp,
-            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-            onOpenContact = onOpenContact,
-            onEndDrag = onEndDrag
+            rootCtx = rootCtx,
+            rootActions = rootActions
         )
     }
 

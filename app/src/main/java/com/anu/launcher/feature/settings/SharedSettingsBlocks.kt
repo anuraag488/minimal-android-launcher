@@ -1,6 +1,5 @@
 package com.anu.launcher.feature.settings
 import com.anu.launcher.core.ui.ActionMenuRow
-import com.anu.launcher.core.ui.BoundSettingSliderRow
 import com.anu.launcher.core.ui.GridStepperRow
 import com.anu.launcher.core.ui.NotificationSwipeActionRow
 import com.anu.launcher.core.ui.SettingSliderRow
@@ -38,7 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.CalendarWidgetConfig

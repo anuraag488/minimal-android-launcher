@@ -48,7 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.applyThemePresetConfig
 import com.anu.launcher.data.clearAllSurfaceColorOverrides

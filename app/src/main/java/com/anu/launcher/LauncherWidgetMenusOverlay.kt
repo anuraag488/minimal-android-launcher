@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.core.runQuietly
 
 import com.anu.launcher.model.FreeformConfig

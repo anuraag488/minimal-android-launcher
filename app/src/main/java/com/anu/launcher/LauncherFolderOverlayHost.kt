@@ -35,23 +35,25 @@ import androidx.compose.runtime.LaunchedEffect
 @Composable
 internal fun LauncherFolderOverlayHost(
     target: FolderContextTarget,
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
-    appWidgetHost: LauncherAppWidgetHost,
-    appWidgetManager: AppWidgetManager,
-    appsByKey: Map<String, AppInfo>,
-    appIconByPackage: Map<String, ImageBitmap?>,
-    resolveDragThresholdPx: (DragPayload) -> Float,
-    currentPageIndex: Int,
-    notifiedAppKeys: List<String>,
-    hasNotificationAccess: Boolean,
-    resumeTick: Int,
-    callbacks: LauncherActivityCallbacks,
-    onLaunchOrPreviewApp: (AppInfo) -> Unit,
-    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    onOpenContact: (CachedContact) -> Unit,
-    onEndDrag: (Boolean) -> Unit
+    rootCtx: LauncherRootContext,
+    rootActions: LauncherRootActions
 ) {
+    val ui = rootCtx.ui
+    val stateHolder = rootCtx.stateHolder
+    val appWidgetHost = rootCtx.appWidgetHost
+    val appWidgetManager = rootCtx.appWidgetManager
+    val appsByKey = rootCtx.appsByKey
+    val appIconByPackage = rootCtx.appIconByPackage
+    val currentPageIndex = rootCtx.currentPageIndex
+    val notifiedAppKeys = rootCtx.notifiedAppKeys
+    val hasNotificationAccess = rootCtx.hasNotificationAccess
+    val resumeTick = rootCtx.resumeTick
+    val callbacks = rootCtx.callbacks
+    val resolveDragThresholdPx = rootActions.resolveDragThresholdPx
+    val onLaunchOrPreviewApp = rootActions.launchOrPreviewApp
+    val onLaunchPinnedShortcut = rootActions.executePinnedShortcut
+    val onOpenContact = rootActions.onOpenContact
+    val onEndDrag = rootActions.onEndDrag
     val dispatch = LocalLauncherDispatch.current
     val launcherState = stateHolder.stateWithUsage
     target.let { target ->

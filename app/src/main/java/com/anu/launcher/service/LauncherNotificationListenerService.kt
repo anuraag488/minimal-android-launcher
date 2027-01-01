@@ -24,6 +24,7 @@ import com.anu.launcher.data.needsNotificationMonitoring
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.data.NotificationSnoozeStore
+import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -350,6 +351,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         clearIncrementalState()
         clearDisposableCaches()
         clearRuleFingerprints()
+        pendingOtpClearRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingOtpClearRunnable = null
+        NotificationUiRuntimeStore.clearEphemeralUiCaches()
         pendingCancelKeys.clear()
         lastLoggedSyncSummary = ""
         if (NotificationHub.activeService === this) {

@@ -57,6 +57,7 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.core.ui.IconLabelStyle
 import com.anu.launcher.core.ui.LocalIconLabelStyle
 import com.anu.launcher.feature.folder.LocalLauncherFolders
+import com.anu.launcher.core.ui.LocalIsHomeVisible
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 import com.anu.launcher.feature.home.WidgetRefreshState
@@ -478,6 +479,32 @@ internal fun LauncherRoot(
         callbacks = callbacks
     )
 
+    val rootContext = LauncherRootContext(
+        ui = ui,
+        stateHolder = stateHolder,
+        appWidgetHost = appWidgetHost,
+        appWidgetManager = appWidgetManager,
+        callbacks = callbacks,
+        appsByKey = appsByKey,
+        appIconByPackage = appIconByPackage,
+        currentPageIndex = currentPageIndex,
+        notifiedAppKeys = notifiedAppKeys,
+        resumeTick = resumeTick,
+        hasNotificationAccess = hasNotificationAccess,
+        hasLockAccessibility = hasLockAccessibility,
+        hasLocationPermission = hasLocationPermission,
+        hasContactsPermission = hasContactsPermission,
+        hasCallPhonePermission = hasCallPhonePermission
+    )
+    val rootActions = LauncherRootActions(
+        resolveDragThresholdPx = resolveDragThresholdPx,
+        requestBackupLayout = requestBackupLayout,
+        launchOrPreviewApp = launchOrPreviewApp,
+        executePinnedShortcut = executePinnedShortcut,
+        onOpenContact = handleContactTap,
+        onEndDrag = onEndDragAction
+    )
+
     CompositionLocalProvider(
         LocalLauncherDispatch provides launcherDispatch,
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
@@ -514,6 +541,7 @@ internal fun LauncherRoot(
         LocalLockedAppKeys provides stateHolder.appLockSlice.lockedAppKeys,
         LocalContactDefaultActions provides stateHolder.contactDefaultsSlice.contactDefaultActions,
         LocalIsLauncherStarted provides isActivityStarted,
+        LocalIsHomeVisible provides (!ui.isDrawerOpen && !ui.isPagesOverviewOpen),
         LocalSystemTimeChangeTick provides systemTimeChangeTick,
         LocalWidgetRefreshState provides remember(
             themeConfigTick,
@@ -778,33 +806,17 @@ internal fun LauncherRoot(
             exit = if (isDraggingOverHomeGlobal) ExitTransition.None else transitions.drawerExit()
         ) {
             LauncherAppDrawerOverlayHost(
-                ui = ui,
-                stateHolder = stateHolder,
-                appsByKey = appsByKey,
-                hasContactsPermission = hasContactsPermission,
-                resumeTick = resumeTick,
+                rootCtx = rootContext,
+                rootActions = rootActions,
                 isDraggingOverHomeGlobal = isDraggingOverHomeGlobal,
                 isDraggingDrawerAppInDrawerGlobal = isDraggingDrawerAppInDrawerGlobal,
                 draggedDrawerAppKey = draggedDrawerAppKey,
                 draggedDrawerShortcutId = draggedDrawerShortcutId,
                 draggedDrawerContactLookupKey = draggedDrawerContactLookupKey,
                 hoverTarget = hoverTarget,
-                isEditLocked = isEditLocked,
-                resolveDragThresholdPx = resolveDragThresholdPx,
-                requestBackupLayout = requestBackupLayout,
-                launchOrPreviewApp = launchOrPreviewApp,
-                executePinnedShortcut = executePinnedShortcut,
-                onOpenContact = handleContactTap,
-                onEndDragAction = onEndDragAction,
-                callbacks = callbacks
+                isEditLocked = isEditLocked
             )
         }
-
-        val systemBarSlice = stateHolder.systemBarSlice
-        LauncherSystemBarScrims(
-            transparentStatusBar = systemBarSlice.transparentStatusBar,
-            transparentNavigationBar = systemBarSlice.transparentNavigationBar
-        )
 
         val azPadSettings = stateHolder.azPadSettingsSlice
         LauncherWidgetAzPadOverlayHost(
@@ -994,66 +1006,37 @@ internal fun LauncherRoot(
             exit = transitions.pagesOverviewExit()
         ) {
             LauncherPagesOverviewHost(
-                ui = ui,
-                stateHolder = stateHolder,
+                rootCtx = rootContext,
                 pagerState = pagerState,
-                scope = scope,
-                currentPageIndex = currentPageIndex,
-                appsByKey = appsByKey,
-                appIconByPackage = appIconByPackage,
-                callbacks = callbacks
+                scope = scope
             )
         }
 
         LauncherInWindowOverlays(
-            ui = ui,
-            stateHolder = stateHolder,
-            appWidgetHost = appWidgetHost,
-            appWidgetManager = appWidgetManager,
-            appsByKey = appsByKey,
-            appIconByPackage = appIconByPackage,
-            resolveDragThresholdPx = resolveDragThresholdPx,
-            currentPageIndex = currentPageIndex,
-            notifiedAppKeys = notifiedAppKeys,
-            hasNotificationAccess = hasNotificationAccess,
-            hasLockAccessibility = hasLockAccessibility,
-            resumeTick = resumeTick,
-            callbacks = callbacks,
-            onLaunchOrPreviewApp = launchOrPreviewApp,
-            onLaunchPinnedShortcut = executePinnedShortcut,
-            onOpenContact = handleContactTap,
-            onEndDrag = onEndDragAction
+            rootCtx = rootContext,
+            rootActions = rootActions
+        )
+
+        val systemBarSlice = stateHolder.systemBarSlice
+        LauncherSystemBarScrims(
+            transparentStatusBar = systemBarSlice.transparentStatusBar,
+            transparentNavigationBar = systemBarSlice.transparentNavigationBar
         )
     }
 
     if (ui.activePopupWidgetShortcutId != null) {
         LauncherPopupWidgetDialogHost(
-            ui = ui,
-            stateHolder = stateHolder,
-            appWidgetHost = appWidgetHost,
-            appWidgetManager = appWidgetManager,
-            appsByKey = appsByKey,
-            callbacks = callbacks
+            rootCtx = rootContext
         )
     }
 
     LauncherDialogsHost(
-        ui = ui,
-        stateHolder = stateHolder,
+        rootCtx = rootContext,
         pagerState = pagerState,
         scope = scope,
-        appsByKey = appsByKey,
-        appIconByPackage = appIconByPackage,
-        currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
-        hasNotificationAccess = hasNotificationAccess,
-        hasLockAccessibility = hasLockAccessibility,
-        hasLocationPermission = hasLocationPermission,
-        hasContactsPermission = hasContactsPermission,
-        hasCallPhonePermission = hasCallPhonePermission,
         allActiveNotifications = activeNotifications,
-        visibleNotifications = visibleNotifications,
-        callbacks = callbacks
+        visibleNotifications = visibleNotifications
     )
     }
 }

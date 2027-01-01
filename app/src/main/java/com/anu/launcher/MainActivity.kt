@@ -516,9 +516,17 @@ class MainActivity : ComponentActivity() {
 
     private fun updateSystemBarAppearance(
         lightStatusBarIcons: Boolean,
-        lightNavBarIcons: Boolean
+        lightNavBarIcons: Boolean,
+        transparentStatusBar: Boolean,
+        transparentNavBar: Boolean
     ) {
-        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(this, lightStatusBarIcons, lightNavBarIcons)
+        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(
+            activity = this,
+            lightStatusBarIcons = lightStatusBarIcons,
+            lightNavBarIcons = lightNavBarIcons,
+            transparentStatusBar = transparentStatusBar,
+            transparentNavBar = transparentNavBar
+        )
     }
 
     private fun updateWindowBackdropBlur(blurRadiusPx: Int) {

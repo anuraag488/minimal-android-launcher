@@ -189,14 +189,20 @@ class LauncherSettingsActivity : ComponentActivity() {
                 resumeTick = resumeTick
             ) {
                 val palette = LocalLauncherPalette.current
-                LaunchedEffect(palette.isDark) {
-                    applySolidSystemBars(lightIcons = !palette.isDark)
+                val systemBarSlice = stateHolder.systemBarSlice
+                LauncherSystemBarChromeBox(
+                    activity = this@LauncherSettingsActivity,
+                    lightStatusBarIcons = !palette.isDark,
+                    lightNavBarIcons = !palette.isDark,
+                    transparentStatusBar = systemBarSlice.transparentStatusBar,
+                    transparentNavigationBar = systemBarSlice.transparentNavigationBar
+                ) {
+                    SettingsActivityRoot(
+                        initialSection = activeInitialSection,
+                        openThemeEditorInitially = activeOpenThemeEditor,
+                        navigationTick = intentDispatchTick
+                    )
                 }
-                SettingsActivityRoot(
-                    initialSection = activeInitialSection,
-                    openThemeEditorInitially = activeOpenThemeEditor,
-                    navigationTick = intentDispatchTick
-                )
             }
         }
     }
@@ -222,16 +228,7 @@ class LauncherSettingsActivity : ComponentActivity() {
     ) {
         val launcherState = stateHolder.state
         val iconStyle = stateHolder.iconStyleSlice
-        val notifConfig = stateHolder.notificationConfigSlice
-        LaunchedEffect(notifConfig) {
-            NotificationHub.updateConfig(
-                newRules = notifConfig.rules,
-                historyEnabled = notifConfig.historyEnabled,
-                historyLimit = notifConfig.historyLimit,
-                hideOngoing = notifConfig.hideOngoingNotifications,
-                monitoringEnabled = notifConfig.monitoringEnabled
-            )
-        }
+        LauncherNotificationConfigSyncEffect(stateHolder = stateHolder)
         var showThemeEditor by rememberSaveable { mutableStateOf(openThemeEditorInitially) }
         val dialogs = remember { SettingsDialogsState() }
         LaunchedEffect(navigationTick) {
@@ -525,10 +522,6 @@ class LauncherSettingsActivity : ComponentActivity() {
         stateHolder.flushPendingSave()
         activityIoScope.cancel()
         super.onDestroy()
-    }
-
-    private fun applySolidSystemBars(lightIcons: Boolean) {
-        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(this, lightIcons, lightIcons)
     }
 
     internal fun runIoTask(block: suspend () -> Unit) {

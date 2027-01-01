@@ -1,5 +1,6 @@
 package com.anu.launcher
 
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background

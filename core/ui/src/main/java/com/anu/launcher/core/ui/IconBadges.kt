@@ -28,7 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconBadgeConfig
@@ -217,7 +217,7 @@ fun IconShortcutOwnerBadgePill(
 }
 
 @Composable
-internal fun BoxScope.IconTileCornerBadges(
+fun BoxScope.IconTileCornerBadges(
     countBadge: NotificationBadgeInfo? = null,
     isPinned: Boolean = false,
     isLinked: Boolean = false,
@@ -302,7 +302,7 @@ internal fun BoxScope.IconTileCornerBadges(
     }
 }
 
-internal fun aggregateAllNotificationsBadge(
+fun aggregateAllNotificationsBadge(
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? {
     if (badgesByPackage.isEmpty()) return null
@@ -317,7 +317,7 @@ internal fun aggregateAllNotificationsBadge(
     return if (totalCount > 0) NotificationBadgeInfo(totalCount, anyUnseen) else null
 }
 
-internal fun aggregateFolderNotificationBadge(
+fun aggregateFolderNotificationBadge(
     folder: LauncherFolder,
     allFolders: Map<String, LauncherFolder>,
     badgesByPackage: Map<String, NotificationBadgeInfo>

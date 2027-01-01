@@ -6,9 +6,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -147,7 +144,7 @@ internal class LauncherActivityCallbacks(
     val onRequestRebindWidget: (String, WidgetDestination) -> Unit,
     val onOpenWidgetSettings: (Int) -> Unit,
     // System UI & backup
-    val onUpdateSystemBarAppearance: (lightStatusBarIcons: Boolean, lightNavBarIcons: Boolean) -> Unit,
+    val onUpdateSystemBarAppearance: (lightStatusBarIcons: Boolean, lightNavBarIcons: Boolean, transparentStatusBar: Boolean, transparentNavBar: Boolean) -> Unit,
     val onUpdateWindowBackdropBlur: (blurRadiusPx: Int) -> Unit = {},
     val onBackupLayout: (includeApiKeys: Boolean) -> Unit,
     val onRestoreLayout: () -> Unit,

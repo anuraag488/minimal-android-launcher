@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
  * When [anchorRect] is null, docks cleanly in the thumb-friendly lower zone.
  */
 @Composable
-internal fun AnchoredOverlayBox(
+fun AnchoredOverlayBox(
     anchorRect: Rect?,
     isPointerStillDown: Boolean = false,
     touchPosition: Offset? = null,
@@ -202,7 +202,7 @@ internal fun AnchoredOverlayBox(
  * keyboard — replaces centered modal dialogs for comfortable one-handed reach.
  */
 @Composable
-internal fun LauncherBottomSheetDialog(
+fun LauncherBottomSheetDialog(
     onDismiss: () -> Unit,
     borderColor: Color? = null,
     borderWidth: Dp = 1.dp,
@@ -336,7 +336,7 @@ internal fun LauncherBottomSheetDialog(
  * palette, corner radius, text scale, elevation, and tap-outside dismissal.
  */
 @Composable
-internal fun LauncherCenteredDialog(
+fun LauncherCenteredDialog(
     onDismiss: () -> Unit,
     maxWidth: Dp = 480.dp,
     maxHeight: Dp = Dp.Unspecified,
@@ -434,7 +434,7 @@ internal fun LauncherCenteredDialog(
  * Shared frosted/glass scrollable popup card anchored beside an item or touch point.
  */
 @Composable
-internal fun AnchoredFrostedPopupCard(
+fun AnchoredFrostedPopupCard(
     anchorRect: Rect?,
     isPointerStillDown: Boolean = false,
     touchPosition: Offset? = null,

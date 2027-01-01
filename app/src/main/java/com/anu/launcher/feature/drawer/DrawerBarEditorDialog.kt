@@ -1,5 +1,5 @@
 package com.anu.launcher.feature.drawer
-import com.anu.launcher.core.ui.BoundSettingSliderRow
+import com.anu.launcher.feature.settings.BoundSettingSliderRow
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
 import com.anu.launcher.core.ui.SettingsSegmentedOptionRow
 import com.anu.launcher.core.ui.TokenBarReorderRow
@@ -44,7 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.addDrawerBarToken
 import com.anu.launcher.data.matchDrawerBarToDock

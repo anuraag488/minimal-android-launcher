@@ -8,4 +8,5 @@ import androidx.compose.runtime.compositionLocalOf
  */
 val LocalIsLauncherStarted = compositionLocalOf { true }
 val LocalIsCurrentHomePage = compositionLocalOf { true }
+val LocalIsHomeVisible = compositionLocalOf { true }
 val LocalSystemTimeChangeTick = compositionLocalOf { 0 }

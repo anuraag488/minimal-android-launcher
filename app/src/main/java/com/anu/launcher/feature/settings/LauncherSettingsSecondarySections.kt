@@ -4,7 +4,6 @@ import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.ActionMenuRow
 import com.anu.launcher.core.ui.CompactIconButton
-import com.anu.launcher.core.ui.BoundSettingSliderRow
 import com.anu.launcher.core.ui.CollapsibleSettingsSection
 import com.anu.launcher.core.ui.GridStepperRow
 import com.anu.launcher.core.ui.IconShapePickerGrid
@@ -36,7 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette

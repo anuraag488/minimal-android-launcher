@@ -28,11 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @Composable
-internal fun TokenBarReorderRow(
+fun TokenBarReorderRow(
     title: String,
     subtitle: String,
     cardShape: Shape,
@@ -105,7 +105,7 @@ internal fun TokenBarReorderRow(
 }
 
 @Composable
-internal fun TokenBarSelectableRow(
+fun TokenBarSelectableRow(
     title: String,
     subtitle: String,
     selected: Boolean,
@@ -161,7 +161,7 @@ internal fun TokenBarSelectableRow(
 }
 
 @Composable
-internal fun TokenBarResetDoneFooter(
+fun TokenBarResetDoneFooter(
     showReset: Boolean,
     resetLabel: String,
     onReset: () -> Unit,

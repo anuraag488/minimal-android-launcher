@@ -47,8 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.sp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeGridConfig
@@ -549,11 +548,12 @@ private fun MiniWidgetBlock(
             .padding(horizontal = 3.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
+        val baseLabel = MaterialTheme.typography.labelSmall
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 8.sp,
-                lineHeight = 9.sp,
+            style = baseLabel.copy(
+                fontSize = baseLabel.fontSize * 0.72f,
+                lineHeight = baseLabel.lineHeight * 0.72f,
                 fontWeight = FontWeight.Medium
             ),
             color = palette.textPrimary,

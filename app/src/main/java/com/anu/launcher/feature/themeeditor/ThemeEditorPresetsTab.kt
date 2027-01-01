@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
+import com.anu.launcher.core.ui.R
 import com.anu.launcher.core.runQuietly
 import com.anu.launcher.core.ui.ConfirmDeleteItemDialog
 import com.anu.launcher.core.ui.LauncherCenteredDialog

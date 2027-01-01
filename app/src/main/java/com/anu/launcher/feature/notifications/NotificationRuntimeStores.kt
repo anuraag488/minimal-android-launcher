@@ -269,6 +269,14 @@ object NotificationUiRuntimeStore {
             }
         }
     }
+
+    fun clearEphemeralUiCaches() {
+        runOnMain {
+            seenNotificationSignatures.clear()
+            conversationExpandedMap.clear()
+            appGroupExpandedMap.clear()
+        }
+    }
 }
 
 val LocalNotifiedAppKeys = compositionLocalOf<List<String>> { emptyList() }
