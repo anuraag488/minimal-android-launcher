@@ -319,7 +319,7 @@ private val QuickCustomSeedSwatches = listOf(
 )
 
 private fun formatArgbAsHex(argb: Int): String =
-    String.format("#%06X", argb and 0x00FFFFFF)
+    String.format(java.util.Locale.US, "#%06X", argb and 0x00FFFFFF)
 
 private fun parseHexColorOrNull(raw: String): Int? {
     val clean = raw.trim().removePrefix("#")

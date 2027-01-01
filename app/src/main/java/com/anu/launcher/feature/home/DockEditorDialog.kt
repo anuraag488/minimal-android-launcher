@@ -405,28 +405,18 @@ private fun describeDockToken(
     token == DockTokens.DOCK_FILTER -> "Filter" to "Dock control"
     token == DockTokens.DOCK_MENU -> "Menu" to "Dock control"
     token == DockTokens.ACTION_NOTIFICATION_HISTORY -> "Notification History" to "Launcher action"
-    DockTokens.actionFrom(token) != null -> {
-        val act = DockTokens.actionFrom(token)!!
+    else -> DockTokens.actionFrom(token)?.let { act ->
         act.label to "Launcher action"
-    }
-    DockTokens.appKeyFrom(token) != null -> {
-        val ak = DockTokens.appKeyFrom(token)!!
+    } ?: DockTokens.appKeyFrom(token)?.let { ak ->
         (appsByKey[ak]?.label ?: state.rememberedAppLabels[ak] ?: "App") to "App"
-    }
-    DockTokens.folderIdFrom(token) != null -> {
-        val fid = DockTokens.folderIdFrom(token)!!
+    } ?: DockTokens.folderIdFrom(token)?.let { fid ->
         val name = state.resolveFolder(fid, appsByKey.keys)?.name ?: "Folder"
         name to if (SmartFolders.isSmartFolder(fid)) "Smart Folder" else "Folder"
-    }
-    DockTokens.shortcutIdFrom(token) != null -> {
-        val sid = DockTokens.shortcutIdFrom(token)!!
+    } ?: DockTokens.shortcutIdFrom(token)?.let { sid ->
         (state.pinnedShortcuts[sid]?.label ?: "Shortcut") to "Shortcut"
-    }
-    DockTokens.contactLookupKeyFrom(token) != null -> {
-        val lk = DockTokens.contactLookupKeyFrom(token)!!
+    } ?: DockTokens.contactLookupKeyFrom(token)?.let { lk ->
         (state.cachedContacts[lk]?.displayName ?: "Contact") to "Contact"
-    }
-    else -> token to "Item"
+    } ?: (token to "Item")
 }
 
 @Composable
@@ -467,61 +457,73 @@ private fun DockTokenPreviewIcon(
         token == DockTokens.DOCK_FILTER -> actionIconPlate(R.drawable.ic_filter_list)
         token == DockTokens.DOCK_MENU -> actionIconPlate(R.drawable.ic_more_vert)
         token == DockTokens.ACTION_NOTIFICATION_HISTORY -> actionIconPlate(R.drawable.ic_history)
-        DockTokens.actionFrom(token) != null -> actionIconPlate(launcherActionIconRes(DockTokens.actionFrom(token)!!))
-        DockTokens.appKeyFrom(token) != null -> {
-            val app = appsByKey[DockTokens.appKeyFrom(token)!!]
-            if (app != null) {
-                AppIconImage(app = app, size = 32.dp, iconShape = iconShape)
+        else -> {
+            val action = DockTokens.actionFrom(token)
+            val appKey = if (action == null) DockTokens.appKeyFrom(token) else null
+            val folderId = if (action == null && appKey == null) DockTokens.folderIdFrom(token) else null
+            val shortcutId = if (action == null && appKey == null && folderId == null) DockTokens.shortcutIdFrom(token) else null
+            val contactLookupKey = if (action == null && appKey == null && folderId == null && shortcutId == null) {
+                DockTokens.contactLookupKeyFrom(token)
             } else {
-                actionIconPlate(R.drawable.ic_apps)
+                null
+            }
+            when {
+                action != null -> actionIconPlate(launcherActionIconRes(action))
+                appKey != null -> {
+                    val app = appsByKey[appKey]
+                    if (app != null) {
+                        AppIconImage(app = app, size = 32.dp, iconShape = iconShape)
+                    } else {
+                        actionIconPlate(R.drawable.ic_apps)
+                    }
+                }
+                folderId != null -> {
+                    val folder = state.resolveFolder(folderId, appsByKey.keys)
+                    if (folder != null) {
+                        FolderPreviewIcon(
+                            folder = folder,
+                            appsByKey = appsByKey,
+                            isLinked = state.isFolderLinked(folderId),
+                            size = 32.dp,
+                            iconShape = iconShape,
+                            pinnedShortcuts = state.pinnedShortcuts,
+                            shortcutIcons = shortcutIcons,
+                            cachedContacts = state.cachedContacts,
+                            cachedContactPhotos = cachedContactPhotos
+                        )
+                    } else {
+                        actionIconPlate(R.drawable.ic_folder)
+                    }
+                }
+                shortcutId != null -> {
+                    val sc = state.pinnedShortcuts[shortcutId]
+                    if (sc != null) {
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = appIconByPackage[sc.packageName],
+                            size = 32.dp,
+                            iconShape = iconShape
+                        )
+                    } else {
+                        actionIconPlate(R.drawable.ic_shortcut)
+                    }
+                }
+                contactLookupKey != null -> {
+                    val c = state.cachedContacts[contactLookupKey]
+                    if (c != null) {
+                        ContactAvatarIcon(
+                            displayName = c.displayName,
+                            photo = cachedContactPhotos[c.lookupKey],
+                            size = 32.dp,
+                            iconShape = iconShape
+                        )
+                    } else {
+                        actionIconPlate(R.drawable.ic_person)
+                    }
+                }
+                else -> actionIconPlate(R.drawable.ic_apps)
             }
         }
-        DockTokens.folderIdFrom(token) != null -> {
-            val fid = DockTokens.folderIdFrom(token)!!
-            val folder = state.resolveFolder(fid, appsByKey.keys)
-            if (folder != null) {
-                FolderPreviewIcon(
-                    folder = folder,
-                    appsByKey = appsByKey,
-                    isLinked = state.isFolderLinked(fid),
-                    size = 32.dp,
-                    iconShape = iconShape,
-                    pinnedShortcuts = state.pinnedShortcuts,
-                    shortcutIcons = shortcutIcons,
-                    cachedContacts = state.cachedContacts,
-                    cachedContactPhotos = cachedContactPhotos
-                )
-            } else {
-                actionIconPlate(R.drawable.ic_folder)
-            }
-        }
-        DockTokens.shortcutIdFrom(token) != null -> {
-            val sc = state.pinnedShortcuts[DockTokens.shortcutIdFrom(token)!!]
-            if (sc != null) {
-                PinnedShortcutIcon(
-                    shortcut = sc,
-                    icon = shortcutIcons[sc.id],
-                    parentAppIcon = appIconByPackage[sc.packageName],
-                    size = 32.dp,
-                    iconShape = iconShape
-                )
-            } else {
-                actionIconPlate(R.drawable.ic_shortcut)
-            }
-        }
-        DockTokens.contactLookupKeyFrom(token) != null -> {
-            val c = state.cachedContacts[DockTokens.contactLookupKeyFrom(token)!!]
-            if (c != null) {
-                ContactAvatarIcon(
-                    displayName = c.displayName,
-                    photo = cachedContactPhotos[c.lookupKey],
-                    size = 32.dp,
-                    iconShape = iconShape
-                )
-            } else {
-                actionIconPlate(R.drawable.ic_person)
-            }
-        }
-        else -> actionIconPlate(R.drawable.ic_apps)
     }
 }

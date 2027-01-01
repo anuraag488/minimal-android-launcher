@@ -474,16 +474,33 @@ internal object AppShortcutRepository {
         }
     }
 
+    private fun parseLegacyShortcutIntent(rawUri: String): Intent? = try {
+        Intent.parseUri(rawUri, Intent.URI_INTENT_SCHEME)
+    } catch (_: URISyntaxException) {
+        runCatching { Intent.parseUri(rawUri, 0) }.getOrNull()
+    }
+
+    fun resolveLegacyShortcutPackageName(
+        context: Context,
+        intentUri: String?
+    ): String {
+        val rawUri = intentUri?.takeIf { it.isNotBlank() } ?: return ""
+        val parsed = parseLegacyShortcutIntent(rawUri) ?: return ""
+        parsed.selector = null
+        return parsed.component?.packageName
+            ?: parsed.`package`
+            ?: runCatching {
+                context.packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
+            }.getOrNull()
+            ?: ""
+    }
+
     private fun launchLegacyIntentShortcut(
         context: Context,
         shortcut: PinnedShortcut
     ): ShortcutLaunchResult {
         val rawUri = shortcut.intentUri ?: return ShortcutLaunchResult.ShortcutMissing
-        val parsedIntent = try {
-            Intent.parseUri(rawUri, Intent.URI_INTENT_SCHEME)
-        } catch (_: URISyntaxException) {
-            runCatching { Intent.parseUri(rawUri, 0) }.getOrNull()
-        } ?: run {
+        val parsedIntent = parseLegacyShortcutIntent(rawUri) ?: run {
             LauncherLogger.e("AppShortcutRepository", "Malformed shortcut intentUri for '${shortcut.label}'")
             return ShortcutLaunchResult.ShortcutMissing
         }

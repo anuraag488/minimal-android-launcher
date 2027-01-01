@@ -279,17 +279,13 @@ internal fun resolveItemsWidgetTiles(
 
     val seen = HashSet<String>()
     val result = mutableListOf<ItemsWidgetTile>()
-    val needsFrecency = container.sortMode == ItemsWidgetSortMode.FRECENCY ||
-        (usePerSourceSort && container.sourceSortModes.values.any { it == ItemsWidgetSortMode.FRECENCY })
-    val frecencyCtx = if (needsFrecency) {
+    val frecencyCtx by lazy(LazyThreadSafetyMode.NONE) {
         buildFrecencyContext(
             state = state,
             container = container,
             notifiedAppKeys = notifiedAppKeys,
             nowMs = nowMillis
         )
-    } else {
-        null
     }
 
     fun sortTilesByMode(
@@ -297,7 +293,7 @@ internal fun resolveItemsWidgetTiles(
         mode: ItemsWidgetSortMode
     ): List<ItemsWidgetTile> = when (mode) {
         ItemsWidgetSortMode.SOURCE_ORDER -> tiles
-        ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(tiles, frecencyCtx!!)
+        ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(tiles, frecencyCtx)
         ItemsWidgetSortMode.MOST_RECENT -> tiles
             .map { tile ->
                 ItemsWidgetSortEntry(
@@ -384,7 +380,7 @@ internal fun resolveItemsWidgetTiles(
                         )
                         .map { it.value }
                 }
-                container.sortMode == ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(rawCandidates, frecencyCtx!!)
+                container.sortMode == ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(rawCandidates, frecencyCtx)
                 usePerSourceSort && !sortAfterTake && srcSort != ItemsWidgetSortMode.SOURCE_ORDER ->
                     sortTilesByMode(rawCandidates, srcSort)
                 else -> rawCandidates

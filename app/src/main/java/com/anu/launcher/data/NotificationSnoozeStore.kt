@@ -29,6 +29,7 @@ data class SnoozedNotificationEntry(
 
 object NotificationSnoozeStore {
     private const val FILE_NAME = "notification_snooze.json"
+    private const val BACKUP_FILE_NAME = "notification_snooze.json.bak"
     private const val TEMP_FILE_NAME = "notification_snooze.json.tmp"
     private val fileLock = Any()
 
@@ -119,21 +120,20 @@ object NotificationSnoozeStore {
     }
 
     private fun parseEntriesFromPrefs(appCtx: Context): Pair<List<SnoozedNotificationEntry>, Boolean> {
-        val raw = synchronized(fileLock) {
-            val file = File(appCtx.filesDir, FILE_NAME)
-            if (!file.exists() || file.length() > 2L * 1024L * 1024L) return@synchronized null
-            runCatching { file.readText(Charsets.UTF_8) }.onFailure { err ->
-                LauncherLogger.w(TAG, "Failed to read notification_snooze.json", err)
-            }.getOrNull()
-        } ?: return emptyList<SnoozedNotificationEntry>() to false
         val now = System.currentTimeMillis()
-        return runCatching {
-            val decoded = LauncherJson.decodeFromString<List<SnoozedNotificationEntry>>(raw)
-            val valid = decoded.filter { it.key.isNotBlank() && it.wakeAtMillis > now }
-            valid to (valid.size != decoded.size)
-        }.onFailure { err ->
-            LauncherLogger.w(TAG, "Failed to parse snoozed notifications JSON", err)
-        }.getOrDefault(emptyList<SnoozedNotificationEntry>() to false)
+        return synchronized(fileLock) {
+            AtomicJsonFileStore.readParsedWithBackup(
+                primaryFile = File(appCtx.filesDir, FILE_NAME),
+                backupFile = File(appCtx.filesDir, BACKUP_FILE_NAME),
+                maxBytes = 2L * 1024L * 1024L,
+                onPrimaryError = { err -> LauncherLogger.w(TAG, "Failed to parse notification_snooze.json; trying backup", err) },
+                onBackupError = { err -> LauncherLogger.w(TAG, "Failed to parse notification_snooze.json.bak", err) }
+            ) { raw ->
+                val decoded = LauncherJson.decodeFromString<List<SnoozedNotificationEntry>>(raw)
+                val valid = decoded.filter { it.key.isNotBlank() && it.wakeAtMillis > now }
+                valid to (valid.size != decoded.size)
+            } ?: (emptyList<SnoozedNotificationEntry>() to false)
+        }
     }
 
     private fun applyLoadedEntriesOnMain(
@@ -204,13 +204,18 @@ object NotificationSnoozeStore {
                 AtomicJsonFileStore.writeAtomicUtf8(
                     targetFile = File(appCtx.filesDir, FILE_NAME),
                     tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
-                    payload = LauncherJson.encodeToString(snapshot)
+                    payload = LauncherJson.encodeToString(snapshot),
+                    backupFile = File(appCtx.filesDir, BACKUP_FILE_NAME)
                 )
             } catch (err: Throwable) {
                 if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.w(TAG, "Failed to persist snoozed notifications", err)
             }
         }
+    }
+
+    fun flushPendingSave(awaitCompletion: Boolean = false) {
+        persistWriter.flush(awaitCompletion = awaitCompletion)
     }
 
     private fun persist(context: Context?) {

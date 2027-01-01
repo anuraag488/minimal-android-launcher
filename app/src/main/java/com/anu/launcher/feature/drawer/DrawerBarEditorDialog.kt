@@ -69,8 +69,7 @@ private fun drawerBarTokenIconRes(token: String): Int = when {
     token == DrawerBarTokens.DRAWER_MENU -> R.drawable.ic_more_vert
     token == DrawerBarTokens.DRAWER_CLOSE -> R.drawable.ic_close
     token == DrawerBarTokens.ACTION_NOTIFICATION_HISTORY -> R.drawable.ic_history
-    DrawerBarTokens.actionFrom(token) != null -> launcherActionIconRes(DrawerBarTokens.actionFrom(token)!!)
-    else -> R.drawable.ic_apps
+    else -> DrawerBarTokens.actionFrom(token)?.let(::launcherActionIconRes) ?: R.drawable.ic_apps
 }
 
 internal fun drawerBarTokenMeta(token: String): Pair<String, String> = when {
@@ -80,12 +79,10 @@ internal fun drawerBarTokenMeta(token: String): Pair<String, String> = when {
     token == DrawerBarTokens.DRAWER_MENU -> "Menu" to "Folders, shortcuts, drawer view & settings"
     token == DrawerBarTokens.DRAWER_CLOSE -> "Close Drawer" to "Dismiss App Drawer back to Home"
     token == DrawerBarTokens.ACTION_NOTIFICATION_HISTORY -> "Notification History" to "Open saved notification history log"
-    DrawerBarTokens.actionFrom(token) != null -> {
-        val action = DrawerBarTokens.actionFrom(token)!!
+    else -> DrawerBarTokens.actionFrom(token)?.let { action ->
         val sub = if (action.needsAccessibility) "Requires Accessibility service" else "Quick launcher action"
         action.label to sub
-    }
-    else -> token to "Drawer control"
+    } ?: (token to "Drawer control")
 }
 
 @Composable

@@ -46,10 +46,12 @@ private fun NotificationHistoryEntry.dedupKey(): HistoryDedupKey =
 
 object NotificationHistoryStore {
     private const val FILE_NAME = "notification_history.json"
+    private const val BACKUP_FILE_NAME = "notification_history.json.bak"
     private const val TEMP_FILE_NAME = "notification_history.json.tmp"
     private const val TAG = "NotificationHistory"
 
     private val lock = Any()
+    private val fileLock = Any()
     @Volatile
     private var loaded = false
 
@@ -71,13 +73,15 @@ object NotificationHistoryStore {
     fun ensureLoaded(context: Context) {
         synchronized(lock) {
             if (loaded) return
-            val file = File(context.applicationContext.filesDir, FILE_NAME)
-            val parsed = if (!file.exists() || file.length() > 8L * 1024L * 1024L) {
-                emptyList()
-            } else {
-                runCatching { parseJson(file.readText(Charsets.UTF_8)) }
-                    .onFailure { LauncherLogger.e(TAG, "Failed to read notification_history.json", it) }
-                    .getOrDefault(emptyList())
+            val filesDir = context.applicationContext.filesDir
+            val parsed = synchronized(fileLock) {
+                AtomicJsonFileStore.readParsedWithBackup(
+                    primaryFile = File(filesDir, FILE_NAME),
+                    backupFile = File(filesDir, BACKUP_FILE_NAME),
+                    maxBytes = 8L * 1024L * 1024L,
+                    onPrimaryError = { LauncherLogger.e(TAG, "Failed to read notification_history.json; trying backup", it) },
+                    onBackupError = { LauncherLogger.e(TAG, "Failed to read notification_history.json.bak", it) }
+                ) { raw -> parseJson(raw) }.orEmpty()
             }
             _entries.value = parsed
             loaded = true
@@ -246,6 +250,10 @@ object NotificationHistoryStore {
         }
     }
 
+    fun flushPendingSave(awaitCompletion: Boolean = false) {
+        diskWriter.flush(awaitCompletion = awaitCompletion)
+    }
+
     private fun enqueueSave(
         appCtx: Context,
         list: List<NotificationHistoryEntry>,
@@ -255,13 +263,19 @@ object NotificationHistoryStore {
     }
 
     private fun writeToDisk(appCtx: Context, list: List<NotificationHistoryEntry>) {
-        try {
-            AtomicJsonFileStore.writeAtomicUtf8(
-                targetFile = File(appCtx.filesDir, FILE_NAME),
-                tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
-                payload = LauncherJson.encodeToString(list)
-            )
-        } catch (it: Throwable) { if (it is kotlin.coroutines.cancellation.CancellationException) throw it; LauncherLogger.e(TAG, "Failed to write notification_history.json", it) }
+        synchronized(fileLock) {
+            try {
+                AtomicJsonFileStore.writeAtomicUtf8(
+                    targetFile = File(appCtx.filesDir, FILE_NAME),
+                    tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
+                    payload = LauncherJson.encodeToString(list),
+                    backupFile = File(appCtx.filesDir, BACKUP_FILE_NAME)
+                )
+            } catch (it: Throwable) {
+                if (it is kotlin.coroutines.cancellation.CancellationException) throw it
+                LauncherLogger.e(TAG, "Failed to write notification_history.json", it)
+            }
+        }
     }
 
     private fun parseJson(raw: String): List<NotificationHistoryEntry> =

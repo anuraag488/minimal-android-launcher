@@ -48,6 +48,8 @@ import com.anu.launcher.data.recordShortcutLaunch
 import com.anu.launcher.data.recordAppShortcutLaunch
 import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.AppLockSessionStore
+import com.anu.launcher.data.NotificationHistoryStore
+import com.anu.launcher.data.NotificationSnoozeStore
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
@@ -326,14 +328,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 val resolvedPkg = pinned.packageName.ifBlank {
-                                    pinned.intentUri?.let { uriStr ->
-                                        runCatching {
-                                            val parsed = android.content.Intent.parseUri(uriStr, android.content.Intent.URI_INTENT_SCHEME)
-                                            parsed.component?.packageName
-                                                ?: parsed.`package`
-                                                ?: packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
-                                        }.getOrNull()
-                                    }.orEmpty()
+                                    AppRepository.resolveLegacyShortcutPackageName(this@MainActivity, pinned.intentUri)
                                 }
                                 runIfPackageUnlocked(resolvedPkg, pinned.label, launchBlock)
                             }
@@ -454,15 +449,22 @@ class MainActivity : ComponentActivity() {
         NotificationHub.refreshIfNeeded()
     }
 
-    override fun onPause() {
+    private fun flushPendingStores() {
         stateHolder.flushPendingSave()
+        NotificationHistoryStore.flushPendingSave()
+        NotificationSnoozeStore.flushPendingSave()
+        NotificationUiRuntimeStore.flushPendingSave()
+    }
+
+    override fun onPause() {
+        flushPendingStores()
         super.onPause()
     }
 
     override fun onStop() {
         isActivityStarted = false
         hasStoppedSinceLaunch = true
-        stateHolder.flushPendingSave()
+        flushPendingStores()
         val pm = applicationContext.getSystemService(PowerManager::class.java)
         val km = applicationContext.getSystemService(KeyguardManager::class.java)
         if (pm?.isInteractive == false || km?.isKeyguardLocked == true) {
@@ -498,7 +500,7 @@ class MainActivity : ComponentActivity() {
         }
         deviceAuthHelper.cancelAndClear()
         runQuietly { appWidgetHost.clearCachedViews() }
-        stateHolder.flushPendingSave()
+        flushPendingStores()
         activityIoScope.cancel()
         super.onDestroy()
     }

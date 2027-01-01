@@ -11,3 +11,6 @@
 -keep class com.anu.launcher.service.LauncherNotificationListenerService { *; }
 -keep class com.anu.launcher.service.LauncherAccessibilityService { *; }
 
+# Keep custom AppWidgetHostView instantiated dynamically via AppWidgetHost.onCreateView.
+-keep class com.anu.launcher.widget.LauncherAppWidgetHostView { *; }
+

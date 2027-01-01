@@ -291,7 +291,7 @@ private val LightSenderAccentPalette = listOf(
 private fun senderAccentColor(senderName: String, isDark: Boolean): Color {
     val accents = if (isDark) DarkSenderAccentPalette else LightSenderAccentPalette
     if (senderName.isBlank()) return accents[0]
-    val idx = (senderName.lowercase().hashCode() and 0x7fffffff) % accents.size
+    val idx = (senderName.lowercase(Locale.ROOT).hashCode() and 0x7fffffff) % accents.size
     return accents[idx]
 }
 

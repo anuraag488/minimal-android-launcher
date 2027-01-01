@@ -28,6 +28,9 @@ object AtomicJsonFileStore {
         payload: String,
         backupFile: File? = null
     ): Long {
+        targetFile.parentFile?.let { parent ->
+            if (!parent.exists()) parent.mkdirs()
+        }
         val bytes = payload.toByteArray(Charsets.UTF_8)
         FileOutputStream(tempFile).use { fos ->
             fos.write(bytes)
@@ -35,11 +38,30 @@ object AtomicJsonFileStore {
             runQuietly { fos.fd.sync() }
         }
         if (backupFile != null && targetFile.exists() && targetFile.length() > 0L) {
-            runQuietly { targetFile.copyTo(backupFile, overwrite = true) }
+            runQuietly {
+                val backupTemp = File(backupFile.parentFile, "${backupFile.name}.tmp")
+                targetFile.inputStream().use { input ->
+                    FileOutputStream(backupTemp).use { fos ->
+                        input.copyTo(fos)
+                        fos.flush()
+                        runQuietly { fos.fd.sync() }
+                    }
+                }
+                if (!backupTemp.renameTo(backupFile)) {
+                    try {
+                        backupTemp.copyTo(backupFile, overwrite = true)
+                    } finally {
+                        runQuietly { backupTemp.delete() }
+                    }
+                }
+            }
         }
         if (!tempFile.renameTo(targetFile)) {
-            tempFile.copyTo(targetFile, overwrite = true)
-            runQuietly { tempFile.delete() }
+            try {
+                tempFile.copyTo(targetFile, overwrite = true)
+            } finally {
+                runQuietly { tempFile.delete() }
+            }
         }
         return targetFile.lastModified()
     }
@@ -51,11 +73,12 @@ object AtomicJsonFileStore {
     fun <T> readParsedWithBackup(
         primaryFile: File,
         backupFile: File? = null,
+        maxBytes: Long = Long.MAX_VALUE,
         onPrimaryError: ((Throwable) -> Unit)? = null,
         onBackupError: ((Throwable) -> Unit)? = null,
         parse: (String) -> T
     ): T? {
-        if (primaryFile.exists()) {
+        if (primaryFile.exists() && primaryFile.length() <= maxBytes) {
             val primary = runCatching {
                 parse(primaryFile.readText(Charsets.UTF_8))
             }.onFailure { err ->
@@ -63,7 +86,7 @@ object AtomicJsonFileStore {
             }.getOrNull()
             if (primary != null) return primary
         }
-        if (backupFile != null && backupFile.exists()) {
+        if (backupFile != null && backupFile.exists() && backupFile.length() <= maxBytes) {
             val fallback = runCatching {
                 parse(backupFile.readText(Charsets.UTF_8))
             }.onFailure { err ->

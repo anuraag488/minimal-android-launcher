@@ -379,8 +379,7 @@ internal fun DrawerSearchAndOverflowRow(
                                 onClick = { onOpenNotificationHistory?.invoke() }
                             )
                         }
-                        DrawerBarTokens.actionFrom(tok) != null -> {
-                            val action = DrawerBarTokens.actionFrom(tok)!!
+                        else -> DrawerBarTokens.actionFrom(tok)?.let { action ->
                             RenderQuickActionButton(
                                 iconRes = launcherActionIconRes(action),
                                 contentDescription = action.label,

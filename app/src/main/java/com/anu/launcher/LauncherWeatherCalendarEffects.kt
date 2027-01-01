@@ -436,8 +436,23 @@ internal fun LauncherCalendarSyncEffects(
             .filterNot { it.allDay }
             .map { it.endMillis }
             .filter { it > nowMs }
+            .minOrNull()
+        val nextMidnightMs = if (ui.upcomingCalendarEvents.any { it.allDay }) {
+            val zone = java.time.ZoneId.systemDefault()
+            java.time.Instant.ofEpochMilli(nowMs)
+                .atZone(zone)
+                .toLocalDate()
+                .plusDays(1)
+                .atStartOfDay(zone)
+                .toInstant()
+                .toEpochMilli()
+        } else {
+            null
+        }
+        val nextWakeMs = listOfNotNull(earliestTimedEnd, nextMidnightMs)
+            .filter { it > nowMs }
             .minOrNull() ?: return@LaunchedEffect
-        val waitMs = (earliestTimedEnd - nowMs).coerceAtLeast(1_000L)
+        val waitMs = (nextWakeMs - nowMs).coerceAtLeast(1_000L)
         delay(waitMs + 500L)
         if (isActivityStarted && isScreenInteractive()) {
             calendarScheduleTick++
@@ -448,6 +463,7 @@ internal fun LauncherCalendarSyncEffects(
         calendarSlice,
         hasCalendarPermission,
         isActivityStarted,
+        resumeTick,
         permissionTick,
         calendarScheduleTick,
         systemTimeChangeTick

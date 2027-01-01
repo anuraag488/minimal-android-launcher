@@ -506,6 +506,11 @@ class LauncherSettingsActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        stateHolder.flushPendingSave()
+        super.onStop()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK

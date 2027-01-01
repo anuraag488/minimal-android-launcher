@@ -624,6 +624,9 @@ object AppRepository {
     fun launchPinnedShortcut(context: Context, shortcut: PinnedShortcut): Boolean =
         AppShortcutRepository.launchPinnedShortcut(context, shortcut)
 
+    fun resolveLegacyShortcutPackageName(context: Context, intentUri: String?): String =
+        AppShortcutRepository.resolveLegacyShortcutPackageName(context, intentUri)
+
     fun buildPinnedShortcutFromShortcutInfo(
         context: Context,
         shortcutInfo: ShortcutInfo,

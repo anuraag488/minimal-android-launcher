@@ -33,6 +33,7 @@ private typealias CardExpandedMap = Map<String, Boolean>
 object NotificationUiRuntimeStore {
     private const val TAG = "NotificationUiRuntimeStore"
     private const val FILE_NAME = "notification_ui_state.json"
+    private const val BACKUP_FILE_NAME = "notification_ui_state.json.bak"
     private const val TEMP_FILE_NAME = "notification_ui_state.json.tmp"
 
     private val fileLock = Any()
@@ -56,14 +57,16 @@ object NotificationUiRuntimeStore {
 
     private fun readExpandedMapFromDisk(appCtx: Context): Map<String, Boolean> {
         return synchronized(fileLock) {
-            val file = File(appCtx.filesDir, FILE_NAME)
-            if (!file.exists() || file.length() > 512L * 1024L) return@synchronized emptyMap()
-            runCatching {
-                val decoded: CardExpandedMap = LauncherJson.decodeFromString(file.readText(Charsets.UTF_8))
+            AtomicJsonFileStore.readParsedWithBackup(
+                primaryFile = File(appCtx.filesDir, FILE_NAME),
+                backupFile = File(appCtx.filesDir, BACKUP_FILE_NAME),
+                maxBytes = 512L * 1024L,
+                onPrimaryError = { err -> LauncherLogger.w(TAG, "Failed to read notification_ui_state.json; trying backup", err) },
+                onBackupError = { err -> LauncherLogger.w(TAG, "Failed to read notification_ui_state.json.bak", err) }
+            ) { raw ->
+                val decoded: CardExpandedMap = LauncherJson.decodeFromString(raw)
                 decoded.filterKeys { it.isNotBlank() }
-            }.onFailure { err ->
-                LauncherLogger.w(TAG, "Failed to read notification_ui_state.json", err)
-            }.getOrDefault(emptyMap())
+            }.orEmpty()
         }
     }
 
@@ -72,9 +75,14 @@ object NotificationUiRuntimeStore {
             AtomicJsonFileStore.writeAtomicUtf8(
                 targetFile = File(appCtx.filesDir, FILE_NAME),
                 tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
-                payload = LauncherJson.encodeToString(snapshot)
+                payload = LauncherJson.encodeToString(snapshot),
+                backupFile = File(appCtx.filesDir, BACKUP_FILE_NAME)
             )
         }
+    }
+
+    fun flushPendingSave(awaitCompletion: Boolean = false) {
+        persistWriter.flush(awaitCompletion = awaitCompletion)
     }
 
     fun preloadFromBackground(context: Context) {

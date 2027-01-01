@@ -120,6 +120,7 @@ class LauncherStorage(context: Context) {
     private val backupFile = File(appContext.filesDir, "launcher_state.json.bak")
     private val tempFile = File(appContext.filesDir, "launcher_state.json.tmp")
     private val telemetryFile = File(appContext.filesDir, "launcher_telemetry.json")
+    private val telemetryBackupFile = File(appContext.filesDir, "launcher_telemetry.json.bak")
     private val telemetryTempFile = File(appContext.filesDir, "launcher_telemetry.json.tmp")
 
 
@@ -179,7 +180,8 @@ class LauncherStorage(context: Context) {
                 AtomicJsonFileStore.writeAtomicUtf8(
                     targetFile = telemetryFile,
                     tempFile = telemetryTempFile,
-                    payload = payload
+                    payload = payload,
+                    backupFile = telemetryBackupFile
                 )
             } catch (err: Throwable) {
                 if (err is kotlin.coroutines.cancellation.CancellationException) throw err
@@ -189,14 +191,20 @@ class LauncherStorage(context: Context) {
     }
 
     private fun loadTelemetryIfPresent(): Map<String, ItemUsageStats>? = synchronized(telemetryLock) {
-        if (!telemetryFile.exists() || telemetryFile.length() > 8L * 1024L * 1024L) return@synchronized null
-        runCatching {
-            val raw = telemetryFile.readText(Charsets.UTF_8)
+        AtomicJsonFileStore.readParsedWithBackup(
+            primaryFile = telemetryFile,
+            backupFile = telemetryBackupFile,
+            maxBytes = 8L * 1024L * 1024L,
+            onPrimaryError = { err ->
+                LauncherLogger.e(TAG, "Failed to load launcher_telemetry.json; trying backup", err)
+            },
+            onBackupError = { err ->
+                LauncherLogger.e(TAG, "Failed to load launcher_telemetry.json.bak; using fallback telemetry", err)
+            }
+        ) { raw ->
             val parsed = LauncherJson.decodeFromString<LauncherTelemetryPayload>(raw)
             filterValidUsageStats(parsed.usageStats, System.currentTimeMillis())
-        }.onFailure { err ->
-            LauncherLogger.e(TAG, "Failed to load launcher_telemetry.json; using fallback telemetry", err)
-        }.getOrNull()
+        }
     }
 
     fun exportBackupJson(
