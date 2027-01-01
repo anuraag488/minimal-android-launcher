@@ -169,7 +169,7 @@ class LauncherSettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val container = LauncherContainer.from(this)
-        val initialBars = container.loadedStateOrNull()?.settings?.systemBarSettings
+        val initialBars = container.loadedStateOrNull()?.settings
         LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(
             activity = this,
             lightStatusBarIcons = false,
