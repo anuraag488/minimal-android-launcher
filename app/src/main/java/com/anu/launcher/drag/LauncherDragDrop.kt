@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.addHomePage
 import com.anu.launcher.data.addHomePageAtLeft
@@ -230,7 +231,7 @@ internal fun rememberLauncherDragSession(
                     offsetYPx = workspaceOffsetYPx
                 )
                 val draggedHomeApp = (drag.payload as? DragPayload.HomeApp)?.let { latestAppsByKey[it.appKey] }
-                val canUninstallDraggedApp = draggedHomeApp != null && !draggedHomeApp.isSystemApp
+                val canUninstallDraggedApp = draggedHomeApp != null && AppRepository.canUninstallApp(context, draggedHomeApp)
                 computeHoverTarget(
                     drag = drag,
                     state = stateHolder.state,

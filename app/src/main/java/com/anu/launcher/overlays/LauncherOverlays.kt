@@ -351,7 +351,11 @@ private fun LauncherAppMenuOverlay(
         currentPageIndex = currentPageIndex,
         onAppInfo = { dispatch(LauncherCommand.OpenAppInfo(target.app)) },
         onOpenInStore = { dispatch(LauncherCommand.OpenInStore(target.app)) },
-        onUninstall = if (target.app.isSystemApp) null else ({ dispatch(LauncherCommand.UninstallApp(target.app)) }),
+        onUninstall = if (remember(target.app.key, target.app.isSystemApp) { AppRepository.canUninstallApp(context, target.app) }) {
+            { dispatch(LauncherCommand.UninstallApp(target.app)) }
+        } else {
+            null
+        },
         isPinnedInDrawer = launcherState.isAppPinnedInDrawer(target.app.key),
         onTogglePinInDrawer = { toggleFavouriteWithToast(target.app.label, callbacks) { stateHolder.togglePinAppInDrawer(target.app.key) } },
         onReorderPinnedItems = reorderPinnedDrawerAction(launcherState, ui),

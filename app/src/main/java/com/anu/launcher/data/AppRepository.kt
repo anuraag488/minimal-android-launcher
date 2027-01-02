@@ -3,6 +3,7 @@ import java.io.File
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
@@ -95,7 +96,62 @@ object AppRepository {
         if (resId != 0) sysRes.getString(resId) else ""
     }.getOrDefault("")
 
-    private fun readPackageStamp(pm: PackageManager, packageName: String): Triple<Long, Long, Long> {
+    private fun isSystemApplicationInfo(appInfo: ApplicationInfo?): Boolean {
+        if (appInfo == null) return false
+        val systemFlagMask = ApplicationInfo.FLAG_SYSTEM or
+            ApplicationInfo.FLAG_UPDATED_SYSTEM_APP or
+            ApplicationInfo.FLAG_PERSISTENT
+        return (appInfo.flags and systemFlagMask) != 0
+    }
+
+    private fun resolveApplicationInfo(
+        context: Context,
+        packageName: String,
+        userSerialNumber: Long = -1L
+    ): ApplicationInfo? {
+        if (packageName.isBlank()) return null
+        if (userSerialNumber >= 0L) {
+            val launcherApps = context.getSystemService(LauncherApps::class.java)
+            val userHandle = UserProfileRepository.resolveUserHandle(context, userSerialNumber)
+            val profileInfo = runCatching {
+                launcherApps?.getApplicationInfo(packageName, 0, userHandle)
+            }.getOrNull()
+            if (profileInfo != null) return profileInfo
+        }
+        val pm = context.packageManager
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getApplicationInfo(packageName, 0)
+            }
+        }.getOrNull()
+    }
+
+    fun canUninstallApp(context: Context, app: AppInfo): Boolean {
+        if (app.isSystemApp) return false
+        val um = context.applicationContext.getSystemService(UserManager::class.java)
+        val uninstallDisallowed = runCatching {
+            um?.hasUserRestriction(UserManager.DISALLOW_UNINSTALL_APPS) == true
+        }.getOrDefault(false)
+        if (uninstallDisallowed) return false
+        val liveInfo = resolveApplicationInfo(
+            context = context,
+            packageName = app.packageName,
+            userSerialNumber = if (app.isPersonalProfile) -1L else app.userSerialNumber
+        )
+        return !isSystemApplicationInfo(liveInfo)
+    }
+
+    private data class PackageStampInfo(
+        val firstInstallTime: Long = 0L,
+        val lastUpdateTime: Long = 0L,
+        val versionCode: Long = 0L,
+        val isSystemApp: Boolean = false
+    )
+
+    private fun readPackageStamp(pm: PackageManager, packageName: String): PackageStampInfo {
         return runCatching {
             val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0L))
@@ -109,8 +165,13 @@ object AppRepository {
                 @Suppress("DEPRECATION")
                 pi.versionCode.toLong()
             }
-            Triple(pi.firstInstallTime, pi.lastUpdateTime, version)
-        }.getOrDefault(Triple(0L, 0L, 0L))
+            PackageStampInfo(
+                firstInstallTime = pi.firstInstallTime,
+                lastUpdateTime = pi.lastUpdateTime,
+                versionCode = version,
+                isSystemApp = isSystemApplicationInfo(pi.applicationInfo)
+            )
+        }.getOrDefault(PackageStampInfo())
     }
 
     internal fun resolveIconRenderSizePx(
@@ -198,8 +259,10 @@ object AppRepository {
                     }
                     if (!seenKeys.add(appKey)) return@forEach
                     val label = info.label?.toString()?.trim().orEmpty().ifEmpty { pkg }
-                    val appFlags = info.applicationInfo?.flags ?: 0
-                    val isSystemApp = (appFlags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+                    val isSystemApp = isSystemApplicationInfo(info.applicationInfo) ||
+                        (profileType != AppProfileType.PERSONAL && isSystemApplicationInfo(
+                            runCatching { launcherApps.getApplicationInfo(pkg, 0, userHandle) }.getOrNull()
+                        ))
                     val apkModTime = if (profileType == AppProfileType.PERSONAL) {
                         0L
                     } else {
@@ -243,8 +306,7 @@ object AppRepository {
                 val appKey = "$pkg/$act"
                 if (!seenKeys.add(appKey)) return@forEach
                 val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
-                val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
-                val isSystemApp = (appFlags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+                val isSystemApp = isSystemApplicationInfo(info.activityInfo.applicationInfo)
                 candidates.add(
                     ProfileActivityCandidate(
                         pkg = pkg,
@@ -264,7 +326,7 @@ object AppRepository {
         }
 
         val activeKeys = candidates.mapTo(HashSet(candidates.size)) { it.appKey }
-        val pkgStampCache = ConcurrentHashMap<String, Triple<Long, Long, Long>>()
+        val pkgStampCache = ConcurrentHashMap<String, PackageStampInfo>()
         val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         val workerLimiter = Semaphore(workerCount)
 
@@ -272,11 +334,20 @@ object AppRepository {
             candidates.map { item ->
                 async(Dispatchers.IO) {
                     workerLimiter.withPermit {
-                        val (firstInstallTime, lastUpdateTime, versionCode) = if (item.profileType == AppProfileType.PERSONAL) {
+                        val stamp = if (item.profileType == AppProfileType.PERSONAL) {
                             pkgStampCache.computeIfAbsent(item.pkg) { readPackageStamp(pm, item.pkg) }
                         } else {
-                            Triple(item.firstInstallTime, item.lastUpdateTime, item.userSerial)
+                            PackageStampInfo(
+                                firstInstallTime = item.firstInstallTime,
+                                lastUpdateTime = item.lastUpdateTime,
+                                versionCode = item.userSerial,
+                                isSystemApp = item.isSystemApp
+                            )
                         }
+                        val firstInstallTime = stamp.firstInstallTime
+                        val lastUpdateTime = stamp.lastUpdateTime
+                        val versionCode = stamp.versionCode
+                        val resolvedIsSystemApp = item.isSystemApp || stamp.isSystemApp
                         val cached = synchronized(iconCacheLock) {
                             if (cachedIconStyle == styleKey) renderedAppIconCache.get(item.appKey) else null
                         }
@@ -321,7 +392,7 @@ object AppRepository {
                             icon = iconBitmap,
                             firstInstallTime = if (firstInstallTime > 0L) firstInstallTime else item.firstInstallTime,
                             lastUpdateTime = lastUpdateTime,
-                            isSystemApp = item.isSystemApp,
+                            isSystemApp = resolvedIsSystemApp,
                             userSerialNumber = item.userSerial,
                             profileType = item.profileType,
                             isProfilePaused = item.isProfilePaused
@@ -436,8 +507,10 @@ object AppRepository {
                     }
                     if (!seen.add(appKey)) return@mapNotNull null
                     val label = info.label?.toString()?.trim().orEmpty().ifEmpty { packageName }
-                    val appFlags = info.applicationInfo?.flags ?: 0
-                    val isSystemApp = (appFlags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+                    val isSystemApp = isSystemApplicationInfo(info.applicationInfo) ||
+                        (profileType != AppProfileType.PERSONAL && isSystemApplicationInfo(
+                            runCatching { launcherApps.getApplicationInfo(packageName, 0, userHandle) }.getOrNull()
+                        ))
                     val apkModTime = if (profileType == AppProfileType.PERSONAL) {
                         0L
                     } else {
@@ -476,8 +549,7 @@ object AppRepository {
                     val appKey = "$packageName/$act"
                     if (!seen.add(appKey)) return@mapNotNull null
                     val label = info.loadLabel(pm).toString().trim().ifEmpty { packageName }
-                    val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
-                    val isSystemApp = (appFlags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+                    val isSystemApp = isSystemApplicationInfo(info.activityInfo.applicationInfo)
                     ReloadedActivityEntry(
                         act = act,
                         appKey = appKey,
@@ -547,8 +619,16 @@ object AppRepository {
         val isPaused = profileType == AppProfileType.WORK && isQuiet
 
         entries.map { entry ->
-            val (firstInstallTime, lastUpdateTime, versionCode) = personalStamp
-                ?: Triple(entry.firstInstallTime, entry.lastUpdateTime, resolvedSerial)
+            val stamp = personalStamp ?: PackageStampInfo(
+                firstInstallTime = entry.firstInstallTime,
+                lastUpdateTime = entry.lastUpdateTime,
+                versionCode = resolvedSerial,
+                isSystemApp = entry.isSystemApp
+            )
+            val firstInstallTime = stamp.firstInstallTime
+            val lastUpdateTime = stamp.lastUpdateTime
+            val versionCode = stamp.versionCode
+            val resolvedIsSystemApp = entry.isSystemApp || stamp.isSystemApp
             val iconBitmap = runCatching {
                 entry.loadDrawable().toShapedIconBitmap(
                     sizePx = iconSizePx,
@@ -578,7 +658,7 @@ object AppRepository {
                 icon = iconBitmap,
                 firstInstallTime = if (firstInstallTime > 0L) firstInstallTime else entry.firstInstallTime,
                 lastUpdateTime = lastUpdateTime,
-                isSystemApp = entry.isSystemApp,
+                isSystemApp = resolvedIsSystemApp,
                 userSerialNumber = resolvedSerial,
                 profileType = profileType,
                 isProfilePaused = isPaused

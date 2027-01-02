@@ -107,7 +107,7 @@ internal fun handleLauncherDragEnd(
         offsetYPx = workspaceOffsetYPx
     )
     val draggedHomeApp = (drag.payload as? DragPayload.HomeApp)?.let { appsByKey[it.appKey] }
-    val canUninstallDraggedApp = draggedHomeApp != null && !draggedHomeApp.isSystemApp
+    val canUninstallDraggedApp = draggedHomeApp != null && AppRepository.canUninstallApp(context, draggedHomeApp)
     val finalHover = computeHoverTarget(
         drag = drag,
         state = liveState,
@@ -315,7 +315,7 @@ private class DragDropExecutor(
             is DragOrigin.Home -> when (entity) {
                 is DraggedEntity.App -> {
                     val app = appsByKey[entity.appKey]
-                    if (isUninstall && app != null && !app.isSystemApp) {
+                    if (isUninstall && app != null && AppRepository.canUninstallApp(context, app)) {
                         LauncherSystemIntentHelper.uninstallApp(context, app, callbacks.onShowToast)
                     } else {
                         stateHolder.removeHomeItem(origin.itemId)

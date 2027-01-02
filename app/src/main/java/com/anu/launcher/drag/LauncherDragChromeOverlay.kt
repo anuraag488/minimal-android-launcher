@@ -29,7 +29,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import com.anu.launcher.data.AppRepository
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,8 +163,12 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                             activeColor = palette.dangerContainer,
                             modifier = Modifier.weight(1f)
                         )
+                        val chromeContext = LocalContext.current
                         val draggedHomeApp = (drag.payload as? DragPayload.HomeApp)?.let { appsByKey[it.appKey] }
-                        if (draggedHomeApp != null && !draggedHomeApp.isSystemApp) {
+                        val canUninstallDragged = remember(draggedHomeApp?.key, draggedHomeApp?.isSystemApp) {
+                            draggedHomeApp != null && AppRepository.canUninstallApp(chromeContext, draggedHomeApp)
+                        }
+                        if (canUninstallDragged) {
                             TopDropZonePill(
                                 iconRes = R.drawable.ic_delete,
                                 label = "Uninstall",
