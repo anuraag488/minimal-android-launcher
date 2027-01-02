@@ -308,7 +308,6 @@ internal fun rememberLauncherDragSession(
         }
     }
 
-    val latestAppsByKey by rememberUpdatedState(appsByKey)
     val latestCallbacks by rememberUpdatedState(callbacks)
     val latestResolveTopRemoveY by rememberUpdatedState(resolveTopRemoveBottomY)
     val latestGetDrawerDropY by rememberUpdatedState(getDrawerHomeDropY)

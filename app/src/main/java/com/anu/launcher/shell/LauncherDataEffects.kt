@@ -93,7 +93,6 @@ internal fun LauncherDataEffects(
         ui = ui,
         stateHolder = stateHolder,
         isActivityStarted = isActivityStarted,
-        resumeTick = resumeTick,
         systemTimeChangeTick = systemTimeChangeTick,
         permissionTick = permissionTick,
         hasCalendarPermission = hasCalendarPermission,
@@ -111,7 +110,6 @@ internal fun LauncherDataEffects(
         stateHolder = stateHolder,
         isActivityStarted = isActivityStarted,
         hasContactsPermission = hasContactsPermission,
-        resumeTick = resumeTick,
         permissionTick = permissionTick
     )
 
@@ -179,7 +177,6 @@ private fun LauncherPackageAndAppSyncEffects(
     stateHolder: LauncherStateHolder,
     isActivityStarted: Boolean,
     hasContactsPermission: Boolean,
-    resumeTick: Int,
     permissionTick: Int
 ) {
     val context = LocalContext.current

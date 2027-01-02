@@ -857,7 +857,7 @@ internal fun computeHoverTarget(
 
     // 3. Existing Home items (inner-55% merge apps, drop into folder)
     if (gridBounds != null && gridBounds.width >= 1f && gridBounds.height >= 1f) {
-        hitTestHomePageItems(pos, payload, state, page, gridBounds, pageScrollY, displayDensity, workspaceScale)?.let { return it }
+        hitTestHomePageItems(pos, payload, page, gridBounds, pageScrollY, displayDensity, workspaceScale)?.let { return it }
     }
 
     // 4. Visible folders inside Items / App Drawer widgets on Home
@@ -986,7 +986,6 @@ private fun hitTestTopBar(
 private fun hitTestHomePageItems(
     pos: Offset,
     payload: DragPayload,
-    state: LauncherState,
     page: HomePage,
     gridBounds: Rect,
     pageScrollY: Float,

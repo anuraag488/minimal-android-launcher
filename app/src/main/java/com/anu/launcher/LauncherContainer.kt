@@ -64,9 +64,6 @@ internal class LauncherContainer(
     private val _shortcutIconsFlow = MutableStateFlow(CachedShortcutIconsSnapshot())
     val shortcutIconsFlow: StateFlow<CachedShortcutIconsSnapshot> = _shortcutIconsFlow.asStateFlow()
 
-    val cachedInstalledApps: List<AppInfo>
-        get() = _installedAppsFlow.value.apps
-
     fun updateInstalledApps(apps: List<AppInfo>, iconStyle: IconStyleSettings) {
         _installedAppsFlow.value = CachedInstalledAppsSnapshot(apps = apps, iconStyle = iconStyle)
     }

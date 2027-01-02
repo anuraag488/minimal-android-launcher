@@ -94,7 +94,6 @@ internal fun LauncherInWindowOverlays(
     appIconByPackage: Map<String, ImageBitmap?>,
     resolveDragThresholdPx: (DragPayload) -> Float,
     currentPageIndex: Int,
-    notifiedAppKeys: List<String>,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     resumeTick: Int,

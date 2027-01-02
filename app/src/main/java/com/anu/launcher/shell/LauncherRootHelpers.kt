@@ -666,7 +666,6 @@ internal fun rememberNotificationWidgetBehavior(
             },
             onSwipeUpHome = if (hasHomeSwipeUp) ({ latestHomeSwipeUp?.invoke() }) else null,
             onSwipeDownHome = if (hasHomeSwipeDown) ({ latestHomeSwipeDown?.invoke() }) else null,
-            snoozedCount = 0,
             onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
                 ui.layout.widgetScrollControllers[cardId] = isScrolled to scrollToTop
             },

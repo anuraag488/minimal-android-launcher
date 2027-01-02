@@ -384,7 +384,6 @@ internal fun LauncherCalendarSyncEffects(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     isActivityStarted: Boolean,
-    resumeTick: Int,
     systemTimeChangeTick: Int = 0,
     permissionTick: Int,
     hasCalendarPermission: Boolean,

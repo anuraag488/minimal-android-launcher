@@ -64,7 +64,6 @@ data class DailyForecastPoint(
 
 @Immutable
 data class WeatherExtendedForecast(
-    val providerLabel: String,
     val unitSymbol: String,
     val currentExtras: CurrentForecastExtras = CurrentForecastExtras(),
     val hourly: List<HourlyForecastPoint>,
@@ -278,14 +277,13 @@ object WeatherForecastRepository {
     }
 
     private fun loadedForecast(
-        provider: WeatherProviderOption,
         unitSymbol: String,
         extras: CurrentForecastExtras,
         hourly: List<HourlyForecastPoint>,
         daily: List<DailyForecastPoint>,
         fetchedAtMillis: Long = System.currentTimeMillis()
     ): WeatherForecastUiState.Loaded = WeatherForecastUiState.Loaded(
-        WeatherExtendedForecast(provider.label, unitSymbol, extras, hourly.take(24), daily.take(7), fetchedAtMillis)
+        WeatherExtendedForecast(unitSymbol, extras, hourly.take(24), daily.take(7), fetchedAtMillis)
     )
 
     suspend fun fetchExtendedForecast(
@@ -502,7 +500,7 @@ object WeatherForecastRepository {
             sunsetEpochMillis = today?.sunsetEpochMillis
         )
 
-        return loadedForecast(WeatherProviderOption.OPEN_METEO, unitSymbol, extras, hourly, daily, nowMs)
+        return loadedForecast(unitSymbol, extras, hourly, daily, nowMs)
     }
 
     private suspend fun fetchGoogleForecast(
@@ -663,7 +661,7 @@ object WeatherForecastRepository {
             sunsetEpochMillis = today?.sunsetEpochMillis
         )
 
-        loadedForecast(WeatherProviderOption.GOOGLE, unitSymbol, extras, hourly, daily)
+        loadedForecast(unitSymbol, extras, hourly, daily)
     }
 
     private suspend fun fetchOpenWeatherForecast(
@@ -816,6 +814,6 @@ object WeatherForecastRepository {
             sunsetEpochMillis = today?.sunsetEpochMillis
         )
 
-        loadedForecast(WeatherProviderOption.OPEN_WEATHER_MAP, unitSymbol, extras, hourly, daily)
+        loadedForecast(unitSymbol, extras, hourly, daily)
     }
 }

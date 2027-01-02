@@ -28,9 +28,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,13 +65,8 @@ class LauncherStateHolder(
     private var initialLoadJob: Job? = null
     private val initialLoadReady = CompletableDeferred<Unit>()
 
-    // Thread-safe mirrors for background services (e.g. NotificationListenerService)
+    // Thread-safe mirror for background services (e.g. NotificationListenerService)
     private val loadedStateRef = AtomicReference<LauncherState?>(null)
-    private val _stateFlow = MutableStateFlow(LauncherState())
-    val stateFlow: StateFlow<LauncherState> = _stateFlow.asStateFlow()
-
-    private val _usageStatsFlow = MutableStateFlow<UsageStatsMap>(emptyMap())
-    val usageStatsFlow: StateFlow<UsageStatsMap> = _usageStatsFlow.asStateFlow()
 
     var isStateLoaded by mutableStateOf(!loadAsync)
         private set
@@ -140,7 +132,6 @@ class LauncherStateHolder(
     }
     val azPadSettingsSlice: AzPadSettingsSlice by derivedStateOf { state.toAzPadSettingsSlice() }
     val pagesSlice: List<HomePage> by derivedStateOf { state.pages }
-    val usageStatsSlice: UsageStatsMap get() = usageStats
     val rootChromeSlice: LauncherRootChromeSlice by derivedStateOf { state.toRootChromeSlice() }
     val notificationUiSlice: NotificationUiSlice by derivedStateOf { state.toNotificationUiSlice() }
     val dockAzPadSlice: DockAzPadSlice by derivedStateOf { state.toDockAzPadSlice() }
@@ -173,12 +164,10 @@ class LauncherStateHolder(
         val clean = if (nextLayout.usageStats.isEmpty()) nextLayout else nextLayout.copy(usageStats = emptyMap())
         state = clean
         loadedStateRef.set(clean)
-        _stateFlow.value = clean
     }
 
     private fun publishUsageStats(nextStats: UsageStatsMap) {
         usageStats = nextStats
-        _usageStatsFlow.value = nextStats
     }
 
     /**

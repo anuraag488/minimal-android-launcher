@@ -573,7 +573,6 @@ internal fun AppDrawerSettingsSection(
 @Composable
 internal fun NotificationsSettingsSection(
     stateHolder: LauncherStateHolder,
-    @Suppress("UNUSED_PARAMETER") uiCallbacks: LauncherSettingsUiCallbacks,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,

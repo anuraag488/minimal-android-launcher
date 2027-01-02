@@ -354,7 +354,6 @@ data class NotificationWidgetBehavior(
     val autoCollapseWhenEmpty: Boolean = false,
     val groupNotificationsByApp: Boolean = false,
     val stickyGroupHeaders: Boolean = true,
-    val snoozedCount: Int = 0,
     val onRegisterScrollController: ((cardId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit)? = null,
     val onUnregisterScrollController: ((cardId: String) -> Unit)? = null,
     val onRegisterBackHandler: ((cardId: String, canHandle: () -> Boolean, onBack: () -> Unit) -> Unit)? = null,

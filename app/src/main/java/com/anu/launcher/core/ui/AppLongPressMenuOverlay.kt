@@ -208,7 +208,7 @@ fun AppLongPressMenuOverlay(
                         onShowWidgets = { showingWidgets = true },
                         onAppInfo = onAppInfo,
                         onOpenInStore = onOpenInStore,
-                        onUninstall = onUninstall,
+                        onUninstall = if (app.isSystemApp) null else onUninstall,
                         onTogglePinInDrawer = onTogglePinInDrawer,
                         onReorderPinnedItems = onReorderPinnedItems,
                         onToggleHideInDrawer = onToggleHideInDrawer,
@@ -532,7 +532,7 @@ private fun AppLongPressMainActionsSection(
                 )
             )
         }
-        if (!app.isSystemApp && onUninstall != null) {
+        if (onUninstall != null) {
             add(
                 QuickIconActionSpec(
                     iconRes = R.drawable.ic_delete,

@@ -4,12 +4,6 @@ import android.content.Context
 import android.content.pm.LauncherApps
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
@@ -351,15 +345,6 @@ internal class LauncherUiState {
 
     fun dismissImmediateOverlays() = overlays.dismissImmediateOverlays()
 
-    val hasGlassBackdropOverlay: Boolean by derivedStateOf {
-        drawer.isDrawerOpen ||
-            overlays.openFolderTarget != null ||
-            drawer.activeWidgetAzPadOverlay != null ||
-            overlays.isPagesOverviewOpen ||
-            overlays.activePopupWidgetShortcutId != null ||
-            overlays.activeDialogs.isNotEmpty()
-    }
-
     fun shouldBlurHomeBackdrop(blurBehindFolder: Boolean, blurBehindAppDrawer: Boolean): Boolean =
         (blurBehindAppDrawer && drawer.isDrawerOpen) ||
             (blurBehindFolder && overlays.openFolderTarget != null) ||
@@ -368,7 +353,12 @@ internal class LauncherUiState {
             overlays.activeDialogs.isNotEmpty()
 
     fun hasAnyModalOverlayOpen(): Boolean =
-        hasGlassBackdropOverlay ||
+        drawer.isDrawerOpen ||
+            overlays.openFolderTarget != null ||
+            drawer.activeWidgetAzPadOverlay != null ||
+            overlays.isPagesOverviewOpen ||
+            overlays.activePopupWidgetShortcutId != null ||
+            overlays.activeDialogs.isNotEmpty() ||
             drag.activeDrag != null ||
             drag.resizingWidgetId != null ||
             drag.isResizeModeActive ||

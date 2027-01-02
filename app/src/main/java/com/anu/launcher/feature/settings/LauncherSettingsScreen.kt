@@ -859,7 +859,7 @@ private fun LauncherSettingsSectionsList(
             FoldersSettingsSection(stateHolder, uiCallbacks, summary, expanded, onToggle)
         }
         SettingsSectionSlot(LauncherSettingsSection.NOTIFICATIONS, { summaries.notifications }) { summary, expanded, onToggle ->
-            NotificationsSettingsSection(stateHolder, uiCallbacks, summary, expanded, onToggle, onDismiss)
+            NotificationsSettingsSection(stateHolder, summary, expanded, onToggle, onDismiss)
         }
         SettingsSectionSlot(LauncherSettingsSection.GESTURES, { summaries.gestures }) { summary, expanded, onToggle ->
             GesturesSettingsSection(
