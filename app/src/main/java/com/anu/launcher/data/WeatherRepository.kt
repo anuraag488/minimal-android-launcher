@@ -228,9 +228,9 @@ object WeatherRepository {
             }
 
             val is24h = DateFormat.is24HourFormat(appCtx)
-            val sunriseText = cached.sunriseEpochMillis?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
+            val sunriseText = cached.sunriseEpochMillis?.let { WeatherProviderSupport.formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
                 ?: cached.sunriseTimeText?.takeIf { it.isNotBlank() }
-            val sunsetText = cached.sunsetEpochMillis?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
+            val sunsetText = cached.sunsetEpochMillis?.let { WeatherProviderSupport.formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
                 ?: cached.sunsetTimeText?.takeIf { it.isNotBlank() }
 
             WeatherSnapshot(

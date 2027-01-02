@@ -62,7 +62,7 @@ internal fun LazyGridScope.appDrawerGridContent(
     onSelectSortMode: (DrawerSortMode) -> Unit,
     onSelectAzLetter: (String?) -> Unit,
     onReorderFavourites: (() -> Unit)? = null,
-    onClearUsageSuggestions: (() -> Unit)? = null,
+    onClearUsageSuggestions: () -> Unit = {},
     onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit,
     onPinAvailableShortcut: (AvailableAppShortcutItem) -> Unit,
     onDialContact: (CachedContact) -> Unit,
