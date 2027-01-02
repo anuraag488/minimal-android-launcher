@@ -1,6 +1,5 @@
 package com.anu.launcher.feature.notifications
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
-import com.anu.launcher.core.ui.LocalIsHomeVisible
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 
 import android.content.Context
@@ -40,15 +39,8 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.anu.launcher.core.SharedMainHandler
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,7 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.ThemeContrastOption
@@ -299,7 +291,7 @@ private val LightSenderAccentPalette = listOf(
 private fun senderAccentColor(senderName: String, isDark: Boolean): Color {
     val accents = if (isDark) DarkSenderAccentPalette else LightSenderAccentPalette
     if (senderName.isBlank()) return accents[0]
-    val idx = (senderName.lowercase(Locale.ROOT).hashCode() and 0x7fffffff) % accents.size
+    val idx = (senderName.lowercase().hashCode() and 0x7fffffff) % accents.size
     return accents[idx]
 }
 
@@ -656,65 +648,6 @@ private fun MessageBubbleBody(
     }
 }
 
-/**
- * Single process-shared, reference-counted 1Hz clock for all visible live media progress bars
- * and notification chronometers. Posts zero callbacks when no live item is visible on screen.
- */
-private object SharedLiveSecondClock {
-    private val lock = Any()
-    private var subscriberCount = 0
-    private val _elapsedRealtimeMs = MutableStateFlow(SystemClock.elapsedRealtime())
-    val elapsedRealtimeMs: StateFlow<Long> = _elapsedRealtimeMs.asStateFlow()
-
-    private val tickRunnable = object : Runnable {
-        override fun run() {
-            val now = SystemClock.elapsedRealtime()
-            _elapsedRealtimeMs.value = now
-            synchronized(lock) {
-                if (subscriberCount > 0) {
-                    val delayMs = (1_000L - (now % 1_000L)).coerceIn(200L, 1_000L)
-                    SharedMainHandler.postDelayed(this, delayMs)
-                }
-            }
-        }
-    }
-
-    fun acquire(): () -> Unit {
-        synchronized(lock) {
-            subscriberCount++
-            if (subscriberCount == 1) {
-                val now = SystemClock.elapsedRealtime()
-                _elapsedRealtimeMs.value = now
-                SharedMainHandler.removeCallbacks(tickRunnable)
-                val delayMs = (1_000L - (now % 1_000L)).coerceIn(200L, 1_000L)
-                SharedMainHandler.postDelayed(tickRunnable, delayMs)
-            }
-        }
-        val released = AtomicBoolean(false)
-        return {
-            if (released.compareAndSet(false, true)) {
-                synchronized(lock) {
-                    subscriberCount = (subscriberCount - 1).coerceAtLeast(0)
-                    if (subscriberCount == 0) {
-                        SharedMainHandler.removeCallbacks(tickRunnable)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun rememberSharedSecondClock(active: Boolean): State<Long> {
-    val clockState = SharedLiveSecondClock.elapsedRealtimeMs.collectAsStateWithLifecycle()
-    DisposableEffect(active) {
-        if (!active) return@DisposableEffect onDispose {}
-        val release = SharedLiveSecondClock.acquire()
-        onDispose { release() }
-    }
-    return clockState
-}
-
 @Composable
 private fun rememberMediaPlaybackClock(
     isMediaActive: Boolean,
@@ -729,17 +662,8 @@ private fun rememberMediaPlaybackClock(
     ) {
         mutableLongStateOf(SystemClock.elapsedRealtime())
     }
-    val canAdvance = isMediaActive &&
-        progress.isTimeBased &&
-        progress.isPlaying &&
-        progress.playbackSpeed > 0f &&
-        progress.durationMs > 0L &&
-        progress.currentPositionMs(nowElapsedState.longValue) < progress.durationMs
-    val sharedTick by rememberSharedSecondClock(active = canAdvance)
     LaunchedEffect(
         isMediaActive,
-        canAdvance,
-        sharedTick,
         notificationKey,
         progress.isPlaying,
         progress.positionMs,
@@ -748,6 +672,22 @@ private fun rememberMediaPlaybackClock(
         progress.playbackSpeed
     ) {
         nowElapsedState.longValue = SystemClock.elapsedRealtime()
+        if (
+            isMediaActive &&
+            progress.isTimeBased &&
+            progress.isPlaying &&
+            progress.playbackSpeed > 0f &&
+            progress.durationMs > 0L
+        ) {
+            while (true) {
+                val curPos = progress.currentPositionMs(nowElapsedState.longValue)
+                if (curPos >= progress.durationMs) break
+                val remInSecMs = 1_000L - (curPos % 1_000L)
+                val waitMs = (remInSecMs / progress.playbackSpeed).toLong().coerceIn(250L, 1_000L)
+                delay(waitMs)
+                nowElapsedState.longValue = SystemClock.elapsedRealtime()
+            }
+        }
     }
     return nowElapsedState
 }
@@ -790,8 +730,7 @@ internal fun MediaProgressSection(
 
     val isLauncherStarted = LocalIsLauncherStarted.current
     val isCurrentHomePage = LocalIsCurrentHomePage.current
-    val isHomeVisible = LocalIsHomeVisible.current
-    val isMediaActive = isLauncherStarted && isCurrentHomePage && isHomeVisible
+    val isMediaActive = isLauncherStarted && isCurrentHomePage
     val nowElapsedState = rememberMediaPlaybackClock(
         isMediaActive = isMediaActive,
         notificationKey = notificationKey,
@@ -1008,16 +947,33 @@ private fun LiveChronometerText(
 ) {
     val isLauncherStarted = LocalIsLauncherStarted.current
     val isCurrentHomePage = LocalIsCurrentHomePage.current
-    val isHomeVisible = LocalIsHomeVisible.current
-    val isChronoActive = isLauncherStarted && isCurrentHomePage && isHomeVisible
+    val isChronoActive = isLauncherStarted && isCurrentHomePage
     var nowMillis by remember(chronometer.baseWhenMillis, chronometer.isCountDown) {
         mutableLongStateOf(System.currentTimeMillis())
     }
-    val shouldTick = isChronoActive && !(chronometer.isCountDown && nowMillis >= chronometer.baseWhenMillis)
-    val sharedTick by rememberSharedSecondClock(active = shouldTick)
 
-    LaunchedEffect(isChronoActive, sharedTick, chronometer.baseWhenMillis, chronometer.isCountDown) {
+    LaunchedEffect(isChronoActive, chronometer.baseWhenMillis, chronometer.isCountDown) {
         nowMillis = System.currentTimeMillis()
+        if (!isChronoActive) return@LaunchedEffect
+        if (chronometer.isCountDown && nowMillis >= chronometer.baseWhenMillis) return@LaunchedEffect
+        while (true) {
+            val curDiff = if (chronometer.isCountDown) {
+                (chronometer.baseWhenMillis - nowMillis).coerceAtLeast(0L)
+            } else {
+                (nowMillis - chronometer.baseWhenMillis).coerceAtLeast(0L)
+            }
+            val waitMs = if (chronometer.isCountDown) {
+                val rem = curDiff % 1_000L
+                (if (rem == 0L) 1_000L else rem).coerceIn(200L, 1_000L)
+            } else {
+                (1_000L - (curDiff % 1_000L)).coerceIn(200L, 1_000L)
+            }
+            delay(waitMs)
+            nowMillis = System.currentTimeMillis()
+            if (chronometer.isCountDown && nowMillis >= chronometer.baseWhenMillis) {
+                break
+            }
+        }
     }
 
     val displayMillis = if (chronometer.isCountDown) {

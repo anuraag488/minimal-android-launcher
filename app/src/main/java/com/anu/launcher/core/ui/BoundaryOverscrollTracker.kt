@@ -22,7 +22,7 @@ import kotlin.math.abs
  * Shared overscroll-at-boundary gesture tracker for scrollable Home pages, built-in widgets cards,
  * standalone Notification cards, and the App Drawer / App Drawer widgets.
  */
-class BoundaryOverscrollTracker {
+internal class BoundaryOverscrollTracker {
     var startedAtTop: Boolean = false
     var startedAtBottom: Boolean = false
     var consumedScroll: Boolean = false
@@ -85,7 +85,7 @@ class BoundaryOverscrollTracker {
  *   gestures are blocked for that gesture plus a brief post-scroll cooldown so hitting an edge
  *   mid-scroll never triggers a launcher gesture.
  */
-class HomeGestureTouchGuard {
+internal class HomeGestureTouchGuard {
     var blockSwipeUpForGesture: Boolean = false
     var blockSwipeDownForGesture: Boolean = false
     var scrolledInGesture: Boolean = false
@@ -140,7 +140,7 @@ class HomeGestureTouchGuard {
     }
 }
 
-val LocalHomeGestureTouchGuard = compositionLocalOf<HomeGestureTouchGuard?> { null }
+internal val LocalHomeGestureTouchGuard = compositionLocalOf<HomeGestureTouchGuard?> { null }
 
 /**
  * Attaches directional touch-down checks and a consumed-scroll observer to any Compose scrollable
@@ -149,7 +149,7 @@ val LocalHomeGestureTouchGuard = compositionLocalOf<HomeGestureTouchGuard?> { nu
  * `NestedScrollConnection` observes actual scroll consumption (`consumed.y != 0f`).
  */
 @Composable
-fun Modifier.guardHomeGesturesForScrollableWidget(
+internal fun Modifier.guardHomeGesturesForScrollableWidget(
     canScrollBackward: () -> Boolean,
     canScrollForward: () -> Boolean
 ): Modifier {
@@ -198,7 +198,7 @@ fun Modifier.guardHomeGesturesForScrollableWidget(
 }
 
 @Composable
-fun rememberBoundaryOverscrollConnection(
+internal fun rememberBoundaryOverscrollConnection(
     tracker: BoundaryOverscrollTracker,
     enableDown: Boolean,
     enableUp: Boolean = enableDown,

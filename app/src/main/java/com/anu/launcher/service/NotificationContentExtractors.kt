@@ -718,7 +718,7 @@ internal fun LauncherNotificationListenerService.decodeSafeUriPreview(uri: Uri, 
         return null
     }
     if (scheme == ContentResolver.SCHEME_CONTENT) {
-        val authority = uri.authority?.substringAfter('@')?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val authority = uri.authority?.lowercase(java.util.Locale.ROOT).orEmpty()
         if (authority.isEmpty() || authority in BLOCKED_PREVIEW_AUTHORITIES || authority.endsWith(".documents")) {
             return null
         }

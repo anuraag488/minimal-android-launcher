@@ -41,11 +41,12 @@ internal fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
 
 internal fun shortcutCanonicalKey(sc: PinnedShortcut): String {
     LauncherBuiltinShortcuts.resolveAction(sc)?.let { return "builtin:${it.id}" }
+    val profileSuffix = if (sc.userSerialNumber >= 0L) "#u${sc.userSerialNumber}" else ""
     return when {
         LauncherBuiltinShortcuts.isNotificationHistory(sc) -> "builtin:notification_history"
         LauncherBuiltinShortcuts.isPopupWidget(sc) -> "id:${sc.id}"
-        !sc.shortcutId.isNullOrBlank() -> "sc:${sc.packageName}/${sc.shortcutId}"
-        !sc.intentUri.isNullOrBlank() -> "uri:${sc.intentUri}"
+        !sc.shortcutId.isNullOrBlank() -> "sc:${sc.packageName}/${sc.shortcutId}$profileSuffix"
+        !sc.intentUri.isNullOrBlank() -> "uri:${sc.intentUri}$profileSuffix"
         else -> "id:${sc.id}"
     }
 }
@@ -738,9 +739,10 @@ internal fun reconcileInstalledAppsState(
         updatedUsage[mappedKey] = if (prev == null) {
             stats
         } else {
+            val latestMs = maxOf(prev.lastLaunchMillis, stats.lastLaunchMillis)
             ItemUsageStats(
-                score = prev.score + stats.score,
-                lastLaunchMillis = maxOf(prev.lastLaunchMillis, stats.lastLaunchMillis),
+                score = prev.effectiveScore(latestMs) + stats.effectiveScore(latestMs),
+                lastLaunchMillis = latestMs,
                 totalLaunches = prev.totalLaunches + stats.totalLaunches
             )
         }

@@ -33,7 +33,6 @@ private typealias CardExpandedMap = Map<String, Boolean>
 object NotificationUiRuntimeStore {
     private const val TAG = "NotificationUiRuntimeStore"
     private const val FILE_NAME = "notification_ui_state.json"
-    private const val BACKUP_FILE_NAME = "notification_ui_state.json.bak"
     private const val TEMP_FILE_NAME = "notification_ui_state.json.tmp"
 
     private val fileLock = Any()
@@ -57,16 +56,14 @@ object NotificationUiRuntimeStore {
 
     private fun readExpandedMapFromDisk(appCtx: Context): Map<String, Boolean> {
         return synchronized(fileLock) {
-            AtomicJsonFileStore.readParsedWithBackup(
-                primaryFile = File(appCtx.filesDir, FILE_NAME),
-                backupFile = File(appCtx.filesDir, BACKUP_FILE_NAME),
-                maxBytes = 512L * 1024L,
-                onPrimaryError = { err -> LauncherLogger.w(TAG, "Failed to read notification_ui_state.json; trying backup", err) },
-                onBackupError = { err -> LauncherLogger.w(TAG, "Failed to read notification_ui_state.json.bak", err) }
-            ) { raw ->
-                val decoded: CardExpandedMap = LauncherJson.decodeFromString(raw)
+            val file = File(appCtx.filesDir, FILE_NAME)
+            if (!file.exists() || file.length() > 512L * 1024L) return@synchronized emptyMap()
+            runCatching {
+                val decoded: CardExpandedMap = LauncherJson.decodeFromString(file.readText(Charsets.UTF_8))
                 decoded.filterKeys { it.isNotBlank() }
-            }.orEmpty()
+            }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to read notification_ui_state.json", err)
+            }.getOrDefault(emptyMap())
         }
     }
 
@@ -75,14 +72,9 @@ object NotificationUiRuntimeStore {
             AtomicJsonFileStore.writeAtomicUtf8(
                 targetFile = File(appCtx.filesDir, FILE_NAME),
                 tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
-                payload = LauncherJson.encodeToString(snapshot),
-                backupFile = File(appCtx.filesDir, BACKUP_FILE_NAME)
+                payload = LauncherJson.encodeToString(snapshot)
             )
         }
-    }
-
-    fun flushPendingSave(awaitCompletion: Boolean = false) {
-        persistWriter.flush(awaitCompletion = awaitCompletion)
     }
 
     fun preloadFromBackground(context: Context) {
@@ -184,7 +176,7 @@ object NotificationUiRuntimeStore {
         if (!hasSeen && !hasConv && !hasGroups) return
         val activeSigs = if (hasSeen) activeItems.mapTo(HashSet(activeItems.size)) { notificationSeenSignature(it) } else emptySet()
         val activeKeys = if (hasConv) activeItems.mapTo(HashSet(activeItems.size)) { it.key } else emptySet()
-        val activePackages = if (hasGroups) activeItems.mapTo(HashSet(activeItems.size)) { it.packageName } else emptySet()
+        val activePackages = if (hasGroups) activeItems.mapTo(HashSet(activeItems.size)) { it.notificationBadgeKey } else emptySet()
         runOnMain {
             if (seenNotificationSignatures.isNotEmpty()) {
                 seenNotificationSignatures.keys.toList().forEach { sig ->
@@ -267,14 +259,6 @@ object NotificationUiRuntimeStore {
             if (cardId in cardIds && pair.first()) {
                 pair.second()
             }
-        }
-    }
-
-    fun clearEphemeralUiCaches() {
-        runOnMain {
-            seenNotificationSignatures.clear()
-            conversationExpandedMap.clear()
-            appGroupExpandedMap.clear()
         }
     }
 }

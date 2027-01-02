@@ -33,21 +33,17 @@ internal object LauncherSystemIntentHelper {
     fun applyEdgeToEdgeSystemBars(
         activity: ComponentActivity,
         lightStatusBarIcons: Boolean,
-        lightNavBarIcons: Boolean,
-        transparentStatusBar: Boolean = true,
-        transparentNavBar: Boolean = true
+        lightNavBarIcons: Boolean
     ) {
-        val effectiveLightStatusIcons = transparentStatusBar && lightStatusBarIcons
-        val effectiveLightNavIcons = transparentNavBar && lightNavBarIcons
-        val statusStyle = when {
-            !transparentStatusBar -> SystemBarStyle.dark(android.graphics.Color.BLACK)
-            effectiveLightStatusIcons -> SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-            else -> SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        val statusStyle = if (lightStatusBarIcons) {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         }
-        val navStyle = when {
-            !transparentNavBar -> SystemBarStyle.dark(android.graphics.Color.BLACK)
-            effectiveLightNavIcons -> SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-            else -> SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        val navStyle = if (lightNavBarIcons) {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         }
         activity.enableEdgeToEdge(
             statusBarStyle = statusStyle,
@@ -61,8 +57,8 @@ internal object LauncherSystemIntentHelper {
             }
         }
         WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
-            isAppearanceLightStatusBars = effectiveLightStatusIcons
-            isAppearanceLightNavigationBars = effectiveLightNavIcons
+            isAppearanceLightStatusBars = lightStatusBarIcons
+            isAppearanceLightNavigationBars = lightNavBarIcons
         }
     }
 

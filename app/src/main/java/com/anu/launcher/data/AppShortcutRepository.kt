@@ -474,33 +474,16 @@ internal object AppShortcutRepository {
         }
     }
 
-    private fun parseLegacyShortcutIntent(rawUri: String): Intent? = try {
-        Intent.parseUri(rawUri, Intent.URI_INTENT_SCHEME)
-    } catch (_: URISyntaxException) {
-        runCatching { Intent.parseUri(rawUri, 0) }.getOrNull()
-    }
-
-    fun resolveLegacyShortcutPackageName(
-        context: Context,
-        intentUri: String?
-    ): String {
-        val rawUri = intentUri?.takeIf { it.isNotBlank() } ?: return ""
-        val parsed = parseLegacyShortcutIntent(rawUri) ?: return ""
-        parsed.selector = null
-        return parsed.component?.packageName
-            ?: parsed.`package`
-            ?: runCatching {
-                context.packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
-            }.getOrNull()
-            ?: ""
-    }
-
     private fun launchLegacyIntentShortcut(
         context: Context,
         shortcut: PinnedShortcut
     ): ShortcutLaunchResult {
         val rawUri = shortcut.intentUri ?: return ShortcutLaunchResult.ShortcutMissing
-        val parsedIntent = parseLegacyShortcutIntent(rawUri) ?: run {
+        val parsedIntent = try {
+            Intent.parseUri(rawUri, Intent.URI_INTENT_SCHEME)
+        } catch (_: URISyntaxException) {
+            runCatching { Intent.parseUri(rawUri, 0) }.getOrNull()
+        } ?: run {
             LauncherLogger.e("AppShortcutRepository", "Malformed shortcut intentUri for '${shortcut.label}'")
             return ShortcutLaunchResult.ShortcutMissing
         }
@@ -666,7 +649,7 @@ internal object AppShortcutRepository {
         val styleSuffix = "${iconShape.storageKey}|$reshapeLegacyIcons|$normalizeIconSizes|$iconSizePx|$systemMaskSig"
 
         fun cacheKeyFor(pinned: PinnedShortcut): String =
-            "${pinned.id}|${pinned.packageName}|${pinned.shortcutId.orEmpty()}|${pinned.iconBase64?.hashCode() ?: 0}|$styleSuffix"
+            "${pinned.id}|${pinned.packageName}|${pinned.userSerialNumber}|${pinned.shortcutId.orEmpty()}|${pinned.iconBase64?.hashCode() ?: 0}|$styleSuffix"
 
         val result = LinkedHashMap<String, ImageBitmap?>(shortcuts.size)
         val missed = ArrayList<Pair<String, PinnedShortcut>>()
@@ -686,27 +669,25 @@ internal object AppShortcutRepository {
 
         val launcherApps = context.getSystemService(LauncherApps::class.java)
         val hasHostPerm = launcherApps != null && runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
-        val userHandle = Process.myUserHandle()
 
-        // Batch-fetch live ShortcutInfo only for packages with cache-missed shortcuts
-        val liveShortcutsByPkgAndId = HashMap<Pair<String, String>, ShortcutInfo>()
+        // Batch-fetch live ShortcutInfo per (packageName, userSerialNumber) for cache-missed shortcuts
+        val liveShortcutsByPkgSerialAndId = HashMap<Triple<String, Long, String>, ShortcutInfo>()
         if (hasHostPerm) {
-            val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
-                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
-                LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
-            val packages = missed
+            val flags = shortcutQueryFlags()
+            val pkgSerialPairs = missed
                 .map { it.second }
                 .filter { !it.shortcutId.isNullOrBlank() && it.packageName.isNotBlank() && !LauncherBuiltinShortcuts.isBuiltin(it) }
-                .map { it.packageName }
+                .map { it.packageName to it.userSerialNumber }
                 .distinct()
-            packages.forEach { pkg ->
+            pkgSerialPairs.forEach { (pkg, serial) ->
+                val handle = UserProfileRepository.resolveUserHandle(context, serial)
                 val query = LauncherApps.ShortcutQuery().apply {
                     setPackage(pkg)
                     setQueryFlags(flags)
                 }
-                val list = runCatching { launcherApps.getShortcuts(query, userHandle).orEmpty() }.getOrDefault(emptyList())
+                val list = runCatching { launcherApps.getShortcuts(query, handle).orEmpty() }.getOrDefault(emptyList())
                 list.forEach { info ->
-                    liveShortcutsByPkgAndId[pkg to info.id] = info
+                    liveShortcutsByPkgSerialAndId[Triple(pkg, serial, info.id)] = info
                 }
             }
         }
@@ -718,7 +699,7 @@ internal object AppShortcutRepository {
                 async(Dispatchers.IO) {
                     limiter.withPermit {
                         val liveDrawable = if (!pinned.shortcutId.isNullOrBlank() && launcherApps != null) {
-                            val info = liveShortcutsByPkgAndId[pinned.packageName to pinned.shortcutId]
+                            val info = liveShortcutsByPkgSerialAndId[Triple(pinned.packageName, pinned.userSerialNumber, pinned.shortcutId)]
                             if (info != null) {
                                 runCatching { launcherApps.getShortcutIconDrawable(info, densityDpi) }.getOrNull()
                             } else {

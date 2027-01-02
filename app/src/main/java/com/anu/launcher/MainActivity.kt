@@ -18,7 +18,9 @@ import android.os.PowerManager
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -46,8 +48,6 @@ import com.anu.launcher.data.recordShortcutLaunch
 import com.anu.launcher.data.recordAppShortcutLaunch
 import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.AppLockSessionStore
-import com.anu.launcher.data.NotificationHistoryStore
-import com.anu.launcher.data.NotificationSnoozeStore
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
@@ -216,15 +216,12 @@ class MainActivity : ComponentActivity() {
         clearSavedStateOnNextCreate = false
         super.onCreate(if (cleanRestart) null else savedInstanceState)
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val appCtx = applicationContext
-        val initialBars = LauncherContainer.from(appCtx).loadedStateOrNull()?.settings
-        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(
-            activity = this,
-            lightStatusBarIcons = false,
-            lightNavBarIcons = false,
-            transparentStatusBar = initialBars?.transparentStatusBar ?: true,
-            transparentNavBar = initialBars?.transparentNavigationBar ?: true
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+
+        val appCtx = applicationContext
         val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
         val (sharedHolder, sharedHost, sharedManager) = LauncherContainer.from(appCtx).getOrCreateSession {
             LauncherLogger.i(LIFECYCLE_TAG, createMsg)
@@ -298,6 +295,7 @@ class MainActivity : ComponentActivity() {
                         onRequestCreateShortcutActivity = this@MainActivity::launchCreateShortcutActivity,
                         onRequestRebindWidget = this@MainActivity::startSavedWidgetRebind,
                         onOpenWidgetSettings = this@MainActivity::reconfigureWidget,
+                        onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
                         onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
                         onBackupLayout = this@MainActivity::startBackupExport,
                         onRestoreLayout = this@MainActivity::startBackupImport,
@@ -328,7 +326,14 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 val resolvedPkg = pinned.packageName.ifBlank {
-                                    AppRepository.resolveLegacyShortcutPackageName(this@MainActivity, pinned.intentUri)
+                                    pinned.intentUri?.let { uriStr ->
+                                        runCatching {
+                                            val parsed = android.content.Intent.parseUri(uriStr, android.content.Intent.URI_INTENT_SCHEME)
+                                            parsed.component?.packageName
+                                                ?: parsed.`package`
+                                                ?: packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
+                                        }.getOrNull()
+                                    }.orEmpty()
                                 }
                                 runIfPackageUnlocked(resolvedPkg, pinned.label, launchBlock)
                             }
@@ -449,22 +454,15 @@ class MainActivity : ComponentActivity() {
         NotificationHub.refreshIfNeeded()
     }
 
-    private fun flushPendingStores() {
-        stateHolder.flushPendingSave()
-        NotificationHistoryStore.flushPendingSave()
-        NotificationSnoozeStore.flushPendingSave()
-        NotificationUiRuntimeStore.flushPendingSave()
-    }
-
     override fun onPause() {
-        flushPendingStores()
+        stateHolder.flushPendingSave()
         super.onPause()
     }
 
     override fun onStop() {
         isActivityStarted = false
         hasStoppedSinceLaunch = true
-        flushPendingStores()
+        stateHolder.flushPendingSave()
         val pm = applicationContext.getSystemService(PowerManager::class.java)
         val km = applicationContext.getSystemService(KeyguardManager::class.java)
         if (pm?.isInteractive == false || km?.isKeyguardLocked == true) {
@@ -500,7 +498,7 @@ class MainActivity : ComponentActivity() {
         }
         deviceAuthHelper.cancelAndClear()
         runQuietly { appWidgetHost.clearCachedViews() }
-        flushPendingStores()
+        stateHolder.flushPendingSave()
         activityIoScope.cancel()
         super.onDestroy()
     }
@@ -512,6 +510,13 @@ class MainActivity : ComponentActivity() {
         if (requestCode == REQUEST_CONFIGURE_WIDGET) {
             handleWidgetConfigureActivityResult(resultCode, data)
         }
+    }
+
+    private fun updateSystemBarAppearance(
+        lightStatusBarIcons: Boolean,
+        lightNavBarIcons: Boolean
+    ) {
+        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(this, lightStatusBarIcons, lightNavBarIcons)
     }
 
     private fun updateWindowBackdropBlur(blurRadiusPx: Int) {

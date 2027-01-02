@@ -140,7 +140,16 @@ internal fun resolveItemsWidgetTiles(
         fun shortcutTileOf(sc: PinnedShortcut) = ItemsWidgetTile.ShortcutTile(sc, isPinned = state.isShortcutPinnedInDrawer(sc.id))
         fun contactTileOf(c: CachedContact) = ItemsWidgetTile.ContactTile(c, isPinned = state.isContactPinnedInDrawer(c.lookupKey))
         fun folderTileOf(f: LauncherFolder) = ItemsWidgetTile.FolderTile(f, isLinked = state.isFolderLinked(f.id))
-        fun resolveCandidateFolder(fid: String) = state.resolveFolder(fid, appsByKey.keys, nowMillis, notifiedAppKeys)
+        fun resolveCandidateFolder(fid: String) = state.resolveFolder(
+            folderId = fid,
+            availableAppKeys = if (fid == SmartFolders.OTHER_APPS_ID) {
+                SmartFolders.personalAndCloneAppKeys(appsByKey)
+            } else {
+                appsByKey.keys
+            },
+            nowMillis = nowMillis,
+            notifiedAppKeys = notifiedAppKeys
+        )
 
         when (source) {
             ItemsWidgetSource.PINNED -> {
@@ -279,13 +288,17 @@ internal fun resolveItemsWidgetTiles(
 
     val seen = HashSet<String>()
     val result = mutableListOf<ItemsWidgetTile>()
-    val frecencyCtx by lazy(LazyThreadSafetyMode.NONE) {
+    val needsFrecency = container.sortMode == ItemsWidgetSortMode.FRECENCY ||
+        (usePerSourceSort && container.sourceSortModes.values.any { it == ItemsWidgetSortMode.FRECENCY })
+    val frecencyCtx = if (needsFrecency) {
         buildFrecencyContext(
             state = state,
             container = container,
             notifiedAppKeys = notifiedAppKeys,
             nowMs = nowMillis
         )
+    } else {
+        null
     }
 
     fun sortTilesByMode(
@@ -293,7 +306,7 @@ internal fun resolveItemsWidgetTiles(
         mode: ItemsWidgetSortMode
     ): List<ItemsWidgetTile> = when (mode) {
         ItemsWidgetSortMode.SOURCE_ORDER -> tiles
-        ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(tiles, frecencyCtx)
+        ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(tiles, frecencyCtx!!)
         ItemsWidgetSortMode.MOST_RECENT -> tiles
             .map { tile ->
                 ItemsWidgetSortEntry(
@@ -380,7 +393,7 @@ internal fun resolveItemsWidgetTiles(
                         )
                         .map { it.value }
                 }
-                container.sortMode == ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(rawCandidates, frecencyCtx)
+                container.sortMode == ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(rawCandidates, frecencyCtx!!)
                 usePerSourceSort && !sortAfterTake && srcSort != ItemsWidgetSortMode.SOURCE_ORDER ->
                     sortTilesByMode(rawCandidates, srcSort)
                 else -> rawCandidates
@@ -548,18 +561,18 @@ private fun folderLastLaunchMillisRecursive(
     visited: MutableSet<String> = HashSet()
 ): Long {
     if (!visited.add(folderId)) return 0L
-    var latest = state.usageStats[UsageKeys.forFolder(folderId)]?.lastLaunchMillis ?: 0L
+    var latest = state.usageStats[UsageKeys.forFolder(folderId)]?.takeIf { it.isActiveUsage }?.lastLaunchMillis ?: 0L
     val folder = state.folders[folderId] ?: return latest
     folder.appKeys.forEach { ak ->
-        val t = state.usageStats[ak]?.lastLaunchMillis ?: 0L
+        val t = state.usageStats[ak]?.takeIf { it.isActiveUsage }?.lastLaunchMillis ?: 0L
         if (t > latest) latest = t
     }
     folder.shortcutIds.forEach { sid ->
-        val t = state.usageStats[UsageKeys.forShortcut(sid)]?.lastLaunchMillis ?: 0L
+        val t = state.usageStats[UsageKeys.forShortcut(sid)]?.takeIf { it.isActiveUsage }?.lastLaunchMillis ?: 0L
         if (t > latest) latest = t
     }
     folder.contactLookupKeys.forEach { lk ->
-        val t = state.usageStats[UsageKeys.forContact(lk)]?.lastLaunchMillis ?: 0L
+        val t = state.usageStats[UsageKeys.forContact(lk)]?.takeIf { it.isActiveUsage }?.lastLaunchMillis ?: 0L
         if (t > latest) latest = t
     }
     folder.childFolderIds.forEach { childId ->
@@ -573,9 +586,9 @@ private fun itemsWidgetTileLastLaunchMillis(
     tile: ItemsWidgetTile,
     state: LauncherState
 ): Long = when (tile) {
-    is ItemsWidgetTile.AppTile -> state.usageStats[tile.app.key]?.lastLaunchMillis ?: 0L
-    is ItemsWidgetTile.ShortcutTile -> state.usageStats[UsageKeys.forShortcut(tile.shortcut.id)]?.lastLaunchMillis ?: 0L
-    is ItemsWidgetTile.ContactTile -> state.usageStats[UsageKeys.forContact(tile.contact.lookupKey)]?.lastLaunchMillis ?: 0L
+    is ItemsWidgetTile.AppTile -> state.usageStats[tile.app.key]?.takeIf { it.isActiveUsage }?.lastLaunchMillis ?: 0L
+    is ItemsWidgetTile.ShortcutTile -> state.usageStats[UsageKeys.forShortcut(tile.shortcut.id)]?.takeIf { it.isActiveUsage }?.lastLaunchMillis ?: 0L
+    is ItemsWidgetTile.ContactTile -> state.usageStats[UsageKeys.forContact(tile.contact.lookupKey)]?.takeIf { it.isActiveUsage }?.lastLaunchMillis ?: 0L
     is ItemsWidgetTile.FolderTile -> folderLastLaunchMillisRecursive(tile.folder.id, state)
 }
 

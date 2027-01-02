@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.ContactInfo
 import androidx.compose.foundation.shape.RoundedCornerShape

@@ -15,8 +15,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.IconStyleSettings
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
-import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.theme.WallpaperBlurRepository
 import com.anu.launcher.ui.theme.clearGlassSurfaceBrushCache
@@ -146,8 +144,6 @@ internal class LauncherContainer(
             clearTonalPaletteCache()
             AppRepository.clearRenderedIconCache()
             NotificationRuleEngine.clearMemoryCaches()
-            NotificationHub.trimMemoryCaches()
-            NotificationUiRuntimeStore.clearEphemeralUiCaches()
             _installedAppsFlow.value = CachedInstalledAppsSnapshot()
             _shortcutIconsFlow.value = CachedShortcutIconsSnapshot()
         }

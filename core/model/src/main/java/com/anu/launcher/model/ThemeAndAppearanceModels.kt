@@ -581,7 +581,6 @@ data class SavedThemePreset(
 )
 
 @OptIn(ExperimentalSerializationApi::class)
-@Immutable
 @Serializable
 data class ThemePresetExchangeEnvelope(
     @EncodeDefault(EncodeDefault.Mode.ALWAYS)

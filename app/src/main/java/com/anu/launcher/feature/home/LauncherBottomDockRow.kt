@@ -48,7 +48,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.SmartFolders
@@ -146,14 +146,15 @@ internal fun LauncherBottomDockRow(
             when {
                 tok in DockTokens.ALL_DOCK_CONTROLS -> true
                 tok == DockTokens.ACTION_NOTIFICATION_HISTORY -> true
-                else -> when {
-                    DockTokens.actionFrom(tok) != null -> true
-                    else -> DockTokens.appKeyFrom(tok)?.let { it in widgetBridge.appsByKey }
-                        ?: DockTokens.folderIdFrom(tok)?.let { fid -> fid in state.folders || SmartFolders.isSmartFolder(fid) }
-                        ?: DockTokens.shortcutIdFrom(tok)?.let { it in state.pinnedShortcuts }
-                        ?: DockTokens.contactLookupKeyFrom(tok)?.let { it in state.cachedContacts }
-                        ?: false
+                DockTokens.actionFrom(tok) != null -> true
+                DockTokens.appKeyFrom(tok) != null -> DockTokens.appKeyFrom(tok) in widgetBridge.appsByKey
+                DockTokens.folderIdFrom(tok) != null -> {
+                    val fid = DockTokens.folderIdFrom(tok)!!
+                    fid in state.folders || SmartFolders.isSmartFolder(fid)
                 }
+                DockTokens.shortcutIdFrom(tok) != null -> DockTokens.shortcutIdFrom(tok) in state.pinnedShortcuts
+                DockTokens.contactLookupKeyFrom(tok) != null -> DockTokens.contactLookupKeyFrom(tok) in state.cachedContacts
+                else -> false
             }
         }.ifEmpty { DockTokens.DEFAULT_TOKENS }
     }
@@ -285,103 +286,92 @@ internal fun LauncherBottomDockRow(
                     )
                 }
 
-                else -> {
-                    val action = DockTokens.actionFrom(token)
-                    val appKey = if (action == null) DockTokens.appKeyFrom(token) else null
-                    val folderId = if (action == null && appKey == null) DockTokens.folderIdFrom(token) else null
-                    val shortcutId = if (action == null && appKey == null && folderId == null) DockTokens.shortcutIdFrom(token) else null
-                    val contactLookupKey = if (action == null && appKey == null && folderId == null && shortcutId == null) {
-                        DockTokens.contactLookupKeyFrom(token)
-                    } else {
-                        null
+                DockTokens.actionFrom(token) != null -> {
+                    val action = DockTokens.actionFrom(token)!!
+                    DockIconButton(
+                        iconRes = launcherActionIconRes(action),
+                        contentDescription = "${action.label} (hold to customize dock)",
+                        btnShape = btnShape,
+                        btnSize = btnSize,
+                        glyphSize = glyphSize,
+                        onClick = { dispatch(LauncherCommand.ExecuteLauncherAction(action)) },
+                        onLongClick = openDockCustomizer
+                    )
+                }
+
+                DockTokens.appKeyFrom(token) != null -> {
+                    val app = widgetBridge.appsByKey[DockTokens.appKeyFrom(token)!!]
+                    if (app != null) {
+                        DockPlacedItemSlot(
+                            token = token,
+                            btnSize = btnSize,
+                            btnShape = btnShape,
+                            onClick = { widgetBridge.onLaunchApp(app) },
+                            onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.AppTile(app, false), rect) }
+                        ) {
+                            AppIconImage(app, itemIconSize, iconShape, showNotificationBadge = true)
+                        }
                     }
-                    when {
-                        action != null -> {
-                            DockIconButton(
-                                iconRes = launcherActionIconRes(action),
-                                contentDescription = "${action.label} (hold to customize dock)",
-                                btnShape = btnShape,
-                                btnSize = btnSize,
-                                glyphSize = glyphSize,
-                                onClick = { dispatch(LauncherCommand.ExecuteLauncherAction(action)) },
-                                onLongClick = openDockCustomizer
+                }
+
+                DockTokens.folderIdFrom(token) != null -> {
+                    val folderId = DockTokens.folderIdFrom(token)!!
+                    val effectiveKeys = if (folderId == SmartFolders.OTHER_APPS_ID) {
+                        SmartFolders.personalAndCloneAppKeys(widgetBridge.appsByKey)
+                    } else {
+                        widgetBridge.appsByKey.keys
+                    }
+                    val folder = state.resolveFolder(folderId, effectiveKeys, notifiedAppKeys = widgetBridge.notifiedAppKeys)
+                    if (folder != null) {
+                        DockPlacedItemSlot(
+                            token = token,
+                            btnSize = btnSize,
+                            btnShape = btnShape,
+                            onClick = { rect -> widgetBridge.onOpenFolder(folder, rect) },
+                            onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.FolderTile(folder, state.isFolderLinked(folder.id)), rect) }
+                        ) {
+                            FolderPreviewIcon(
+                                folder = folder,
+                                appsByKey = widgetBridge.appsByKey,
+                                isLinked = state.isFolderLinked(folder.id),
+                                size = itemIconSize,
+                                iconShape = iconShape,
+                                pinnedShortcuts = state.pinnedShortcuts,
+                                shortcutIcons = widgetBridge.shortcutIcons,
+                                cachedContacts = state.cachedContacts,
+                                cachedContactPhotos = widgetBridge.cachedContactPhotos,
+                                showNotificationBadge = true
                             )
                         }
+                    }
+                }
 
-                        appKey != null -> {
-                            val app = widgetBridge.appsByKey[appKey]
-                            if (app != null) {
-                                DockPlacedItemSlot(
-                                    token = token,
-                                    btnSize = btnSize,
-                                    btnShape = btnShape,
-                                    onClick = { widgetBridge.onLaunchApp(app) },
-                                    onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.AppTile(app, false), rect) }
-                                ) {
-                                    AppIconImage(app, itemIconSize, iconShape, showNotificationBadge = true)
-                                }
-                            }
+                DockTokens.shortcutIdFrom(token) != null -> {
+                    val sc = state.pinnedShortcuts[DockTokens.shortcutIdFrom(token)!!]
+                    if (sc != null) {
+                        DockPlacedItemSlot(
+                            token = token,
+                            btnSize = btnSize,
+                            btnShape = btnShape,
+                            onClick = { widgetBridge.onLaunchShortcut(sc) },
+                            onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.ShortcutTile(sc, false), rect) }
+                        ) {
+                            PinnedShortcutIcon(sc, widgetBridge.shortcutIcons[sc.id], widgetBridge.appIconByPackage[sc.packageName], itemIconSize, iconShape)
                         }
+                    }
+                }
 
-                        folderId != null -> {
-                            val effectiveKeys = if (folderId == SmartFolders.OTHER_APPS_ID) {
-                                SmartFolders.personalAndCloneAppKeys(widgetBridge.appsByKey)
-                            } else {
-                                widgetBridge.appsByKey.keys
-                            }
-                            val folder = state.resolveFolder(folderId, effectiveKeys, notifiedAppKeys = widgetBridge.notifiedAppKeys)
-                            if (folder != null) {
-                                DockPlacedItemSlot(
-                                    token = token,
-                                    btnSize = btnSize,
-                                    btnShape = btnShape,
-                                    onClick = { rect -> widgetBridge.onOpenFolder(folder, rect) },
-                                    onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.FolderTile(folder, state.isFolderLinked(folder.id)), rect) }
-                                ) {
-                                    FolderPreviewIcon(
-                                        folder = folder,
-                                        appsByKey = widgetBridge.appsByKey,
-                                        isLinked = state.isFolderLinked(folder.id),
-                                        size = itemIconSize,
-                                        iconShape = iconShape,
-                                        pinnedShortcuts = state.pinnedShortcuts,
-                                        shortcutIcons = widgetBridge.shortcutIcons,
-                                        cachedContacts = state.cachedContacts,
-                                        cachedContactPhotos = widgetBridge.cachedContactPhotos,
-                                        showNotificationBadge = true
-                                    )
-                                }
-                            }
-                        }
-
-                        shortcutId != null -> {
-                            val sc = state.pinnedShortcuts[shortcutId]
-                            if (sc != null) {
-                                DockPlacedItemSlot(
-                                    token = token,
-                                    btnSize = btnSize,
-                                    btnShape = btnShape,
-                                    onClick = { widgetBridge.onLaunchShortcut(sc) },
-                                    onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.ShortcutTile(sc, false), rect) }
-                                ) {
-                                    PinnedShortcutIcon(sc, widgetBridge.shortcutIcons[sc.id], widgetBridge.appIconByPackage[sc.packageName], itemIconSize, iconShape)
-                                }
-                            }
-                        }
-
-                        contactLookupKey != null -> {
-                            val contact = state.cachedContacts[contactLookupKey]
-                            if (contact != null) {
-                                DockPlacedItemSlot(
-                                    token = token,
-                                    btnSize = btnSize,
-                                    btnShape = btnShape,
-                                    onClick = { widgetBridge.onOpenContact(contact) },
-                                    onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.ContactTile(contact), rect) }
-                                ) {
-                                    ContactAvatarIcon(contact.displayName, widgetBridge.cachedContactPhotos[contact.lookupKey], itemIconSize, iconShape, contactLookupKey = contact.lookupKey)
-                                }
-                            }
+                DockTokens.contactLookupKeyFrom(token) != null -> {
+                    val contact = state.cachedContacts[DockTokens.contactLookupKeyFrom(token)!!]
+                    if (contact != null) {
+                        DockPlacedItemSlot(
+                            token = token,
+                            btnSize = btnSize,
+                            btnShape = btnShape,
+                            onClick = { widgetBridge.onOpenContact(contact) },
+                            onLongClick = { rect -> widgetBridge.longPressTile(ItemsWidgetTile.ContactTile(contact), rect) }
+                        ) {
+                            ContactAvatarIcon(contact.displayName, widgetBridge.cachedContactPhotos[contact.lookupKey], itemIconSize, iconShape, contactLookupKey = contact.lookupKey)
                         }
                     }
                 }

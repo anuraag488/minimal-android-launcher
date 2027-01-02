@@ -57,7 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -542,18 +542,18 @@ private fun NotificationDisplaySlotItem(
             BoundSwipeableNotificationRow(slot.item, behavior, showCloseButton, closeButtonOnLeft, innerRadius, onOpenNotification, onSelectMenuNotification)
         }
         is NotificationDisplaySlot.AppGroup -> {
-            val groupExpanded = NotificationUiRuntimeStore.isAppGroupExpanded(cardId, slot.packageName)
+            val groupExpanded = NotificationUiRuntimeStore.isAppGroupExpanded(cardId, slot.groupKey)
             GroupedAppNotificationCard(
                 appName = slot.appName,
                 items = slot.items,
-                appIcon = widgetBridge.appIconByPackage[slot.packageName],
+                appIcon = slot.items.firstOrNull()?.appIcon ?: widgetBridge.appIconByPackage[slot.packageName],
                 expanded = groupExpanded,
                 onToggleExpanded = {
                     val nextExpanded = !groupExpanded
                     if (nextExpanded) {
                         NotificationUiRuntimeStore.markNotificationsSeen(slot.items)
                     }
-                    NotificationUiRuntimeStore.setAppGroupExpanded(cardId, slot.packageName, nextExpanded)
+                    NotificationUiRuntimeStore.setAppGroupExpanded(cardId, slot.groupKey, nextExpanded)
                 },
                 behavior = behavior,
                 showCloseButton = showCloseButton,
@@ -686,27 +686,29 @@ internal sealed interface NotificationDisplaySlot {
 
     @Immutable
     data class AppGroup(
+        val groupKey: String,
         val packageName: String,
         val appName: String,
         val items: List<ActiveNotificationItem>
     ) : NotificationDisplaySlot {
-        override val slotKey: String get() = "app_group_$packageName"
+        override val slotKey: String get() = "app_group_$groupKey"
     }
 }
 
 internal fun buildNotificationDisplaySlots(items: List<ActiveNotificationItem>): List<NotificationDisplaySlot> {
     val result = mutableListOf<NotificationDisplaySlot>()
-    val byPkg = LinkedHashMap<String, MutableList<ActiveNotificationItem>>()
-    val insertionOrder = mutableListOf<Any>() // ActiveNotificationItem for media, or String packageName for first non-media
+    val byGroup = LinkedHashMap<String, MutableList<ActiveNotificationItem>>()
+    val insertionOrder = mutableListOf<Any>() // ActiveNotificationItem for media, or String groupKey for first non-media
 
     items.forEach { n ->
         if (n.isMedia) {
             insertionOrder.add(n)
         } else {
-            val bucket = byPkg[n.packageName]
+            val gKey = n.notificationBadgeKey
+            val bucket = byGroup[gKey]
             if (bucket == null) {
-                byPkg[n.packageName] = mutableListOf(n)
-                insertionOrder.add(n.packageName)
+                byGroup[gKey] = mutableListOf(n)
+                insertionOrder.add(gKey)
             } else {
                 bucket.add(n)
             }
@@ -717,12 +719,13 @@ internal fun buildNotificationDisplaySlots(items: List<ActiveNotificationItem>):
         when (token) {
             is ActiveNotificationItem -> result.add(NotificationDisplaySlot.Single(token))
             is String -> {
-                val list = byPkg[token].orEmpty()
+                val list = byGroup[token].orEmpty()
                 if (list.size == 1) {
                     result.add(NotificationDisplaySlot.Single(list.first()))
                 } else if (list.size >= 2) {
-                    val name = list.first().appName.ifBlank { token }
-                    result.add(NotificationDisplaySlot.AppGroup(token, name, list))
+                    val first = list.first()
+                    val name = first.appName.ifBlank { first.packageName }
+                    result.add(NotificationDisplaySlot.AppGroup(token, first.packageName, name, list))
                 }
             }
         }

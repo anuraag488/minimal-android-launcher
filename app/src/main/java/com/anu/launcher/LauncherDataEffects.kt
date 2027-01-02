@@ -18,6 +18,7 @@ import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.service.NotificationHub
+import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.WidgetRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -56,6 +57,7 @@ internal fun LauncherDataEffects(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     appWidgetManager: AppWidgetManager,
+    callbacks: LauncherActivityCallbacks,
     isActivityStarted: Boolean,
     resumeTick: Int,
     systemTimeChangeTick: Int = 0,
@@ -94,6 +96,12 @@ internal fun LauncherDataEffects(
         isScreenInteractive = isScreenInteractive
     )
 
+    LauncherSystemBarAppearanceEffect(
+        ui = ui,
+        stateHolder = stateHolder,
+        callbacks = callbacks
+    )
+
     LauncherPackageAndAppSyncEffects(
         ui = ui,
         stateHolder = stateHolder,
@@ -114,7 +122,7 @@ internal fun LauncherDataEffects(
 }
 
 @Composable
-internal fun LauncherNotificationConfigSyncEffect(
+private fun LauncherNotificationConfigSyncEffect(
     stateHolder: LauncherStateHolder
 ) {
     val notifConfig = stateHolder.notificationConfigSlice
@@ -126,6 +134,29 @@ internal fun LauncherNotificationConfigSyncEffect(
             hideOngoing = notifConfig.hideOngoingNotifications,
             monitoringEnabled = notifConfig.monitoringEnabled
         )
+    }
+}
+
+@Composable
+private fun LauncherSystemBarAppearanceEffect(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    callbacks: LauncherActivityCallbacks
+) {
+    val palette = LocalLauncherPalette.current
+    val systemBarSlice = stateHolder.systemBarSlice
+    val lightStatusBarIcons = when {
+        !systemBarSlice.transparentStatusBar -> false
+        ui.isDrawerOpen -> !palette.isDark
+        else -> palette.homeUsesDarkText
+    }
+    val lightNavBarIcons = when {
+        !systemBarSlice.transparentNavigationBar -> false
+        ui.isDrawerOpen -> !palette.isDark
+        else -> palette.homeUsesDarkText
+    }
+    LaunchedEffect(lightStatusBarIcons, lightNavBarIcons) {
+        callbacks.onUpdateSystemBarAppearance(lightStatusBarIcons, lightNavBarIcons)
     }
 }
 
@@ -326,7 +357,7 @@ private fun LauncherPackageAndAppSyncEffects(
                         PendingPackageEvent.Removed -> {
                             AppRepository.evictPackageCache(pkg, userSerial)
                             NotificationHub.evictPackageCaches(pkg)
-                            if (isPersonalEvent) updatedPackages.add(pkg)
+                            updatedPackages.add(pkg)
                             if (existingForPkg.isNotEmpty()) {
                                 currentApps = currentApps.filterNot(::matchesTargetProfile)
                                 anyAppsChanged = true
@@ -356,7 +387,7 @@ private fun LauncherPackageAndAppSyncEffects(
                                 changedComponents = null,
                                 existingPackageApps = existingForPkg
                             )
-                            if (isPersonalEvent) updatedPackages.add(pkg)
+                            updatedPackages.add(pkg)
                             if (reloadedForPkg != null && (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty())) {
                                 currentApps = currentApps.filterNot(::matchesTargetProfile) + reloadedForPkg
                                 anyAppsChanged = true
@@ -387,8 +418,8 @@ private fun LauncherPackageAndAppSyncEffects(
                                 existingPackageApps = existingForPkg
                             )
                             if (reloadedForPkg != null) {
+                                updatedPackages.add(pkg)
                                 if (isPersonalEvent) {
-                                    updatedPackages.add(pkg)
                                     shouldRefreshWidgets = true
                                 }
                                 if (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty()) {

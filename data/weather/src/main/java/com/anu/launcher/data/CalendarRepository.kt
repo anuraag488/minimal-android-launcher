@@ -1,6 +1,5 @@
 package com.anu.launcher.data
 import com.anu.launcher.core.LauncherLogger
-import com.anu.launcher.core.LocalTimeFormatters
 
 import android.Manifest
 import android.content.ContentUris
@@ -15,6 +14,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Immutable
@@ -34,17 +34,50 @@ object CalendarRepository {
     private const val ALL_DAY_LOOKBACK_MS = 24L * 60L * 60L * 1000L
     private val WHITESPACE_REGEX = Regex("\\s+")
 
-    private fun currentFormatters(): LocalTimeFormatters.LocaleFormatters =
-        LocalTimeFormatters.current()
+    private data class LocaleFormatters(
+        val localeTag: String,
+        val time24h: DateTimeFormatter,
+        val time12h: DateTimeFormatter,
+        val day: DateTimeFormatter,
+        val monthDay: DateTimeFormatter,
+        val dayMonthDay: DateTimeFormatter,
+        val monthDayTime24h: DateTimeFormatter,
+        val monthDayTime12h: DateTimeFormatter
+    )
 
-    fun formatLocalTime(epochMillis: Long, is24Hour: Boolean): String =
-        LocalTimeFormatters.formatLocalTime(epochMillis, is24Hour)
+    @Volatile
+    private var cachedFormatters: LocaleFormatters? = null
 
-    fun formatLocalMonthDayTime(epochMillis: Long, is24Hour: Boolean): String =
-        LocalTimeFormatters.formatLocalMonthDayTime(epochMillis, is24Hour)
+    private fun currentFormatters(): LocaleFormatters {
+        val locale = Locale.getDefault()
+        val tag = locale.toLanguageTag()
+        cachedFormatters?.takeIf { it.localeTag == tag }?.let { return it }
+        return LocaleFormatters(
+            localeTag = tag,
+            time24h = DateTimeFormatter.ofPattern("HH:mm", locale),
+            time12h = DateTimeFormatter.ofPattern("h:mm a", locale),
+            day = DateTimeFormatter.ofPattern("EEE", locale),
+            monthDay = DateTimeFormatter.ofPattern("MMM d", locale),
+            dayMonthDay = DateTimeFormatter.ofPattern("EEE, MMM d", locale),
+            monthDayTime24h = DateTimeFormatter.ofPattern("MMM d, HH:mm", locale),
+            monthDayTime12h = DateTimeFormatter.ofPattern("MMM d, h:mm a", locale)
+        ).also { cachedFormatters = it }
+    }
+
+    fun formatLocalTime(epochMillis: Long, is24Hour: Boolean): String {
+        val fmts = currentFormatters()
+        val fmt = if (is24Hour) fmts.time24h else fmts.time12h
+        return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(fmt)
+    }
+
+    fun formatLocalMonthDayTime(epochMillis: Long, is24Hour: Boolean): String {
+        val fmts = currentFormatters()
+        val fmt = if (is24Hour) fmts.monthDayTime24h else fmts.monthDayTime12h
+        return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(fmt)
+    }
 
     fun formatDayMonthDay(date: LocalDate): String =
-        LocalTimeFormatters.formatDayMonthDay(date)
+        date.format(currentFormatters().dayMonthDay)
 
     fun hasCalendarPermission(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(
@@ -112,8 +145,13 @@ object CalendarRepository {
 
                     // Filter out already-finished events (handling UTC storage for all-day events properly)
                     if (allDay) {
-                        val endUtcDate = Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate()
-                        if (!endUtcDate.isAfter(todayLocal)) continue
+                        if (end <= begin) {
+                            val startUtcDate = Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate()
+                            if (startUtcDate.isBefore(todayLocal)) continue
+                        } else {
+                            val endUtcDate = Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate()
+                            if (!endUtcDate.isAfter(todayLocal)) continue
+                        }
                     } else {
                         if (end <= nowMillis) continue
                     }

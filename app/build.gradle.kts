@@ -86,19 +86,13 @@ composeCompiler {
     stabilityConfigurationFiles.add(
         project.layout.projectDirectory.file("compose_stability.conf")
     )
-    if (providers.gradleProperty("composeCompilerReports").orNull == "true") {
-        reportsDestination.set(project.layout.buildDirectory.dir("compose_compiler"))
-        metricsDestination.set(project.layout.buildDirectory.dir("compose_compiler"))
-    }
 }
 
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:model"))
     implementation(project(":core:design"))
-    implementation(project(":core:ui"))
     implementation(project(":core:storage"))
-    implementation(project(":data:calendar"))
     implementation(project(":data:weather"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

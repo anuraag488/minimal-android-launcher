@@ -138,7 +138,7 @@ class LauncherStorage(context: Context) {
             LauncherJson.decodeFromString<LauncherState>(raw).sanitized()
         } ?: LauncherState()
 
-        val telemetry = loadTelemetryIfPresent().orEmpty()
+        val telemetry = loadTelemetryIfPresent() ?: baseState.usageStats
         val layoutOnly = if (baseState.usageStats.isEmpty()) baseState else baseState.copy(usageStats = emptyMap())
         layoutOnly to telemetry
     }
@@ -191,15 +191,18 @@ class LauncherStorage(context: Context) {
     }
 
     private fun loadTelemetryIfPresent(): Map<String, ItemUsageStats>? = synchronized(telemetryLock) {
+        val maxBytes = 8L * 1024L * 1024L
+        val primaryReadable = telemetryFile.exists() && telemetryFile.length() <= maxBytes
+        val backupReadable = telemetryBackupFile.exists() && telemetryBackupFile.length() <= maxBytes
+        if (!primaryReadable && !backupReadable) return@synchronized null
         AtomicJsonFileStore.readParsedWithBackup(
-            primaryFile = telemetryFile,
-            backupFile = telemetryBackupFile,
-            maxBytes = 8L * 1024L * 1024L,
+            primaryFile = if (primaryReadable) telemetryFile else File(appContext.filesDir, ".missing_telemetry"),
+            backupFile = if (backupReadable) telemetryBackupFile else File(appContext.filesDir, ".missing_telemetry.bak"),
             onPrimaryError = { err ->
-                LauncherLogger.e(TAG, "Failed to load launcher_telemetry.json; trying backup", err)
+                LauncherLogger.e(TAG, "Failed to load primary launcher_telemetry.json; trying backup", err)
             },
             onBackupError = { err ->
-                LauncherLogger.e(TAG, "Failed to load launcher_telemetry.json.bak; using fallback telemetry", err)
+                LauncherLogger.e(TAG, "Failed to load backup launcher_telemetry.json.bak; using fallback telemetry", err)
             }
         ) { raw ->
             val parsed = LauncherJson.decodeFromString<LauncherTelemetryPayload>(raw)

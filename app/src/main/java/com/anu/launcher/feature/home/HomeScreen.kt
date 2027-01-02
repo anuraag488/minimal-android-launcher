@@ -361,19 +361,27 @@ fun HomeScreen(
                     showOtherWidgetGuides = resizingWidgetId != null || isDragActive || isResizeModeActive
                 )
             }
+            val pagerOuterBoundsHolder = remember { HomeViewportBoundsHolder() }
+            fun publishPagerGridBounds(pb: Rect) {
+                val gridRect = Rect(
+                    left = pb.left + pagerHorizMarginPx,
+                    top = pb.top + pagerVertMarginPx,
+                    right = (pb.right - pagerHorizMarginPx).coerceAtLeast(pb.left + pagerHorizMarginPx + 1f),
+                    bottom = (pb.bottom - if (pagerHasIndicator) 0f else pagerVertMarginPx).coerceAtLeast(pb.top + pagerVertMarginPx + 1f)
+                )
+                onRegisterGridBounds(-1, gridRect)
+            }
+            LaunchedEffect(pagerHorizMarginPx, pagerVertMarginPx, pagerHasIndicator) {
+                pagerOuterBoundsHolder.rect?.let(::publishPagerGridBounds)
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .onGloballyPositioned { coords ->
                         val pb = coords.boundsInRoot()
-                        val gridRect = Rect(
-                            left = pb.left + pagerHorizMarginPx,
-                            top = pb.top + pagerVertMarginPx,
-                            right = (pb.right - pagerHorizMarginPx).coerceAtLeast(pb.left + pagerHorizMarginPx + 1f),
-                            bottom = (pb.bottom - if (pagerHasIndicator) 0f else pagerVertMarginPx).coerceAtLeast(pb.top + pagerVertMarginPx + 1f)
-                        )
-                        onRegisterGridBounds(-1, gridRect)
+                        pagerOuterBoundsHolder.rect = pb
+                        publishPagerGridBounds(pb)
                     }
             ) {
             // Subtle AOSP peeking neighbor-page edge silhouettes during spring-loaded drag

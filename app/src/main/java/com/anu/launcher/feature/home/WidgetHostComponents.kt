@@ -76,7 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.HomeItem

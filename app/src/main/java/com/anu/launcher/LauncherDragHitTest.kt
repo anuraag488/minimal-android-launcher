@@ -331,9 +331,11 @@ private class DragDropExecutor(
                     toast("Widget removed")
                 }
                 is DraggedEntity.Shortcut -> {
-                    val pkg = liveState.pinnedShortcuts[entity.shortcutId]?.packageName.orEmpty()
+                    val sc = liveState.pinnedShortcuts[entity.shortcutId]
+                    val pkg = sc?.packageName.orEmpty()
+                    val serial = sc?.userSerialNumber ?: -1L
                     stateHolder.removeHomeItem(origin.itemId)
-                    syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                    syncPinnedShortcutsForPkg(context, stateHolder, pkg, serial)
                     toast("Shortcut removed")
                 }
                 is DraggedEntity.Contact -> {
@@ -375,7 +377,9 @@ private class DragDropExecutor(
                         }
                     }
                     is DraggedEntity.Shortcut -> {
-                        val pkg = liveState.pinnedShortcuts[entity.shortcutId]?.packageName.orEmpty()
+                        val sc = liveState.pinnedShortcuts[entity.shortcutId]
+                        val pkg = sc?.packageName.orEmpty()
+                        val serial = sc?.userSerialNumber ?: -1L
                         if (removeFromSrc) {
                             stateHolder.removeShortcutFromFolder(origin.folderId, entity.shortcutId)
                             toast("Removed shortcut from folder")
@@ -383,7 +387,7 @@ private class DragDropExecutor(
                             stateHolder.removeFromFrequent(UsageKeys.forShortcut(entity.shortcutId))
                             toast("Removed shortcut from Frequent")
                         }
-                        syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                        syncPinnedShortcutsForPkg(context, stateHolder, pkg, serial)
                     }
                     is DraggedEntity.Contact -> {
                         if (removeFromSrc) {
@@ -518,7 +522,7 @@ private class DragDropExecutor(
                 val built = AppRepository.buildPinnedShortcutFromShortcutInfo(context, scItem.shortcutInfo)
                 if (stateHolder.addPinnedShortcutToFolder(built, targetFolderId)) {
                     stateHolder.hydrateShortcutIconAsync(context, scItem.shortcutInfo)
-                    syncPinnedShortcutsForPkg(context, stateHolder, built.packageName)
+                    syncPinnedShortcutsForPkg(context, stateHolder, built.packageName, built.userSerialNumber)
                     toast("Added '${built.label}' to ${folderName(targetFolderId)}")
                 }
             }
@@ -663,7 +667,7 @@ private class DragDropExecutor(
                         val built = AppRepository.buildPinnedShortcutFromShortcutInfo(context, scItem.shortcutInfo)
                         val pinned = stateHolder.addPinnedShortcutToHome(built, livePageIndex, dropBounds)
                         stateHolder.hydrateShortcutIconAsync(context, scItem.shortcutInfo)
-                        syncPinnedShortcutsForPkg(context, stateHolder, built.packageName)
+                        syncPinnedShortcutsForPkg(context, stateHolder, built.packageName, built.userSerialNumber)
                         toast(
                             if (pinned) "Pinned '${built.label}' to Page ${livePageIndex + 1}"
                             else "'${built.label}' is already on this page"
@@ -713,7 +717,7 @@ private class DragDropExecutor(
                             removeFromSourceFolder = false
                         )
                         if (sc != null) {
-                            syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
+                            syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName, sc.userSerialNumber)
                             toast(
                                 if (placed) "Pinned '${sc.label}' to Page ${livePageIndex + 1}"
                                 else "'${sc.label}' is already on this page"
@@ -773,7 +777,7 @@ private class DragDropExecutor(
                 stateHolder.linkPinnedShortcutToDrawer(entity.shortcutId)
                 if (removeFromSrc) stateHolder.removeShortcutFromFolder(srcFolder.folderId, entity.shortcutId)
                 if (sc != null) {
-                    syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
+                    syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName, sc.userSerialNumber)
                     toast("Moved '${sc.label}' to App Drawer")
                 }
             }
@@ -1051,10 +1055,12 @@ private fun hitTestHomeFreeformSlot(
             ?: state.pages.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == src.itemId }
     }
     val itemBounds = sourceItem?.freeform
+    val minW = sourceItem?.minFreeformWFrac() ?: FreeformConfig.MIN_ICON_W_FRAC
+    val minH = sourceItem?.minFreeformHDp() ?: FreeformConfig.MIN_ICON_H_DP
     val wFrac = (itemBounds?.wFrac ?: FreeformConfig.DEFAULT_ICON_W_FRAC)
-        .coerceIn(FreeformConfig.MIN_ICON_W_FRAC, 1f)
+        .coerceIn(minW, 1f)
     val hDp = (itemBounds?.hDp ?: FreeformConfig.DEFAULT_ICON_H_DP)
-        .coerceIn(FreeformConfig.MIN_WIDGET_H_DP, FreeformConfig.MAX_ITEM_H_DP)
+        .coerceIn(minH, FreeformConfig.MAX_ITEM_H_DP)
     val isPinned = sourceItem?.pinMode?.isPinned == true
     val scrollYDp = (if (page.verticalScrollEnabled && !isPinned) pageScrollY else 0f) / d
     val maxCanvasDp = if (page.verticalScrollEnabled && !isPinned) {

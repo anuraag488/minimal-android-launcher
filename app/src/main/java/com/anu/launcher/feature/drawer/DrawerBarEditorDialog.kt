@@ -1,5 +1,5 @@
 package com.anu.launcher.feature.drawer
-import com.anu.launcher.feature.settings.BoundSettingSliderRow
+import com.anu.launcher.core.ui.BoundSettingSliderRow
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
 import com.anu.launcher.core.ui.SettingsSegmentedOptionRow
 import com.anu.launcher.core.ui.TokenBarReorderRow
@@ -44,7 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.addDrawerBarToken
 import com.anu.launcher.data.matchDrawerBarToDock
@@ -69,7 +69,8 @@ private fun drawerBarTokenIconRes(token: String): Int = when {
     token == DrawerBarTokens.DRAWER_MENU -> R.drawable.ic_more_vert
     token == DrawerBarTokens.DRAWER_CLOSE -> R.drawable.ic_close
     token == DrawerBarTokens.ACTION_NOTIFICATION_HISTORY -> R.drawable.ic_history
-    else -> DrawerBarTokens.actionFrom(token)?.let(::launcherActionIconRes) ?: R.drawable.ic_apps
+    DrawerBarTokens.actionFrom(token) != null -> launcherActionIconRes(DrawerBarTokens.actionFrom(token)!!)
+    else -> R.drawable.ic_apps
 }
 
 internal fun drawerBarTokenMeta(token: String): Pair<String, String> = when {
@@ -79,10 +80,12 @@ internal fun drawerBarTokenMeta(token: String): Pair<String, String> = when {
     token == DrawerBarTokens.DRAWER_MENU -> "Menu" to "Folders, shortcuts, drawer view & settings"
     token == DrawerBarTokens.DRAWER_CLOSE -> "Close Drawer" to "Dismiss App Drawer back to Home"
     token == DrawerBarTokens.ACTION_NOTIFICATION_HISTORY -> "Notification History" to "Open saved notification history log"
-    else -> DrawerBarTokens.actionFrom(token)?.let { action ->
+    DrawerBarTokens.actionFrom(token) != null -> {
+        val action = DrawerBarTokens.actionFrom(token)!!
         val sub = if (action.needsAccessibility) "Requires Accessibility service" else "Quick launcher action"
         action.label to sub
-    } ?: (token to "Drawer control")
+    }
+    else -> token to "Drawer control"
 }
 
 @Composable

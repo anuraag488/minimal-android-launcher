@@ -27,7 +27,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.IconShapeOption
@@ -543,7 +543,7 @@ fun ContactOptionsOverlay(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ContextMenuHeaderRow(
+internal fun ContextMenuHeaderRow(
     title: String,
     subtitle: String,
     isPointerStillDown: Boolean,
@@ -585,7 +585,7 @@ fun ContextMenuHeaderRow(
 }
 
 @Composable
-fun InlineFolderPickerPanel(
+internal fun InlineFolderPickerPanel(
     headerLabel: String,
     confirmActionLabel: String,
     folders: List<LauncherFolder>,

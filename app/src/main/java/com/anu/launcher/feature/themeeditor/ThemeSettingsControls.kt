@@ -45,7 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
@@ -319,7 +319,7 @@ private val QuickCustomSeedSwatches = listOf(
 )
 
 private fun formatArgbAsHex(argb: Int): String =
-    String.format(java.util.Locale.US, "#%06X", argb and 0x00FFFFFF)
+    String.format("#%06X", argb and 0x00FFFFFF)
 
 private fun parseHexColorOrNull(raw: String): Int? {
     val clean = raw.trim().removePrefix("#")
@@ -387,8 +387,7 @@ internal fun CustomAccentColorEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             QuickCustomSeedSwatches.forEach { swatchArgb ->
                 val swatchColor = Color(swatchArgb)
@@ -736,10 +735,7 @@ internal fun ExtractedWallpaperColorsStrip(
             )
             if (swatches.isNotEmpty()) {
                 Spacer(modifier = Modifier.width(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     swatches.forEachIndexed { idx, color ->
                         val isSelected = selectable && idx == safeSelected
                         Box(

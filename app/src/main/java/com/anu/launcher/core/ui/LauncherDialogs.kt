@@ -67,7 +67,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderLocation
@@ -143,7 +143,7 @@ private fun resolveActionColors(
 }
 
 @Composable
-fun QuickIconAction(
+internal fun QuickIconAction(
     iconRes: Int,
     label: String,
     tint: Color = LocalLauncherPalette.current.textPrimary,
@@ -186,7 +186,7 @@ fun QuickIconAction(
 }
 
 @Composable
-fun ConfirmableDangerIconButton(
+internal fun ConfirmableDangerIconButton(
     contentDescription: String,
     onConfirm: () -> Unit,
     iconSize: Dp = 16.dp,
@@ -488,7 +488,7 @@ private fun HomeMenuToggleRow(
 }
 
 @Composable
-fun ActionMenuRow(
+internal fun ActionMenuRow(
     iconRes: Int,
     label: String,
     tint: Color = LocalLauncherPalette.current.textPrimary,
@@ -549,7 +549,7 @@ fun ActionMenuRow(
 }
 
 @Composable
-fun FolderPickerWithCreateSection(
+internal fun FolderPickerWithCreateSection(
     folders: List<LauncherFolder>,
     defaultLocation: FolderLocation,
     currentPageIndex: Int,

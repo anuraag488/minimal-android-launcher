@@ -165,7 +165,6 @@ object WallpaperBlurRepository {
         cachedBackdrop = null
         cachedPreviewThumb = null
         cachedGrainBrush = null
-        invalidateQuantizedWallpaperSwatchCache()
     }
 
     fun clearPreviewThumbnailCache() {

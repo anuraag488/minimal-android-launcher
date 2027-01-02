@@ -1,18 +1,11 @@
 package com.anu.launcher
 import com.anu.launcher.core.runQuietly
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.database.ContentObserver
-import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.Build
 import android.provider.CalendarContract
-import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -176,61 +169,6 @@ internal fun LauncherWeatherSyncEffects(
             SharedMainHandler.removeCallbacks(retryRunnable)
             if (registered) {
                 runQuietly { cm.unregisterNetworkCallback(networkCallback) }
-            }
-        }
-    }
-
-    // Event-driven recovery when device location providers are re-enabled while weather is
-    // in error or relying on a cached location fallback (avoids waiting on fixed retry timers).
-    val isUsingCachedLocationFallback =
-        (ui.weatherState as? WeatherUiState.Loaded)?.snapshot?.usedCachedLocationFallback == true
-    val shouldWatchLocationProviders =
-        isActivityStarted &&
-            anyHomeWidgetNeedsWeather &&
-            weatherSlice.manualLocation.isBlank() &&
-            hasLocationPermission &&
-            (isWeatherInError || isUsingCachedLocationFallback)
-    DisposableEffect(weatherAppCtx, shouldWatchLocationProviders) {
-        if (!shouldWatchLocationProviders) {
-            return@DisposableEffect onDispose {}
-        }
-        val lm = weatherAppCtx.getSystemService(LocationManager::class.java)
-            ?: return@DisposableEffect onDispose {}
-        val locationRetryRunnable = Runnable {
-            val locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                runCatching { lm.isLocationEnabled }.getOrDefault(false)
-            } else {
-                runCatching {
-                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ||
-                        lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                }.getOrDefault(false)
-            }
-            if (locationEnabled && isActivityStarted && isScreenInteractive()) {
-                weatherRuntime.errorRetryCount = 0
-                weatherRuntime.cachedLocationRecheckCount = 0
-                ui.weatherScheduleTick++
-            }
-        }
-        val providerReceiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                if (intent?.action != LocationManager.PROVIDERS_CHANGED_ACTION) return
-                SharedMainHandler.removeCallbacks(locationRetryRunnable)
-                SharedMainHandler.postDelayed(locationRetryRunnable, 400L)
-            }
-        }
-        val registered = runCatching {
-            ContextCompat.registerReceiver(
-                weatherAppCtx,
-                providerReceiver,
-                IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION),
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-            true
-        }.getOrDefault(false)
-        onDispose {
-            SharedMainHandler.removeCallbacks(locationRetryRunnable)
-            if (registered) {
-                runQuietly { weatherAppCtx.unregisterReceiver(providerReceiver) }
             }
         }
     }
@@ -487,54 +425,22 @@ internal fun LauncherCalendarSyncEffects(
         anyHomeWidgetNeedsCalendar,
         hasCalendarPermission,
         ui.upcomingCalendarEvents,
-        ui.calendarBoundaryTick,
         systemTimeChangeTick
     ) {
-        if (!isActivityStarted || !isScreenInteractive() || !anyHomeWidgetNeedsCalendar) {
+        if (!isActivityStarted || !isScreenInteractive() || !anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
             return@LaunchedEffect
         }
         val nowMs = System.currentTimeMillis()
-        val earliestTimedStart = if (hasCalendarPermission) {
-            ui.upcomingCalendarEvents
-                .asSequence()
-                .filterNot { it.allDay }
-                .map { it.beginMillis }
-                .filter { it > nowMs }
-                .minOrNull()
-        } else {
-            null
-        }
-        val earliestTimedEnd = if (hasCalendarPermission) {
-            ui.upcomingCalendarEvents
-                .asSequence()
-                .filterNot { it.allDay }
-                .map { it.endMillis }
-                .filter { it > nowMs }
-                .minOrNull()
-        } else {
-            null
-        }
-        val zone = java.time.ZoneId.systemDefault()
-        val nextMidnightMs = java.time.Instant.ofEpochMilli(nowMs)
-            .atZone(zone)
-            .toLocalDate()
-            .plusDays(1)
-            .atStartOfDay(zone)
-            .toInstant()
-            .toEpochMilli()
-        val nextReloadBoundaryMs = listOfNotNull(earliestTimedEnd, nextMidnightMs)
-            .filter { it > nowMs }
-            .minOrNull()
-        val nextWakeMs = listOfNotNull(earliestTimedStart, nextReloadBoundaryMs)
+        val earliestTimedEnd = ui.upcomingCalendarEvents
+            .asSequence()
+            .filterNot { it.allDay }
+            .map { it.endMillis }
             .filter { it > nowMs }
             .minOrNull() ?: return@LaunchedEffect
-        val waitMs = (nextWakeMs - nowMs).coerceAtLeast(1_000L)
+        val waitMs = (earliestTimedEnd - nowMs).coerceAtLeast(1_000L)
         delay(waitMs + 500L)
         if (isActivityStarted && isScreenInteractive()) {
-            ui.calendarBoundaryTick++
-            if (nextReloadBoundaryMs != null && nextWakeMs >= nextReloadBoundaryMs) {
-                calendarScheduleTick++
-            }
+            calendarScheduleTick++
         }
     }
 
@@ -542,14 +448,12 @@ internal fun LauncherCalendarSyncEffects(
         calendarSlice,
         hasCalendarPermission,
         isActivityStarted,
-        resumeTick,
         permissionTick,
         calendarScheduleTick,
         systemTimeChangeTick
     ) {
         if (!calendarSlice.anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
             ui.upcomingCalendarEvents = emptyList()
-            ui.calendarBoundaryTick++
             return@LaunchedEffect
         }
         if (!isActivityStarted) return@LaunchedEffect
@@ -557,7 +461,6 @@ internal fun LauncherCalendarSyncEffects(
             context = context.applicationContext,
             limit = calendarSlice.eventCount
         )
-        ui.calendarBoundaryTick++
     }
 }
 

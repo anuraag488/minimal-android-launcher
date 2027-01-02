@@ -377,7 +377,17 @@ internal fun rememberLauncherActionHandlers(
                 }
                 else -> {
                     val resolvedPkg = sc.packageName.ifBlank {
-                        AppRepository.resolveLegacyShortcutPackageName(context, sc.intentUri)
+                        sc.intentUri?.let { uriStr ->
+                            runCatching {
+                                val parsed = android.content.Intent.parseUri(
+                                    uriStr,
+                                    android.content.Intent.URI_INTENT_SCHEME
+                                )
+                                parsed.component?.packageName
+                                    ?: parsed.`package`
+                                    ?: context.packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
+                            }.getOrNull()
+                        }.orEmpty()
                     }
                     stateHolder.runWithPackageUnlock(
                         packageName = resolvedPkg,

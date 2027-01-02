@@ -27,7 +27,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -528,7 +528,7 @@ fun MinimalLauncherTheme(
     }
 
     val settingsAppCtx = remember(context) { context.applicationContext }
-    val systemSettingsObserverTick by ThemeSystemObservers.systemSettingsTick.collectAsStateWithLifecycle()
+    val systemSettingsObserverTick by ThemeSystemObservers.systemSettingsTick.collectAsState()
     DisposableEffect(settingsAppCtx) {
         val release = ThemeSystemObservers.acquireSystemSettingsObserver(settingsAppCtx)
         onDispose(release)
@@ -740,8 +740,8 @@ private fun rememberWallpaperColorState(
     needQuantizedSwatches: Boolean
 ): WallpaperColorThemeState {
     val appCtx = remember(context) { context.applicationContext }
-    val wallpaperTick by ThemeSystemObservers.wallpaperColorsTick.collectAsStateWithLifecycle()
-    val wallpaperColors by ThemeSystemObservers.latestWallpaperColors.collectAsStateWithLifecycle()
+    val wallpaperTick by ThemeSystemObservers.wallpaperColorsTick.collectAsState()
+    val wallpaperColors by ThemeSystemObservers.latestWallpaperColors.collectAsState()
 
     DisposableEffect(appCtx) {
         val release = ThemeSystemObservers.acquireWallpaperColorsObserver(appCtx)

@@ -489,6 +489,7 @@ internal fun rememberAppDrawerCatalog(
 
     // Complete A-Z catalog for non-Smart sort modes, Work tab, and A-Z pad filtering
     val browseAllTiles = remember(
+        isWorkTabBrowsing,
         effectiveApps,
         state.folders,
         state.drawerShortcutIds,
@@ -500,30 +501,34 @@ internal fun rememberAppDrawerCatalog(
         manuallyHiddenShortcutIds,
         manuallyHiddenContactKeys
     ) {
-        val shortcutIds = LinkedHashSet<String>().apply {
-            addAll(state.drawerShortcutIds)
-            addAll(state.pinnedDrawerShortcutIds)
-            state.folders.values.forEach { addAll(it.shortcutIds) }
-        }
-        val contactKeys = LinkedHashSet<String>().apply {
-            addAll(state.drawerContactLookupKeys)
-            addAll(state.pinnedDrawerContactLookupKeys)
-            state.folders.values.forEach { addAll(it.contactLookupKeys) }
-        }
-        val shortcuts = shortcutIds
-            .filterNot { it in manuallyHiddenShortcutIds }
-            .mapNotNull { state.pinnedShortcuts[it] }
-            .map { DrawerTile.ShortcutTile(it) }
-        val contacts = contactKeys
-            .filterNot { it in manuallyHiddenContactKeys }
-            .mapNotNull { state.cachedContacts[it] }
-            .map { DrawerTile.ContactTile(it) }
         val apps = effectiveApps
             .filterNot { it.key in manuallyHiddenAppKeys }
             .map { DrawerTile.AppTile(it) }
-        (shortcuts + contacts + apps)
-            .distinctBy { it.stableKey }
-            .sortedBy { it.sortLabel.lowercase() }
+        if (isWorkTabBrowsing) {
+            apps.sortedBy { it.sortLabel.lowercase() }
+        } else {
+            val shortcutIds = LinkedHashSet<String>().apply {
+                addAll(state.drawerShortcutIds)
+                addAll(state.pinnedDrawerShortcutIds)
+                state.folders.values.forEach { addAll(it.shortcutIds) }
+            }
+            val contactKeys = LinkedHashSet<String>().apply {
+                addAll(state.drawerContactLookupKeys)
+                addAll(state.pinnedDrawerContactLookupKeys)
+                state.folders.values.forEach { addAll(it.contactLookupKeys) }
+            }
+            val shortcuts = shortcutIds
+                .filterNot { it in manuallyHiddenShortcutIds }
+                .mapNotNull { state.pinnedShortcuts[it] }
+                .map { DrawerTile.ShortcutTile(it) }
+            val contacts = contactKeys
+                .filterNot { it in manuallyHiddenContactKeys }
+                .mapNotNull { state.cachedContacts[it] }
+                .map { DrawerTile.ContactTile(it) }
+            (shortcuts + contacts + apps)
+                .distinctBy { it.stableKey }
+                .sortedBy { it.sortLabel.lowercase() }
+        }
     }
 
     val azEligibleFolders = remember(
@@ -657,7 +662,12 @@ internal fun rememberAppDrawerCatalog(
             state.pinnedShortcuts.values
                 .filterNot { it.id in manuallyHiddenShortcutIds }
                 .distinctBy { sc ->
-                    if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
+                    if (!sc.shortcutId.isNullOrBlank()) {
+                        val profileSuffix = if (sc.userSerialNumber >= 0L) "#u${sc.userSerialNumber}" else ""
+                        "${sc.packageName}/${sc.shortcutId}$profileSuffix"
+                    } else {
+                        sc.id
+                    }
                 }
                 .forEach { sc ->
                     val directRank = AppSearchMatcher.labelOrPackageMatchRank(sc.label, sc.packageName, q)

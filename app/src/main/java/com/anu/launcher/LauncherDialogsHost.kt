@@ -1,5 +1,4 @@
 package com.anu.launcher
-import com.anu.launcher.core.ui.R
 import com.anu.launcher.core.ui.BackupExportConfirmDialog
 
 import android.content.pm.LauncherApps
@@ -74,24 +73,23 @@ import com.anu.launcher.data.hydrateShortcutIconAsync
 
 @Composable
 internal fun LauncherDialogsHost(
-    rootCtx: LauncherRootContext,
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
     pagerState: PagerState,
     scope: CoroutineScope,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    currentPageIndex: Int,
     pendingSystemPinRequest: LauncherApps.PinItemRequest?,
+    hasNotificationAccess: Boolean,
+    hasLockAccessibility: Boolean,
+    hasLocationPermission: Boolean,
+    hasContactsPermission: Boolean,
+    hasCallPhonePermission: Boolean = false,
     allActiveNotifications: List<ActiveNotificationItem>,
-    visibleNotifications: List<ActiveNotificationItem>
+    visibleNotifications: List<ActiveNotificationItem>,
+    callbacks: LauncherActivityCallbacks
 ) {
-    val ui = rootCtx.ui
-    val stateHolder = rootCtx.stateHolder
-    val appsByKey = rootCtx.appsByKey
-    val appIconByPackage = rootCtx.appIconByPackage
-    val currentPageIndex = rootCtx.currentPageIndex
-    val hasNotificationAccess = rootCtx.hasNotificationAccess
-    val hasLockAccessibility = rootCtx.hasLockAccessibility
-    val hasLocationPermission = rootCtx.hasLocationPermission
-    val hasContactsPermission = rootCtx.hasContactsPermission
-    val hasCallPhonePermission = rootCtx.hasCallPhonePermission
-    val callbacks = rootCtx.callbacks
     val createFolderForPicker: (String, FolderLocation) -> LauncherFolder = { name, location ->
         if (location == FolderLocation.DRAWER) {
             stateHolder.createDrawerFolder(name, emptyList())
@@ -526,7 +524,7 @@ private fun LauncherPinConfirmDialogsHost(
                     onShowToast = callbacks.onShowToast
                 )
                 stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
-                syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
+                syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName, pinned.userSerialNumber)
             }
         )
     }

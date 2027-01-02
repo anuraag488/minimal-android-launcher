@@ -1,7 +1,6 @@
 package com.anu.launcher.data
 import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.core.AppCoroutineScopes
-import com.anu.launcher.core.LocalTimeFormatters
 
 import kotlin.math.roundToInt
 
@@ -1174,5 +1173,5 @@ object WeatherRepository {
     }
 
     private fun formatInstantLocalTime(instant: Instant, is24Hour: Boolean): String? =
-        runCatching { LocalTimeFormatters.formatLocalTime(instant.toEpochMilli(), is24Hour) }.getOrNull()
+        runCatching { CalendarRepository.formatLocalTime(instant.toEpochMilli(), is24Hour) }.getOrNull()
 }

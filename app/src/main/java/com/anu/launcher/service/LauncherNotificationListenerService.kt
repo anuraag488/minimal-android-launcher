@@ -11,7 +11,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
 import com.anu.launcher.core.SerializedIoQueue
-import com.anu.launcher.core.SharedMainHandler
+import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -24,7 +24,6 @@ import com.anu.launcher.data.needsNotificationMonitoring
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.data.NotificationSnoozeStore
-import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -80,7 +79,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     // Coalesced per-key dirty queues populated by onNotificationPosted / onNotificationRemoved / MediaController
     private val pendingDeltas = ConcurrentHashMap<String, PendingNotifDelta>()
     private val pendingMediaKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
-    internal val mainHandler: Handler get() = SharedMainHandler
+    internal val mainHandler = Handler(Looper.getMainLooper())
     internal var pendingOtpClearRunnable: Runnable? = null
     private val syncQueue = SerializedIoQueue()
     @Volatile
@@ -181,7 +180,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         scheduleIncrementalFlush(delayMs)
     }
 
-    internal fun clearDisposableCaches() {
+    private fun clearDisposableCaches() {
         synchronized(cacheLock) {
             appLabelCache.evictAll()
             iconCache.evictAll()
@@ -321,13 +320,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }.getOrNull()
     }
 
-    private fun cancelServiceMainCallbacks() {
-        mainHandler.removeCallbacks(syncTriggerRunnable)
-        mainHandler.removeCallbacks(incrementalFlushTriggerRunnable)
-        pendingOtpClearRunnable?.let { mainHandler.removeCallbacks(it) }
-        pendingOtpClearRunnable = null
-    }
-
     private fun clearMediaSessions() {
         connectionEpoch.incrementAndGet()
         mainHandler.removeCallbacks(syncTriggerRunnable)
@@ -358,9 +350,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         clearIncrementalState()
         clearDisposableCaches()
         clearRuleFingerprints()
-        pendingOtpClearRunnable?.let { mainHandler.removeCallbacks(it) }
-        pendingOtpClearRunnable = null
-        NotificationUiRuntimeStore.clearEphemeralUiCaches()
         pendingCancelKeys.clear()
         lastLoggedSyncSummary = ""
         if (NotificationHub.activeService === this) {
@@ -454,7 +443,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         clearIncrementalState()
         clearDisposableCaches()
         clearRuleFingerprints()
-        cancelServiceMainCallbacks()
+        pendingOtpClearRunnable = null
+        mainHandler.removeCallbacksAndMessages(null)
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
         }
@@ -542,7 +532,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         clearMediaSessions()
         clearDisposableCaches()
         clearRuleFingerprints()
-        cancelServiceMainCallbacks()
+        pendingOtpClearRunnable = null
+        mainHandler.removeCallbacksAndMessages(null)
         syncPending.set(false)
         incrementalFlushPending.set(false)
         pendingDeltas.clear()

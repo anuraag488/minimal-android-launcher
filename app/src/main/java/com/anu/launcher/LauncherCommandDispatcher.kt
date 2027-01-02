@@ -155,7 +155,7 @@ internal fun rememberLauncherCommandDispatcher(
                     if (phone.isNullOrBlank()) callbacks.onOpenContact(cmd.contact) else callbacks.onMessageContact(phone)
                 }
                 is LauncherCommand.LongPressSearchContact -> {
-                    openDrawerContactContextMenu(ui, stateHolder.state, cmd.contact)
+                    openDrawerContactContextMenu(ui, stateHolder.stateWithUsage, cmd.contact)
                 }
                 LauncherCommand.RequestContactsPermission -> callbacks.onRequestContactsPermission()
                 is LauncherCommand.OpenHomeFolder -> {

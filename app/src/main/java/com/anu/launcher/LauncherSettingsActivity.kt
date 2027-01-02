@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -168,17 +169,9 @@ class LauncherSettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val container = LauncherContainer.from(this)
-        val initialBars = container.loadedStateOrNull()?.settings
-        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(
-            activity = this,
-            lightStatusBarIcons = false,
-            lightNavBarIcons = false,
-            transparentStatusBar = initialBars?.transparentStatusBar ?: true,
-            transparentNavBar = initialBars?.transparentNavigationBar ?: true
-        )
+        enableEdgeToEdge()
 
-        val (holder, _, manager) = container.getOrCreateSession()
+        val (holder, _, manager) = LauncherContainer.from(this).getOrCreateSession()
         stateHolder = holder
         appWidgetManager = manager
 
@@ -196,20 +189,14 @@ class LauncherSettingsActivity : ComponentActivity() {
                 resumeTick = resumeTick
             ) {
                 val palette = LocalLauncherPalette.current
-                val systemBarSlice = stateHolder.systemBarSlice
-                LauncherSystemBarChromeBox(
-                    activity = this@LauncherSettingsActivity,
-                    lightStatusBarIcons = !palette.isDark,
-                    lightNavBarIcons = !palette.isDark,
-                    transparentStatusBar = systemBarSlice.transparentStatusBar,
-                    transparentNavigationBar = systemBarSlice.transparentNavigationBar
-                ) {
-                    SettingsActivityRoot(
-                        initialSection = activeInitialSection,
-                        openThemeEditorInitially = activeOpenThemeEditor,
-                        navigationTick = intentDispatchTick
-                    )
+                LaunchedEffect(palette.isDark) {
+                    applySolidSystemBars(lightIcons = !palette.isDark)
                 }
+                SettingsActivityRoot(
+                    initialSection = activeInitialSection,
+                    openThemeEditorInitially = activeOpenThemeEditor,
+                    navigationTick = intentDispatchTick
+                )
             }
         }
     }
@@ -235,7 +222,16 @@ class LauncherSettingsActivity : ComponentActivity() {
     ) {
         val launcherState = stateHolder.state
         val iconStyle = stateHolder.iconStyleSlice
-        LauncherNotificationConfigSyncEffect(stateHolder = stateHolder)
+        val notifConfig = stateHolder.notificationConfigSlice
+        LaunchedEffect(notifConfig) {
+            NotificationHub.updateConfig(
+                newRules = notifConfig.rules,
+                historyEnabled = notifConfig.historyEnabled,
+                historyLimit = notifConfig.historyLimit,
+                hideOngoing = notifConfig.hideOngoingNotifications,
+                monitoringEnabled = notifConfig.monitoringEnabled
+            )
+        }
         var showThemeEditor by rememberSaveable { mutableStateOf(openThemeEditorInitially) }
         val dialogs = remember { SettingsDialogsState() }
         LaunchedEffect(navigationTick) {
@@ -510,11 +506,6 @@ class LauncherSettingsActivity : ComponentActivity() {
         super.onPause()
     }
 
-    override fun onStop() {
-        stateHolder.flushPendingSave()
-        super.onStop()
-    }
-
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
@@ -529,6 +520,10 @@ class LauncherSettingsActivity : ComponentActivity() {
         stateHolder.flushPendingSave()
         activityIoScope.cancel()
         super.onDestroy()
+    }
+
+    private fun applySolidSystemBars(lightIcons: Boolean) {
+        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(this, lightIcons, lightIcons)
     }
 
     internal fun runIoTask(block: suspend () -> Unit) {

@@ -453,18 +453,33 @@ fun LauncherStateHolder.updateFolderContents(
             cur.customItemOrder
         }
         val removedShortcutIds = cur.shortcutIds.filterNot { it in cleanShortcuts }
-        val updated = current.copy(
-            folders = current.folders + (
-                folderId to cur.copy(
-                    appKeys = cleanApps,
-                    shortcutIds = cleanShortcuts,
-                    contactLookupKeys = cleanContacts,
-                    childFolderIds = cleanChildren,
-                    customItemOrder = nextCustomOrder
-                )
+        val removedContactKeys = cur.contactLookupKeys.filterNot { it in cleanContacts }
+        val removedChildIds = cur.childFolderIds.filterNot { it in cleanChildren }
+        val nextFolders = current.folders + (
+            folderId to cur.copy(
+                appKeys = cleanApps,
+                shortcutIds = cleanShortcuts,
+                contactLookupKeys = cleanContacts,
+                childFolderIds = cleanChildren,
+                customItemOrder = nextCustomOrder
             )
         )
-        pruneOrphanShortcutStats(updated, removedShortcutIds)
+        val orphanedChildrenToDrawer = removedChildIds.filter { cid ->
+            cid in nextFolders &&
+                cid !in current.drawerFolderIds &&
+                !current.isFolderOnHome(cid) &&
+                nextFolders.values.none { cid in it.childFolderIds }
+        }
+        val nextDrawerFolders = if (orphanedChildrenToDrawer.isEmpty()) {
+            current.drawerFolderIds
+        } else {
+            (current.drawerFolderIds + orphanedChildrenToDrawer).distinct()
+        }
+        val updated = current.copy(
+            folders = nextFolders,
+            drawerFolderIds = nextDrawerFolders
+        )
+        pruneOrphanContactStats(pruneOrphanShortcutStats(updated, removedShortcutIds), removedContactKeys)
     }
 }
 
@@ -842,8 +857,9 @@ fun LauncherStateHolder.moveChildFolderToDrawer(
 
 fun LauncherStateHolder.reconcileInstalledApps(installedApps: List<AppInfo>) {
     if (installedApps.isEmpty()) return
-    val next = reconcileInstalledAppsState(state, installedApps) ?: return
-    update { next }
+    update { current ->
+        reconcileInstalledAppsState(current, installedApps) ?: current
+    }
 }
 
 fun LauncherStateHolder.forgetUninstalledAppInFolder(folderId: String, appKey: String) {

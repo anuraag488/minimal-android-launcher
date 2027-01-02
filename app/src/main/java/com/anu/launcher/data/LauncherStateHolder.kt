@@ -398,8 +398,7 @@ class LauncherStateHolder(
         userSerialNumber: Long = -1L
     ): List<String> {
         if (packageName.isBlank()) return emptyList()
-        val snapshot = loadedStateRef.get() ?: _stateFlow.value
-        return snapshot.pinnedShortcuts.values
+        return state.pinnedShortcuts.values
             .filter {
                 it.packageName == packageName &&
                     !it.shortcutId.isNullOrBlank() &&
@@ -420,11 +419,10 @@ class LauncherStateHolder(
         resolveProvider: (Int) -> String?,
         includeApiKeys: Boolean = false
     ): String {
-        val currentUsage = _usageStatsFlow.value
-        val withUsage = if (snapshot.usageStats.isNotEmpty() || currentUsage.isEmpty()) {
+        val withUsage = if (snapshot.usageStats.isNotEmpty() || usageStats.isEmpty()) {
             snapshot
         } else {
-            snapshot.copy(usageStats = currentUsage)
+            snapshot.copy(usageStats = usageStats)
         }
         return storage.exportBackupJson(withUsage, resolveProvider, includeApiKeys = includeApiKeys)
     }

@@ -62,7 +62,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import androidx.compose.ui.unit.sp
+import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.IconShapeOption
@@ -227,6 +228,7 @@ internal fun ItemsWidgetCard(
         ItemsWidgetSource.FREQUENT in container.sources ||
         ItemsWidgetSource.FREQUENT in container.excludedSources ||
         ItemsWidgetSource.NEWLY_INSTALLED in container.sources ||
+        ItemsWidgetSource.NEWLY_INSTALLED in container.excludedSources ||
         (ItemsWidgetSource.FOLDERS in container.sources && container.includeSmartFolders &&
             (baseState.settings.showFrequentFolderInDrawer || baseState.settings.showOtherAppsFolderInDrawer)) ||
         (ItemsWidgetSource.FOLDERS in container.excludedSources &&

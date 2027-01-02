@@ -512,7 +512,7 @@ private fun StandaloneNotificationsCard(
         notifications.mapTo(HashSet(notifications.size)) { it.key }
     }
     val activeNotifPackages = remember(notifications) {
-        notifications.mapTo(HashSet(notifications.size)) { it.packageName }
+        notifications.mapTo(HashSet(notifications.size)) { it.notificationBadgeKey }
     }
     LaunchedEffect(activeNotifKeys, activeNotifPackages, item.id) {
         NotificationUiRuntimeStore.pruneInactiveConversations(activeNotifKeys)

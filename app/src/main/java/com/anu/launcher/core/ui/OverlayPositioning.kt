@@ -3,13 +3,11 @@ package com.anu.launcher.core.ui
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,8 +25,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -72,7 +68,7 @@ import kotlinx.coroutines.launch
  * When [anchorRect] is null, docks cleanly in the thumb-friendly lower zone.
  */
 @Composable
-fun AnchoredOverlayBox(
+internal fun AnchoredOverlayBox(
     anchorRect: Rect?,
     isPointerStillDown: Boolean = false,
     touchPosition: Offset? = null,
@@ -201,36 +197,12 @@ fun AnchoredOverlayBox(
     }
 }
 
-@Composable
-private fun BoxScope.DialogSystemBarScrims(
-    config: SystemBarTransparencyConfig
-) {
-    if (!config.transparentStatusBar) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .windowInsetsTopHeight(WindowInsets.statusBars)
-                .background(Color.Black)
-        )
-    }
-    if (!config.transparentNavigationBar) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                .background(Color.Black)
-        )
-    }
-}
-
 /**
  * Floating frosted-glass bottom sheet dialog docked neatly above the navigation bar and IME
  * keyboard — replaces centered modal dialogs for comfortable one-handed reach.
  */
 @Composable
-fun LauncherBottomSheetDialog(
+internal fun LauncherBottomSheetDialog(
     onDismiss: () -> Unit,
     borderColor: Color? = null,
     borderWidth: Dp = 1.dp,
@@ -264,7 +236,6 @@ fun LauncherBottomSheetDialog(
         }
     }
 
-    val barTransparency = LocalSystemBarTransparency.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -272,21 +243,20 @@ fun LauncherBottomSheetDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                contentAlignment = Alignment.BottomCenter
-            ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
             val maxSheetHeight = maxHeight.coerceAtLeast(180.dp)
             val useOpaqueNativeShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
             Surface(
@@ -357,8 +327,6 @@ fun LauncherBottomSheetDialog(
                     }
                 }
             }
-            }
-            DialogSystemBarScrims(barTransparency)
         }
     }
 }
@@ -368,7 +336,7 @@ fun LauncherBottomSheetDialog(
  * palette, corner radius, text scale, elevation, and tap-outside dismissal.
  */
 @Composable
-fun LauncherCenteredDialog(
+internal fun LauncherCenteredDialog(
     onDismiss: () -> Unit,
     maxWidth: Dp = 480.dp,
     maxHeight: Dp = Dp.Unspecified,
@@ -389,7 +357,6 @@ fun LauncherCenteredDialog(
         androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
     } ?: MaterialTheme.shapes.extraLarge
 
-    val barTransparency = LocalSystemBarTransparency.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -397,20 +364,19 @@ fun LauncherCenteredDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-                    .systemBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
-                contentAlignment = Alignment.Center
-            ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
+            contentAlignment = Alignment.Center
+        ) {
             val useOpaqueNativeShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
             Surface(
                 modifier = Modifier
@@ -460,8 +426,6 @@ fun LauncherCenteredDialog(
                     }
                 }
             }
-            }
-            DialogSystemBarScrims(barTransparency)
         }
     }
 }
@@ -470,7 +434,7 @@ fun LauncherCenteredDialog(
  * Shared frosted/glass scrollable popup card anchored beside an item or touch point.
  */
 @Composable
-fun AnchoredFrostedPopupCard(
+internal fun AnchoredFrostedPopupCard(
     anchorRect: Rect?,
     isPointerStillDown: Boolean = false,
     touchPosition: Offset? = null,

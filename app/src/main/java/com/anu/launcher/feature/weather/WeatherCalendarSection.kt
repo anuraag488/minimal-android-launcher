@@ -3,8 +3,6 @@ import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
-import com.anu.launcher.core.ui.LocalIsHomeVisible
-import com.anu.launcher.core.ui.LocalCalendarBoundaryTick
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 import com.anu.launcher.core.ui.guardHomeGesturesForScrollableWidget
@@ -44,7 +42,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherSnapshot
@@ -66,7 +69,11 @@ import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+import kotlinx.coroutines.delay
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 @Immutable
 data class WeatherDisplayOptions(
@@ -960,27 +967,66 @@ private fun CalendarSidePane(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val isPageVisible = LocalIsLauncherStarted.current && LocalIsCurrentHomePage.current && LocalIsHomeVisible.current
+    val isPageVisible = LocalIsLauncherStarted.current && LocalIsCurrentHomePage.current
     val systemTimeChangeTick = LocalSystemTimeChangeTick.current
-    val calendarBoundaryTick = LocalCalendarBoundaryTick.current
     val rippleShape = remember(cardCornerRadius) {
         RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
     }
     val eventRowShape = remember(cardCornerRadius) {
         RoundedCornerShape((cardCornerRadius * 0.55f).coerceIn(0.dp, 12.dp))
     }
-    val todayDate = remember(isPageVisible, systemTimeChangeTick, calendarBoundaryTick) {
-        LocalDate.now()
+    var todayDate by remember { mutableStateOf(LocalDate.now()) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(isPageVisible, systemTimeChangeTick) {
+        todayDate = LocalDate.now()
+        nowMillis = System.currentTimeMillis()
     }
-    val nowMillis = remember(isPageVisible, events, systemTimeChangeTick, calendarBoundaryTick) {
-        System.currentTimeMillis()
+    LaunchedEffect(isPageVisible, events, systemTimeChangeTick) {
+        nowMillis = System.currentTimeMillis()
+        val currentDay = LocalDate.now()
+        if (currentDay != todayDate) todayDate = currentDay
+        if (!isPageVisible) return@LaunchedEffect
+        while (true) {
+            val now = System.currentTimeMillis()
+            val nextMidnightMs = LocalDate.now()
+                .plusDays(1)
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+            val nextTimedBoundaryMs = events
+                .asSequence()
+                .filterNot { it.allDay }
+                .flatMap { sequenceOf(it.beginMillis, it.endMillis) }
+                .filter { it > now }
+                .minOrNull()
+            val nextBoundaryMs = if (nextTimedBoundaryMs != null) {
+                minOf(nextTimedBoundaryMs, nextMidnightMs)
+            } else {
+                nextMidnightMs
+            }
+            val waitMs = (nextBoundaryMs - now).coerceAtLeast(1_000L)
+            delay(waitMs + 250L)
+            nowMillis = System.currentTimeMillis()
+            val tickDay = LocalDate.now()
+            if (tickDay != todayDate) todayDate = tickDay
+        }
     }
     val todayDateLabel = remember(todayDate) {
         CalendarRepository.formatDayMonthDay(todayDate)
     }
     val minuteBucket = nowMillis / 60_000L
-    val activeEvents = remember(events, minuteBucket) {
-        events.filter { it.allDay || it.endMillis > nowMillis }
+    val activeEvents = remember(events, minuteBucket, todayDate) {
+        events.filter { ev ->
+            if (ev.allDay) {
+                if (ev.endMillis <= ev.beginMillis) {
+                    !Instant.ofEpochMilli(ev.beginMillis).atZone(ZoneOffset.UTC).toLocalDate().isBefore(todayDate)
+                } else {
+                    Instant.ofEpochMilli(ev.endMillis).atZone(ZoneOffset.UTC).toLocalDate().isAfter(todayDate)
+                }
+            } else {
+                ev.endMillis > nowMillis
+            }
+        }
     }
 
     Column(

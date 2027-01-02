@@ -56,7 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.data.NotificationHistoryEntry
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -693,13 +693,19 @@ fun SnoozedNotificationsSheetDialog(
         while (true) {
             val now = System.currentTimeMillis()
             nowMillis = now
-            val nextWakeMs = entries.minOfOrNull { it.wakeAtMillis } ?: break
-            val remMs = (nextWakeMs - now).coerceAtLeast(0L)
-            if (remMs <= 0L) break
-            val remModMin = remMs % 60_000L
-            val untilNextMinTick = if (remModMin == 0L) 60_000L else remModMin
-            val waitMs = minOf(remMs, untilNextMinTick).coerceIn(1_000L, 60_000L)
-            delay(waitMs + 250L)
+            var soonestTickMs = Long.MAX_VALUE
+            for (entry in entries) {
+                val remMs = entry.wakeAtMillis - now
+                if (remMs <= 0L) continue
+                val remModMin = remMs % 60_000L
+                val untilNextMinTick = if (remModMin == 0L) 60_000L else remModMin
+                val candidate = minOf(remMs, untilNextMinTick)
+                if (candidate < soonestTickMs) {
+                    soonestTickMs = candidate
+                }
+            }
+            if (soonestTickMs == Long.MAX_VALUE) break
+            delay(soonestTickMs.coerceIn(1_000L, 60_000L) + 250L)
         }
     }
 

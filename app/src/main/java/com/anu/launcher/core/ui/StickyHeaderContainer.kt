@@ -55,7 +55,7 @@ private data class TopClippedRectShape(
  * or pinned built-in widgets header band). Reads [LazyListState.layoutInfo] synchronously for zero-lag
  * placement and draw updates.
  */
-fun lazyItemScrolledPastPx(
+internal fun lazyItemScrolledPastPx(
     listState: LazyListState,
     itemKey: Any,
     extraTopInsetPx: () -> Float = { 0f }
@@ -75,7 +75,7 @@ fun lazyItemScrolledPastPx(
  * so both Compose items and hosted Android AppWidgets clip cleanly below the stuck header.
  */
 @Composable
-fun StickyHeaderCard(
+internal fun StickyHeaderCard(
     stickyEnabled: Boolean,
     scrollPastTopPx: () -> Float,
     surfaceModifier: Modifier,

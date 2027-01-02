@@ -58,18 +58,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anu.launcher.core.ui.R
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.anu.launcher.R
 import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
-import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.PillShape
-import com.anu.launcher.ui.theme.ProvideSurfacePalette
-import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.outerElevationShadow
-import com.anu.launcher.ui.theme.withSurfaceOverride
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -106,11 +100,7 @@ internal fun BoxScope.FreeformEditToolbar(
     onSendToBack: () -> Unit,
     onDone: () -> Unit
 ) {
-    val basePalette = LocalLauncherPalette.current
-    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
-    val palette = remember(basePalette, menuOverride) {
-        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
-    }
+    val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val step = snapStepDp.toFloat().coerceAtLeast(1f)
@@ -152,10 +142,7 @@ internal fun BoxScope.FreeformEditToolbar(
             .padding(horizontal = 12.dp, vertical = 10.dp)
     }
 
-    val defaultBarShape = MaterialTheme.shapes.large
-    val barShape = remember(menuOverride.cornerRadiusDp, defaultBarShape) {
-        menuOverride.cornerRadiusDp?.let { RoundedCornerShape(it.coerceIn(0, 32).dp) } ?: defaultBarShape
-    }
+    val barShape = MaterialTheme.shapes.large
     val useOpaqueBarShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
     Surface(
         modifier = containerModifier
@@ -176,8 +163,6 @@ internal fun BoxScope.FreeformEditToolbar(
         color = if (useOpaqueBarShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.96f),
         shadowElevation = if (useOpaqueBarShadow) 10.dp else 0.dp
     ) {
-        ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-        ProvideSurfacePalette(palette) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -351,8 +336,6 @@ internal fun BoxScope.FreeformEditToolbar(
                 NudgeChip("H−", ::startRepeatGesture, { stepNudge(dh = -step) }, ::endRepeatGesture)
                 NudgeChip("H+", ::startRepeatGesture, { stepNudge(dh = step) }, ::endRepeatGesture)
             }
-        }
-        }
         }
     }
 }
@@ -741,15 +724,8 @@ private fun NudgeChip(
 internal fun BoxScope.ResizeModeBanner(
     onDone: () -> Unit
 ) {
-    val basePalette = LocalLauncherPalette.current
-    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
-    val palette = remember(basePalette, menuOverride) {
-        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
-    }
-    val defaultBarShape = MaterialTheme.shapes.large
-    val barShape = remember(menuOverride.cornerRadiusDp, defaultBarShape) {
-        menuOverride.cornerRadiusDp?.let { RoundedCornerShape(it.coerceIn(0, 32).dp) } ?: defaultBarShape
-    }
+    val palette = LocalLauncherPalette.current
+    val barShape = MaterialTheme.shapes.large
     val useOpaqueBarShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
     Surface(
         modifier = Modifier
@@ -773,8 +749,6 @@ internal fun BoxScope.ResizeModeBanner(
         color = if (useOpaqueBarShadow) palette.dialogSurface else palette.dialogSurface.copy(alpha = 0.96f),
         shadowElevation = if (useOpaqueBarShadow) 10.dp else 0.dp
     ) {
-        ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-        ProvideSurfacePalette(palette) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -820,8 +794,6 @@ internal fun BoxScope.ResizeModeBanner(
                     color = palette.onPrimary
                 )
             }
-        }
-        }
         }
     }
 }

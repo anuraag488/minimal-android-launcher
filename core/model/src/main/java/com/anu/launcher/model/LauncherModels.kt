@@ -573,7 +573,12 @@ data class LauncherState(
         return explicitShortcutIds
             .mapNotNull { pinnedShortcuts[it] }
             .distinctBy { sc ->
-                if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
+                if (!sc.shortcutId.isNullOrBlank()) {
+                    val profileSuffix = if (sc.userSerialNumber >= 0L) "#u${sc.userSerialNumber}" else ""
+                    "${sc.packageName}/${sc.shortcutId}$profileSuffix"
+                } else {
+                    sc.id
+                }
             }
     }
 
@@ -672,6 +677,8 @@ fun computeFolderUsageScoreRecursive(
     visited.add(folderId)
     while (queue.isNotEmpty()) {
         val cur = queue.removeFirst()
+        val directFolderScore = usageStats[UsageKeys.forFolder(cur)]?.effectiveScore(nowMillis) ?: 0.0
+        if (directFolderScore > best) best = directFolderScore
         val f = folders[cur] ?: continue
         f.appKeys.forEach { key ->
             val s = usageStats[key]?.effectiveScore(nowMillis) ?: 0.0

@@ -25,7 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
@@ -37,7 +37,7 @@ import com.anu.launcher.model.ContactDefaultActionType
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 
-fun builtinIconPlateBackground(
+internal fun builtinIconPlateBackground(
     palette: LauncherPalette,
     containerTintFraction: Float = if (palette.isDark) 0.28f else 0.36f
 ): Color = lerp(
@@ -251,7 +251,7 @@ fun ContactAvatarIcon(
     }
 }
 
-fun launcherActionIconRes(action: LauncherActionType): Int = when (action) {
+internal fun launcherActionIconRes(action: LauncherActionType): Int = when (action) {
     LauncherActionType.LOCK_SCREEN -> R.drawable.ic_lock
     LauncherActionType.PULL_NOTIFICATIONS -> R.drawable.ic_arrow_down
     LauncherActionType.PULL_STATUS_BAR -> R.drawable.ic_settings

@@ -6,6 +6,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -144,6 +147,7 @@ internal class LauncherActivityCallbacks(
     val onRequestRebindWidget: (String, WidgetDestination) -> Unit,
     val onOpenWidgetSettings: (Int) -> Unit,
     // System UI & backup
+    val onUpdateSystemBarAppearance: (lightStatusBarIcons: Boolean, lightNavBarIcons: Boolean) -> Unit,
     val onUpdateWindowBackdropBlur: (blurRadiusPx: Int) -> Unit = {},
     val onBackupLayout: (includeApiKeys: Boolean) -> Unit,
     val onRestoreLayout: () -> Unit,
@@ -304,9 +308,6 @@ internal class LauncherUiState {
     var upcomingCalendarEvents: List<UpcomingCalendarEvent>
         get() = feeds.upcomingCalendarEvents
         set(value) { feeds.upcomingCalendarEvents = value }
-    var calendarBoundaryTick: Int
-        get() = feeds.calendarBoundaryTick
-        set(value) { feeds.calendarBoundaryTick = value }
 
     var appMenuShortcuts: List<AppShortcutItem>
         get() = feeds.appMenuShortcuts
@@ -484,7 +485,7 @@ internal class LauncherUiState {
                         ContactMenuTarget(
                             contact = contact,
                             isInDrawer = inDrawer,
-                            isFrequentOnly = !inDrawer && live.hasActiveUsage(UsageKeys.forContact(payload.lookupKey)),
+                            isFrequentOnly = !inDrawer && stateHolder.hasActiveUsage(UsageKeys.forContact(payload.lookupKey)),
                             anchorRect = anchor,
                             touchPosition = resolvedTouch
                         )
@@ -505,11 +506,13 @@ internal class LauncherUiState {
             }
             is DragPayload.FolderApp -> {
                 appsByKey[payload.appKey]?.let { app ->
+                    val userFolderId = payload.folderId.takeUnless { payload.isSmartFolder }
                     activeContextMenu = ContextMenuTarget.App(
                         AppMenuTarget(
                             app = app,
                             homeItemId = null,
-                            folderId = payload.folderId,
+                            folderId = userFolderId,
+                            isInDrawer = userFolderId == null,
                             anchorRect = anchor,
                             touchPosition = resolvedTouch
                         )
@@ -517,23 +520,32 @@ internal class LauncherUiState {
                 }
             }
             is DragPayload.FolderShortcut -> {
+                val userFolderId = payload.folderId.takeUnless { payload.isSmartFolder }
+                val inDrawer = stateHolder.state.isShortcutInDrawer(payload.shortcutId)
                 activeContextMenu = ContextMenuTarget.Shortcut(
                     PinnedShortcutMenuTarget(
                         shortcutId = payload.shortcutId,
                         homeItemId = null,
-                        folderId = payload.folderId,
+                        folderId = userFolderId,
+                        isInDrawer = userFolderId == null && inDrawer,
+                        isFrequentOnly = userFolderId == null && !inDrawer,
                         anchorRect = anchor,
                         touchPosition = resolvedTouch
                     )
                 )
             }
             is DragPayload.FolderContact -> {
-                stateHolder.state.cachedContacts[payload.lookupKey]?.let { contact ->
+                val live = stateHolder.state
+                live.cachedContacts[payload.lookupKey]?.let { contact ->
+                    val userFolderId = payload.folderId.takeUnless { payload.isSmartFolder }
+                    val inDrawer = live.isContactInDrawer(payload.lookupKey)
                     activeContextMenu = ContextMenuTarget.Contact(
                         ContactMenuTarget(
                             contact = contact,
                             homeItemId = null,
-                            folderId = payload.folderId,
+                            folderId = userFolderId,
+                            isInDrawer = userFolderId == null && inDrawer,
+                            isFrequentOnly = userFolderId == null && !inDrawer && stateHolder.hasActiveUsage(UsageKeys.forContact(payload.lookupKey)),
                             anchorRect = anchor,
                             touchPosition = resolvedTouch
                         )
@@ -564,8 +576,8 @@ internal fun syncPinnedShortcutsForPkg(
 ) {
     if (pkg.isNotBlank() && pkg != LauncherBuiltinShortcuts.PACKAGE_NAME) {
         val appCtx = context.applicationContext
+        val ids = stateHolder.referencedLauncherShortcutIdsForPackage(pkg, userSerialNumber)
         AtomicJsonFileStore.ioScope.launch {
-            val ids = stateHolder.referencedLauncherShortcutIdsForPackage(pkg, userSerialNumber)
             AppRepository.syncSystemPinnedShortcutsForPackage(appCtx, pkg, ids, userSerialNumber)
         }
     }

@@ -63,7 +63,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.model.AppProfileType
 import com.anu.launcher.model.ContactDynamicAction
@@ -299,7 +299,6 @@ fun AppDrawerOverlay(
     val isWorkTabBrowsing = hasWorkProfile &&
         selectedProfileTab == DrawerProfileTab.WORK &&
         data.searchQuery.isBlank() &&
-        data.selectedAzLetter == null &&
         data.filterMode == DrawerFilterMode.ALL
 
     val catalog = rememberAppDrawerCatalog(

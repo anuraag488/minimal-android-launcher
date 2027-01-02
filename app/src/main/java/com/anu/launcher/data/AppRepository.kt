@@ -365,9 +365,7 @@ object AppRepository {
                 }
             }
         }
-        if (userSerialNumber < 0L) {
-            AppShortcutRepository.evictIconsForPackage(packageName)
-        }
+        AppShortcutRepository.evictIconsForPackage(packageName)
     }
 
     /**
@@ -623,9 +621,6 @@ object AppRepository {
 
     fun launchPinnedShortcut(context: Context, shortcut: PinnedShortcut): Boolean =
         AppShortcutRepository.launchPinnedShortcut(context, shortcut)
-
-    fun resolveLegacyShortcutPackageName(context: Context, intentUri: String?): String =
-        AppShortcutRepository.resolveLegacyShortcutPackageName(context, intentUri)
 
     fun buildPinnedShortcutFromShortcutInfo(
         context: Context,

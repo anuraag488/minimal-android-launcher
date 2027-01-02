@@ -3,7 +3,6 @@ package com.anu.launcher
 
 import android.appwidget.AppWidgetManager
 import android.content.pm.LauncherApps
-import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -58,12 +57,8 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.core.ui.IconLabelStyle
 import com.anu.launcher.core.ui.LocalIconLabelStyle
 import com.anu.launcher.feature.folder.LocalLauncherFolders
-import com.anu.launcher.core.ui.LocalCalendarBoundaryTick
-import com.anu.launcher.core.ui.LocalIsHomeVisible
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
-import com.anu.launcher.core.ui.LocalSystemBarTransparency
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
-import com.anu.launcher.core.ui.SystemBarTransparencyConfig
 import com.anu.launcher.feature.home.WidgetRefreshState
 import com.anu.launcher.feature.home.LocalWidgetRefreshState
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
@@ -73,7 +68,6 @@ import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
 import com.anu.launcher.feature.weather.LocalWeatherDisplayOptions
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import com.anu.launcher.feature.weather.WeatherDisplayOptions
-import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.core.ui.IconBadgeAppearance
@@ -139,6 +133,15 @@ internal fun LauncherRoot(
         initialPage = rootChrome.safePrimaryPageIndex,
         pageCount = { pages.size.coerceAtLeast(1) }
     )
+
+    LaunchedEffect(stateHolder.isStateLoaded) {
+        if (stateHolder.isStateLoaded) {
+            val primaryIdx = stateHolder.state.safePrimaryPageIndex
+            if (pagerState.currentPage != primaryIdx) {
+                pagerState.scrollToPage(primaryIdx)
+            }
+        }
+    }
 
     LaunchedEffect(pages.size) {
         val maxPage = (pages.size - 1).coerceAtLeast(0)
@@ -237,6 +240,7 @@ internal fun LauncherRoot(
         ui = ui,
         stateHolder = stateHolder,
         appWidgetManager = appWidgetManager,
+        callbacks = callbacks,
         isActivityStarted = isActivityStarted,
         resumeTick = resumeTick,
         systemTimeChangeTick = systemTimeChangeTick,
@@ -483,47 +487,6 @@ internal fun LauncherRoot(
         callbacks = callbacks
     )
 
-    val rootContext = LauncherRootContext(
-        ui = ui,
-        stateHolder = stateHolder,
-        appWidgetHost = appWidgetHost,
-        appWidgetManager = appWidgetManager,
-        callbacks = callbacks,
-        appsByKey = appsByKey,
-        appIconByPackage = appIconByPackage,
-        currentPageIndex = currentPageIndex,
-        notifiedAppKeys = notifiedAppKeys,
-        resumeTick = resumeTick,
-        hasNotificationAccess = hasNotificationAccess,
-        hasLockAccessibility = hasLockAccessibility,
-        hasLocationPermission = hasLocationPermission,
-        hasContactsPermission = hasContactsPermission,
-        hasCallPhonePermission = hasCallPhonePermission
-    )
-    val rootActions = LauncherRootActions(
-        resolveDragThresholdPx = resolveDragThresholdPx,
-        requestBackupLayout = requestBackupLayout,
-        launchOrPreviewApp = launchOrPreviewApp,
-        executePinnedShortcut = executePinnedShortcut,
-        onOpenContact = handleContactTap,
-        onEndDrag = onEndDragAction
-    )
-
-    val systemBarSlice = stateHolder.systemBarSlice
-    val rootPalette = LocalLauncherPalette.current
-    val hostActivity = context as? ComponentActivity
-    if (hostActivity != null) {
-        val lightStatusIcons = if (ui.isDrawerOpen) !rootPalette.isDark else rootPalette.homeUsesDarkText
-        val lightNavIcons = if (ui.isDrawerOpen) !rootPalette.isDark else rootPalette.homeUsesDarkText
-        LauncherSystemBarEffect(
-            activity = hostActivity,
-            lightStatusBarIcons = lightStatusIcons,
-            lightNavBarIcons = lightNavIcons,
-            transparentStatusBar = systemBarSlice.transparentStatusBar,
-            transparentNavigationBar = systemBarSlice.transparentNavigationBar
-        )
-    }
-
     CompositionLocalProvider(
         LocalLauncherDispatch provides launcherDispatch,
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
@@ -560,18 +523,7 @@ internal fun LauncherRoot(
         LocalLockedAppKeys provides stateHolder.appLockSlice.lockedAppKeys,
         LocalContactDefaultActions provides stateHolder.contactDefaultsSlice.contactDefaultActions,
         LocalIsLauncherStarted provides isActivityStarted,
-        LocalIsHomeVisible provides (!ui.isDrawerOpen && !ui.isPagesOverviewOpen),
         LocalSystemTimeChangeTick provides systemTimeChangeTick,
-        LocalCalendarBoundaryTick provides ui.calendarBoundaryTick,
-        LocalSystemBarTransparency provides remember(
-            systemBarSlice.transparentStatusBar,
-            systemBarSlice.transparentNavigationBar
-        ) {
-            SystemBarTransparencyConfig(
-                transparentStatusBar = systemBarSlice.transparentStatusBar,
-                transparentNavigationBar = systemBarSlice.transparentNavigationBar
-            )
-        },
         LocalWidgetRefreshState provides remember(
             themeConfigTick,
             ui.widgetPackageRefreshEpoch,
@@ -835,17 +787,33 @@ internal fun LauncherRoot(
             exit = if (isDraggingOverHomeGlobal) ExitTransition.None else transitions.drawerExit()
         ) {
             LauncherAppDrawerOverlayHost(
-                rootCtx = rootContext,
-                rootActions = rootActions,
+                ui = ui,
+                stateHolder = stateHolder,
+                appsByKey = appsByKey,
+                hasContactsPermission = hasContactsPermission,
+                resumeTick = resumeTick,
                 isDraggingOverHomeGlobal = isDraggingOverHomeGlobal,
                 isDraggingDrawerAppInDrawerGlobal = isDraggingDrawerAppInDrawerGlobal,
                 draggedDrawerAppKey = draggedDrawerAppKey,
                 draggedDrawerShortcutId = draggedDrawerShortcutId,
                 draggedDrawerContactLookupKey = draggedDrawerContactLookupKey,
                 hoverTarget = hoverTarget,
-                isEditLocked = isEditLocked
+                isEditLocked = isEditLocked,
+                resolveDragThresholdPx = resolveDragThresholdPx,
+                requestBackupLayout = requestBackupLayout,
+                launchOrPreviewApp = launchOrPreviewApp,
+                executePinnedShortcut = executePinnedShortcut,
+                onOpenContact = handleContactTap,
+                onEndDragAction = onEndDragAction,
+                callbacks = callbacks
             )
         }
+
+        val systemBarSlice = stateHolder.systemBarSlice
+        LauncherSystemBarScrims(
+            transparentStatusBar = systemBarSlice.transparentStatusBar,
+            transparentNavigationBar = systemBarSlice.transparentNavigationBar
+        )
 
         val azPadSettings = stateHolder.azPadSettingsSlice
         LauncherWidgetAzPadOverlayHost(
@@ -1035,36 +1003,66 @@ internal fun LauncherRoot(
             exit = transitions.pagesOverviewExit()
         ) {
             LauncherPagesOverviewHost(
-                rootCtx = rootContext,
+                ui = ui,
+                stateHolder = stateHolder,
                 pagerState = pagerState,
-                scope = scope
+                scope = scope,
+                currentPageIndex = currentPageIndex,
+                appsByKey = appsByKey,
+                appIconByPackage = appIconByPackage,
+                callbacks = callbacks
             )
         }
 
         LauncherInWindowOverlays(
-            rootCtx = rootContext,
-            rootActions = rootActions
-        )
-
-        LauncherSystemBarScrims(
-            transparentStatusBar = systemBarSlice.transparentStatusBar,
-            transparentNavigationBar = systemBarSlice.transparentNavigationBar
+            ui = ui,
+            stateHolder = stateHolder,
+            appWidgetHost = appWidgetHost,
+            appWidgetManager = appWidgetManager,
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            resolveDragThresholdPx = resolveDragThresholdPx,
+            currentPageIndex = currentPageIndex,
+            notifiedAppKeys = notifiedAppKeys,
+            hasNotificationAccess = hasNotificationAccess,
+            hasLockAccessibility = hasLockAccessibility,
+            resumeTick = resumeTick,
+            callbacks = callbacks,
+            onLaunchOrPreviewApp = launchOrPreviewApp,
+            onLaunchPinnedShortcut = executePinnedShortcut,
+            onOpenContact = handleContactTap,
+            onEndDrag = onEndDragAction
         )
     }
 
     if (ui.activePopupWidgetShortcutId != null) {
         LauncherPopupWidgetDialogHost(
-            rootCtx = rootContext
+            ui = ui,
+            stateHolder = stateHolder,
+            appWidgetHost = appWidgetHost,
+            appWidgetManager = appWidgetManager,
+            appsByKey = appsByKey,
+            callbacks = callbacks
         )
     }
 
     LauncherDialogsHost(
-        rootCtx = rootContext,
+        ui = ui,
+        stateHolder = stateHolder,
         pagerState = pagerState,
         scope = scope,
+        appsByKey = appsByKey,
+        appIconByPackage = appIconByPackage,
+        currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
+        hasNotificationAccess = hasNotificationAccess,
+        hasLockAccessibility = hasLockAccessibility,
+        hasLocationPermission = hasLocationPermission,
+        hasContactsPermission = hasContactsPermission,
+        hasCallPhonePermission = hasCallPhonePermission,
         allActiveNotifications = activeNotifications,
-        visibleNotifications = visibleNotifications
+        visibleNotifications = visibleNotifications,
+        callbacks = callbacks
     )
     }
 }

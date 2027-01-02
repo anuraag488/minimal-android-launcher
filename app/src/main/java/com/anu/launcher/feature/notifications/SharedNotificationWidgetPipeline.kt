@@ -92,7 +92,7 @@ internal fun collectVisibleNotificationSlotItems(
         when (slot) {
             is NotificationDisplaySlot.Single -> add(slot.item)
             is NotificationDisplaySlot.AppGroup -> {
-                if (NotificationUiRuntimeStore.isAppGroupExpanded(runtimeKey, slot.packageName)) {
+                if (NotificationUiRuntimeStore.isAppGroupExpanded(runtimeKey, slot.groupKey)) {
                     addAll(slot.items)
                 }
             }

@@ -332,10 +332,29 @@ fun LauncherStateHolder.recordAppShortcutLaunch(
     shortcut: PinnedShortcut,
     nowMillis: Long = System.currentTimeMillis()
 ): String {
+    val existingFast = state.pinnedShortcuts.values.firstOrNull { candidate ->
+        candidate.packageName == shortcut.packageName &&
+            candidate.userSerialNumber == shortcut.userSerialNumber &&
+            !candidate.shortcutId.isNullOrBlank() &&
+            candidate.shortcutId == shortcut.shortcutId
+    }
+    if (
+        isStateLoaded &&
+        existingFast != null &&
+        existingFast.label == shortcut.label &&
+        (shortcut.iconBase64 == null || existingFast.iconBase64 == shortcut.iconBase64)
+    ) {
+        val usageKey = UsageKeys.forShortcut(existingFast.id)
+        updateUsageStats(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+            incrementUsageStat(current, usageKey, nowMillis)
+        }
+        return existingFast.id
+    }
     var resolvedId = shortcut.id
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
         val existing = current.pinnedShortcuts.values.firstOrNull { candidate ->
             candidate.packageName == shortcut.packageName &&
+                candidate.userSerialNumber == shortcut.userSerialNumber &&
                 !candidate.shortcutId.isNullOrBlank() &&
                 candidate.shortcutId == shortcut.shortcutId
         }
@@ -349,15 +368,15 @@ fun LauncherStateHolder.recordAppShortcutLaunch(
         } else {
             shortcut
         }
-        if (existing != null && nextEntry == existing) {
-            current
+        val nextPinned = if (existing != null && nextEntry == existing) {
+            current.pinnedShortcuts
         } else {
-            current.copy(pinnedShortcuts = current.pinnedShortcuts + (targetId to nextEntry))
+            current.pinnedShortcuts + (targetId to nextEntry)
         }
-    }
-    val usageKey = UsageKeys.forShortcut(resolvedId)
-    updateUsageStats(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        incrementUsageStat(current, usageKey, nowMillis)
+        current.copy(
+            pinnedShortcuts = nextPinned,
+            usageStats = incrementUsageStat(current.usageStats, UsageKeys.forShortcut(targetId), nowMillis)
+        )
     }
     return resolvedId
 }
@@ -368,13 +387,22 @@ fun LauncherStateHolder.recordContactInteraction(
 ) {
     if (contact.lookupKey.isBlank()) return
     val usageKey = UsageKeys.forContact(contact.lookupKey)
-    if (state.cachedContacts[contact.lookupKey] != contact) {
-        update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-            current.copy(cachedContacts = current.cachedContacts + (contact.lookupKey to contact))
+    if (isStateLoaded && state.cachedContacts[contact.lookupKey] == contact) {
+        updateUsageStats(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+            incrementUsageStat(current, usageKey, nowMillis)
         }
+        return
     }
-    updateUsageStats(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        incrementUsageStat(current, usageKey, nowMillis)
+    update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+        val nextContacts = if (current.cachedContacts[contact.lookupKey] == contact) {
+            current.cachedContacts
+        } else {
+            current.cachedContacts + (contact.lookupKey to contact)
+        }
+        current.copy(
+            cachedContacts = nextContacts,
+            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis)
+        )
     }
 }
 

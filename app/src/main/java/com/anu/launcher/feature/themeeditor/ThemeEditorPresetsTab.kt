@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.core.runQuietly
 import com.anu.launcher.core.ui.ConfirmDeleteItemDialog
 import com.anu.launcher.core.ui.LauncherCenteredDialog
@@ -101,18 +101,10 @@ private fun previewColorsForConfig(config: ThemePresetConfig): List<Color> {
     val baseSeed = when (config.themeAccent) {
         ThemeAccentOption.CUSTOM -> Color(config.customAccentColorArgb or (0xFF shl 24))
         ThemeAccentOption.MONO -> Color(
-            if (isLightPreset) {
-                ThemeAccentOption.MONO.lightPrimaryArgb ?: 0xFF1A202C.toInt()
-            } else {
-                ThemeAccentOption.MONO.darkPrimaryArgb ?: 0xFFE6EAF2.toInt()
-            }
+            (if (isLightPreset) ThemeAccentOption.MONO.lightPrimaryArgb else ThemeAccentOption.MONO.darkPrimaryArgb)!!
         )
         else -> {
-            val fallbackArgb = if (isLightPreset) {
-                ThemeAccentOption.COBALT.lightPrimaryArgb ?: 0xFF2563EB.toInt()
-            } else {
-                ThemeAccentOption.COBALT.darkPrimaryArgb ?: 0xFF6EA8FF.toInt()
-            }
+            val fallbackArgb = (if (isLightPreset) ThemeAccentOption.COBALT.lightPrimaryArgb else ThemeAccentOption.COBALT.darkPrimaryArgb)!!
             val argb = if (isLightPreset) config.themeAccent.lightPrimaryArgb else config.themeAccent.darkPrimaryArgb
             Color(argb ?: fallbackArgb)
         }

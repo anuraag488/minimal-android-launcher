@@ -1,6 +1,5 @@
 package com.anu.launcher
 
-import com.anu.launcher.core.ui.R
 import androidx.compose.foundation.layout.size
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.ui.res.painterResource
@@ -18,7 +17,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.data.AppRepository
-import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.FolderLocation
@@ -596,7 +594,7 @@ internal fun LauncherItemPickerDialogsHost(
                     onShowToast = callbacks.onShowToast
                 )
                 stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
-                syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
+                syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName, pinned.userSerialNumber)
             },
             onSelectCreateActivity = { item ->
                 ui.closeDialog<LauncherDialog.ShortcutPicker>()
@@ -706,22 +704,6 @@ internal fun LauncherItemPickerDialogsHost(
             hasContactsPermission = hasContactsPermission,
             isLoading = ui.isLoadingContacts,
             iconShape = launcherState.settings.iconShape,
-            matchContactRank = { contact, q, digitsQuery ->
-                ContactsRepository.matchRank(contact.toCachedContact(), q, digitsQuery)
-            },
-            getCachedContactPhoto = { rowCtx, uri, shape ->
-                ContactsRepository.getCachedPickerPhoto(rowCtx, uri, shape)
-            },
-            loadContactPhoto = { rowCtx, contact, shape ->
-                ContactsRepository.loadSingleContactPhoto(
-                    context = rowCtx,
-                    photoUri = contact.photoUri.orEmpty(),
-                    iconShape = shape,
-                    contactId = contact.contactId,
-                    lookupKey = contact.lookupKey,
-                    primaryPhone = contact.primaryPhone
-                )
-            },
             onDismiss = { ui.closeDialog<LauncherDialog.ContactPicker>() },
             onRequestPermission = callbacks.onRequestContactsPermission,
             onCreateNewContact = {

@@ -46,13 +46,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.core.ui.R
+import com.anu.launcher.R
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
-const val LAUNCHER_BUILTIN_GROUP_KEY = "__launcher_builtin__"
+internal const val LAUNCHER_BUILTIN_GROUP_KEY = "__launcher_builtin__"
 
 @Composable
-fun rememberHideImeAction(): ((() -> Unit) -> Unit) {
+internal fun rememberHideImeAction(): ((() -> Unit) -> Unit) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     return remember(focusManager, keyboardController) {
@@ -65,7 +65,7 @@ fun rememberHideImeAction(): ((() -> Unit) -> Unit) {
 }
 
 @Composable
-fun PickerSheetHeader(
+internal fun PickerSheetHeader(
     title: String,
     subtitle: String? = null,
     useLargeTitle: Boolean = false,
@@ -110,7 +110,7 @@ fun PickerSheetHeader(
 }
 
 @Composable
-fun PickerSearchField(
+internal fun PickerSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
@@ -156,7 +156,7 @@ fun PickerSearchField(
 }
 
 @Composable
-fun <T> PickerFilterChipStrip(
+internal fun <T> PickerFilterChipStrip(
     options: List<T>,
     selected: T,
     labelOf: (T) -> String,
@@ -200,7 +200,7 @@ fun <T> PickerFilterChipStrip(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PickerStatusPlaceholder(
+internal fun PickerStatusPlaceholder(
     message: String,
     isLoading: Boolean = false,
     height: Dp = 180.dp,
@@ -237,7 +237,7 @@ fun PickerStatusPlaceholder(
 }
 
 @Composable
-fun PickerBuiltInOptionRow(
+internal fun PickerBuiltInOptionRow(
     label: String,
     subtitle: String,
     iconRes: Int,
@@ -298,7 +298,7 @@ fun PickerBuiltInOptionRow(
 }
 
 @Composable
-fun PickerGroupedEntryRow(
+internal fun PickerGroupedEntryRow(
     label: String,
     subtitle: String? = null,
     subtitleColor: Color? = null,
@@ -372,14 +372,14 @@ fun PickerGroupedEntryRow(
     }
 }
 
-data class PickerAppGroupData<E>(
+internal data class PickerAppGroupData<E>(
     val packageName: String,
     val appName: String,
     val entries: List<E>
 )
 
 @Composable
-fun <B, E> PickerGroupedSheet(
+internal fun <B, E> PickerGroupedSheet(
     title: String,
     searchPlaceholder: String,
     query: String,

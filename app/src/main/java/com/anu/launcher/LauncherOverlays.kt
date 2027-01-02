@@ -74,20 +74,24 @@ import com.anu.launcher.model.HomeItem
 
 @Composable
 internal fun LauncherInWindowOverlays(
-    rootCtx: LauncherRootContext,
-    rootActions: LauncherRootActions
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    appWidgetHost: LauncherAppWidgetHost,
+    appWidgetManager: AppWidgetManager,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    resolveDragThresholdPx: (DragPayload) -> Float,
+    currentPageIndex: Int,
+    notifiedAppKeys: List<String>,
+    hasNotificationAccess: Boolean,
+    hasLockAccessibility: Boolean,
+    resumeTick: Int,
+    callbacks: LauncherActivityCallbacks,
+    onLaunchOrPreviewApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
+    onEndDrag: (Boolean) -> Unit
 ) {
-    val ui = rootCtx.ui
-    val stateHolder = rootCtx.stateHolder
-    val appWidgetManager = rootCtx.appWidgetManager
-    val appsByKey = rootCtx.appsByKey
-    val appIconByPackage = rootCtx.appIconByPackage
-    val currentPageIndex = rootCtx.currentPageIndex
-    val notifiedAppKeys = rootCtx.notifiedAppKeys
-    val hasNotificationAccess = rootCtx.hasNotificationAccess
-    val hasLockAccessibility = rootCtx.hasLockAccessibility
-    val callbacks = rootCtx.callbacks
-    val onLaunchPinnedShortcut = rootActions.executePinnedShortcut
     val transitions = LocalLauncherTransitions.current
     val liveFolderTarget = ui.openFolderTarget
     val isDraggingOutOfFolder = remember(ui) {
@@ -120,8 +124,22 @@ internal fun LauncherInWindowOverlays(
         val target = liveFolderTarget ?: lastFolderHolder[0] ?: return@AnimatedVisibility
         LauncherFolderOverlayHost(
             target = target,
-            rootCtx = rootCtx,
-            rootActions = rootActions
+            ui = ui,
+            stateHolder = stateHolder,
+            appWidgetHost = appWidgetHost,
+            appWidgetManager = appWidgetManager,
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            resolveDragThresholdPx = resolveDragThresholdPx,
+            currentPageIndex = currentPageIndex,
+            notifiedAppKeys = notifiedAppKeys,
+            hasNotificationAccess = hasNotificationAccess,
+            resumeTick = resumeTick,
+            callbacks = callbacks,
+            onLaunchOrPreviewApp = onLaunchOrPreviewApp,
+            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+            onOpenContact = onOpenContact,
+            onEndDrag = onEndDrag
         )
     }
 
@@ -258,14 +276,14 @@ private fun LauncherAppMenuOverlay(
             val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
             stateHolder.addPinnedShortcutToHome(pinned, currentPageIndex)
             stateHolder.hydrateShortcutIconAsync(context, shortcut.shortcutInfo)
-            syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
+            syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName, pinned.userSerialNumber)
             callbacks.onShowToast("Pinned '${pinned.label}' to Page ${currentPageIndex + 1}")
         },
         onPinShortcutToDrawer = { shortcut ->
             val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
             val added = stateHolder.addPinnedShortcutToDrawer(pinned)
             stateHolder.hydrateShortcutIconAsync(context, shortcut.shortcutInfo)
-            syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
+            syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName, pinned.userSerialNumber)
             callbacks.onShowToast(
                 if (added) "Added '${pinned.label}' to App Drawer"
                 else "'${pinned.label}' is already in App Drawer"
@@ -275,7 +293,7 @@ private fun LauncherAppMenuOverlay(
             val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
             if (stateHolder.addPinnedShortcutToFolder(pinned, folderId)) {
                 stateHolder.hydrateShortcutIconAsync(context, shortcut.shortcutInfo)
-                syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
+                syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName, pinned.userSerialNumber)
                 val fName = stateHolder.state.folders[folderId]?.name ?: "folder"
                 callbacks.onShowToast("Added '${pinned.label}' to $fName")
             }
@@ -372,9 +390,14 @@ private fun LauncherFolderMenuOverlay(
             ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
         }
     }.value
+    val effectiveKeys = if (target.folderId == SmartFolders.OTHER_APPS_ID) {
+        SmartFolders.personalAndCloneAppKeys(appsByKey)
+    } else {
+        appsByKey.keys
+    }
     val folder = launcherState.resolveFolder(
         folderId = target.folderId,
-        availableAppKeys = appsByKey.keys,
+        availableAppKeys = effectiveKeys,
         notifiedAppKeys = notifiedAppKeys
     )
     if (folder == null) {
@@ -742,7 +765,10 @@ private fun LauncherShortcutMenuOverlay(
         } else {
             sc.packageName
         }
-        val parentApp = appsByKey.values.firstOrNull { it.packageName == resolvedPkg }
+        val parentApp = appsByKey.values.firstOrNull {
+            it.packageName == resolvedPkg &&
+                (if (sc.userSerialNumber < 0L) it.isPersonalProfile else it.userSerialNumber == sc.userSerialNumber)
+        } ?: appsByKey.values.firstOrNull { it.packageName == resolvedPkg }
         val parentIcon = appIconByPackage[resolvedPkg]
         val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
         PinnedShortcutOptionsOverlay(
@@ -801,7 +827,7 @@ private fun LauncherShortcutMenuOverlay(
                 target.isInDrawer || target.isFrequentOnly -> {
                     {
                         val added = stateHolder.pinDrawerShortcutToHome(sc.id, currentPageIndex)
-                        syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
+                        syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName, sc.userSerialNumber)
                         callbacks.onShowToast(
                             if (added) "Pinned '${sc.label}' to Page ${currentPageIndex + 1}"
                             else "'${sc.label}' is already on this page"
@@ -813,7 +839,7 @@ private fun LauncherShortcutMenuOverlay(
             onAddToDrawer = if (!target.isInDrawer && target.folderId == null && launcherState.folders.values.none { sc.id in it.shortcutIds }) {
                 {
                     if (stateHolder.linkPinnedShortcutToDrawer(sc.id)) {
-                        syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
+                        syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName, sc.userSerialNumber)
                         callbacks.onShowToast("Added '${sc.label}' to App Drawer")
                     } else {
                         callbacks.onShowToast("'${sc.label}' is already in App Drawer")
@@ -830,13 +856,14 @@ private fun LauncherShortcutMenuOverlay(
                         removeFromDrawer = target.isInDrawer
                     )
                 ) {
-                    syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
+                    syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName, sc.userSerialNumber)
                     val fName = stateHolder.state.folders[folderId]?.name ?: "folder"
                     callbacks.onShowToast("Moved '${sc.label}' into $fName")
                 }
             },
             onRemove = {
                 val pkg = sc.packageName
+                val serial = sc.userSerialNumber
                 when {
                     target.homeItemId != null -> {
                         stateHolder.removeHomeItem(target.homeItemId)
@@ -856,7 +883,7 @@ private fun LauncherShortcutMenuOverlay(
                     }
                 }
                 if (!target.isInDrawer) {
-                    syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                    syncPinnedShortcutsForPkg(context, stateHolder, pkg, serial)
                 }
             },
             onDeleteEverywhere = {

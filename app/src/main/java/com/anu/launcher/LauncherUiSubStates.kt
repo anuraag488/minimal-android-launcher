@@ -155,7 +155,6 @@ internal class LauncherLiveFeedsAndPickersState {
     var weatherState by mutableStateOf<WeatherUiState>(WeatherUiState.Loading())
     var lastWeatherFetchKey: String = ""
     var upcomingCalendarEvents by mutableStateOf<List<UpcomingCalendarEvent>>(emptyList())
-    var calendarBoundaryTick by mutableIntStateOf(0)
 
     var appMenuShortcuts by mutableStateOf<List<AppShortcutItem>>(emptyList())
     var appMenuCreateShortcuts by mutableStateOf<List<CreateShortcutActivityItem>>(emptyList())
