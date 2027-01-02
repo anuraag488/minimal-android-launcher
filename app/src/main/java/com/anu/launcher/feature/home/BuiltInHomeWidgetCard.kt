@@ -8,6 +8,7 @@ import com.anu.launcher.core.ui.lazyItemScrolledPastPx
 import com.anu.launcher.core.ui.rememberBoundaryOverscrollConnection
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.feature.notifications.LocalNotificationTextDensityApplied
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
 import com.anu.launcher.feature.notifications.NotificationItemOptionsDialog
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
@@ -98,8 +99,6 @@ import kotlin.math.roundToInt
 fun BuiltInHomeWidgetCard(
     item: HomeItem.BuiltinWidget,
     pageIndex: Int,
-    notifications: List<ActiveNotificationItem>,
-    hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
     showWeather: Boolean,
     weatherState: WeatherUiState,
@@ -151,8 +150,6 @@ fun BuiltInHomeWidgetCard(
             BuiltinWidgetType.NOTIFICATIONS -> {
                 StandaloneNotificationsCard(
                     item = item,
-                    notifications = notifications,
-                    hiddenOngoingCount = hiddenOngoingCount,
                     hasNotificationAccess = hasNotificationAccess,
                     isResizing = isResizing,
                     isOnScrollableHomePage = isOnScrollableHomePage,
@@ -358,8 +355,6 @@ private fun StandaloneWeatherCalendarCard(
 @Composable
 private fun StandaloneNotificationsCard(
     item: HomeItem.BuiltinWidget,
-    notifications: List<ActiveNotificationItem>,
-    hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
     isResizing: Boolean,
     isOnScrollableHomePage: Boolean,
@@ -374,6 +369,10 @@ private fun StandaloneNotificationsCard(
     val palette = remember(basePalette, notifSurfaceOverride) {
         basePalette.withSurfaceOverride(LauncherSurfaceTarget.NOTIFICATIONS, notifSurfaceOverride)
     }
+    val liveFeed = LocalNotificationLiveFeed.current
+    val notifications = liveFeed.visibleNotifications
+    val hiddenOngoingCount = liveFeed.hiddenOngoingCount
+    val snoozedCount = liveFeed.snoozedCount
     val behavior = LocalNotificationWidgetBehavior.current
     val widgetBridge = LocalBuiltinWidgetBridge.current
     val dispatch = LocalLauncherDispatch.current
@@ -637,7 +636,7 @@ private fun StandaloneNotificationsCard(
                         count = containerNotifications.size,
                         unseenCount = unseenContainerCount,
                         onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
-                        snoozedCount = behavior.snoozedCount,
+                        snoozedCount = snoozedCount,
                         clearableCount = clearableCount,
                         hasAccess = hasNotificationAccess,
                         expanded = effectiveExpanded,

@@ -199,7 +199,7 @@ object AppRepository {
                     if (!seenKeys.add(appKey)) return@forEach
                     val label = info.label?.toString()?.trim().orEmpty().ifEmpty { pkg }
                     val appFlags = info.applicationInfo?.flags ?: 0
-                    val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    val isSystemApp = (appFlags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
                     val apkModTime = if (profileType == AppProfileType.PERSONAL) {
                         0L
                     } else {
@@ -244,7 +244,7 @@ object AppRepository {
                 if (!seenKeys.add(appKey)) return@forEach
                 val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
                 val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
-                val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                val isSystemApp = (appFlags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
                 candidates.add(
                     ProfileActivityCandidate(
                         pkg = pkg,
@@ -437,7 +437,7 @@ object AppRepository {
                     if (!seen.add(appKey)) return@mapNotNull null
                     val label = info.label?.toString()?.trim().orEmpty().ifEmpty { packageName }
                     val appFlags = info.applicationInfo?.flags ?: 0
-                    val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    val isSystemApp = (appFlags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
                     val apkModTime = if (profileType == AppProfileType.PERSONAL) {
                         0L
                     } else {
@@ -477,7 +477,7 @@ object AppRepository {
                     if (!seen.add(appKey)) return@mapNotNull null
                     val label = info.loadLabel(pm).toString().trim().ifEmpty { packageName }
                     val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
-                    val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    val isSystemApp = (appFlags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
                     ReloadedActivityEntry(
                         act = act,
                         appKey = appKey,

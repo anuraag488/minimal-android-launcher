@@ -27,6 +27,7 @@ import com.anu.launcher.feature.home.HomeScreenData
 import com.anu.launcher.feature.home.HomeScreenDragState
 import com.anu.launcher.feature.home.HomeScreenInteractionCallbacks
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
+import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -79,9 +80,17 @@ internal fun LauncherGlassBlurContainer(
     onUpdateWindowBackdropBlur: (Int) -> Unit,
     content: @Composable () -> Unit
 ) {
+    if (!glassBlurEnabled) {
+        LaunchedEffect(Unit) {
+            onUpdateWindowBackdropBlur(0)
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            content()
+        }
+        return
+    }
     val density = LocalDensity.current
     val targetGlassBlurDp = if (
-        glassBlurEnabled &&
         !isDraggingOverHome &&
         (hasExternalPinOverlay || ui.shouldBlurHomeBackdrop(blurBehindFolder, blurBehindAppDrawer))
     ) {
@@ -95,7 +104,8 @@ internal fun LauncherGlassBlurContainer(
         animationSpec = transitions.effectsSpec(0.85f),
         label = "transparent_home_blur"
     )
-    val targetWindowBlurPx = if (widgetBlurEnabled) {
+    val isCardBlurActive = widgetBlurEnabled && LocalWallpaperBlurRenderState.current.isEnabled
+    val targetWindowBlurPx = if (isCardBlurActive) {
         0
     } else {
         with(density) { (targetGlassBlurDp * 1.35f).toPx().roundToInt() }

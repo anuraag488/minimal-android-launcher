@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.feature.notifications.AllNotificationsSheetDialog
 import com.anu.launcher.feature.notifications.AppNotificationsPreviewDialog
@@ -51,8 +51,6 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
     hasNotificationAccess: Boolean,
-    allActiveNotifications: List<ActiveNotificationItem>,
-    visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
     val hasOwnDialog by remember(ui) {
@@ -89,12 +87,13 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     }
     val context = LocalContext.current
     val launcherState = stateHolder.state
+    val notificationFeed = LocalNotificationLiveFeed.current
     val handleSnoozeNotification: (String, Int) -> Unit = { key, mins ->
         snoozeNotificationWithRecord(
             context = context,
             key = key,
             minutes = mins,
-            targetNotification = allActiveNotifications.firstOrNull { it.key == key },
+            targetNotification = notificationFeed.activeNotifications.firstOrNull { it.key == key },
             onShowToast = callbacks.onShowToast
         )
     }
@@ -129,6 +128,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     }
 
     appNotifDialog?.app?.let { targetApp ->
+        val visibleNotifications = notificationFeed.visibleNotifications
         val appNotifications = remember(visibleNotifications, targetApp.notificationBadgeKey) {
             visibleNotifications.filter { it.notificationBadgeKey == targetApp.notificationBadgeKey }
         }
@@ -166,6 +166,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     }
 
     if (allNotifsOpen) {
+        val visibleNotifications = notificationFeed.visibleNotifications
         AllNotificationsSheetDialog(
             notifications = visibleNotifications,
             hasNotificationAccess = hasNotificationAccess,
@@ -229,7 +230,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             seed = seed,
             stateHolder = stateHolder,
             allApps = ui.allApps,
-            activeNotifications = visibleNotifications,
+            activeNotifications = notificationFeed.visibleNotifications,
             onShowToast = callbacks.onShowToast,
             onDismiss = { ui.closeDialog<LauncherDialog.NotificationRuleEditor>() }
         )

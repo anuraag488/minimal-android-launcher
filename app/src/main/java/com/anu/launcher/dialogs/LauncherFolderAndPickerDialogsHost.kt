@@ -12,7 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.remember
-import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -117,9 +117,9 @@ internal fun LauncherFolderManagementDialogsHost(
     val renameFolderDialog = ui.findDialog<LauncherDialog.RenameFolder>()
     val context = LocalContext.current
     val launcherState = stateHolder.stateWithUsage
-    val notifiedAppKeys = LocalNotifiedAppKeys.current
 
     if (homeAddPickerOpen) {
+        val notifiedAppKeys = LocalNotificationLiveFeed.current.notifiedAppKeys
         val currentPageItems = launcherState.pages.getOrNull(currentPageIndex)?.items.orEmpty()
         val pageAppKeys = remember(currentPageItems) {
             currentPageItems.filterIsInstance<HomeItem.AppShortcut>().mapTo(HashSet()) { it.appKey }

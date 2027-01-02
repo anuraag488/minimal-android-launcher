@@ -8,7 +8,7 @@ import com.anu.launcher.core.ui.LauncherPopupMenuItem
 import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.core.ui.SettingsFilterChip
 import com.anu.launcher.core.ui.launcherOutlinedTextFieldColors
-import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 
 import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NewlyInstalledConfig
@@ -80,7 +80,7 @@ fun ItemsWidgetEditorDialog(
     val palette = LocalLauncherPalette.current
     val draft = remember(existing) { ItemsWidgetEditorDraft(existing) }
     with(draft) {
-        val notifiedAppKeys = LocalNotifiedAppKeys.current
+        val notifiedAppKeys = LocalNotificationLiveFeed.current.notifiedAppKeys
         val otherItemsWidgets = remember(launcherState.pages, existing?.id) {
             launcherState.pages
                 .asSequence()

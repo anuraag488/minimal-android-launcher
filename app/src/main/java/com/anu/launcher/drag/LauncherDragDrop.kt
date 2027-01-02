@@ -199,6 +199,8 @@ internal fun rememberLauncherDragSession(
         }
     }
 
+    val latestAppsByKey by rememberUpdatedState(appsByKey)
+
     val hoverTarget by remember(
         ui,
         stateHolder,
@@ -227,6 +229,8 @@ internal fun rememberLauncherDragSession(
                     isZoomedOut = drag.isOverHomeCanvas,
                     offsetYPx = workspaceOffsetYPx
                 )
+                val draggedHomeApp = (drag.payload as? DragPayload.HomeApp)?.let { latestAppsByKey[it.appKey] }
+                val canUninstallDraggedApp = draggedHomeApp != null && !draggedHomeApp.isSystemApp
                 computeHoverTarget(
                     drag = drag,
                     state = stateHolder.state,
@@ -240,7 +244,8 @@ internal fun rememberLauncherDragSession(
                     widgetFolderBounds = ui.layout.widgetFolderBounds,
                     isFullDrawerOpen = ui.isDrawerOpen,
                     topPagePillBounds = ui.layout.topPagePillBounds,
-                    displayDensity = ui.layout.displayDensity
+                    displayDensity = ui.layout.displayDensity,
+                    canUninstallDraggedApp = canUninstallDraggedApp
                 )
             }
         }

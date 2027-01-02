@@ -13,6 +13,7 @@ import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WidgetDestination
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.feature.folder.FolderOpenOverlay
 import com.anu.launcher.feature.folder.FolderOverlayDragCallbacks
@@ -49,7 +50,6 @@ internal fun LauncherFolderOverlayHost(
     appIconByPackage: Map<String, ImageBitmap?>,
     resolveDragThresholdPx: (DragPayload) -> Float,
     currentPageIndex: Int,
-    notifiedAppKeys: List<String>,
     hasNotificationAccess: Boolean,
     resumeTick: Int,
     callbacks: LauncherActivityCallbacks,
@@ -65,6 +65,11 @@ internal fun LauncherFolderOverlayHost(
             SmartFolders.personalAndCloneAppKeys(appsByKey)
         } else {
             appsByKey.keys
+        }
+        val notifiedAppKeys = if (SmartFolders.isNotificationsFolder(target.folderId)) {
+            LocalNotificationLiveFeed.current.notifiedAppKeys
+        } else {
+            emptyList()
         }
         val folder = launcherState.resolveFolder(
             folderId = target.folderId,

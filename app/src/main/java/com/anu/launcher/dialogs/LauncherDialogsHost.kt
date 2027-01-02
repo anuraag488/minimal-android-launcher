@@ -31,7 +31,6 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
-import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.core.ui.ConfirmDeleteItemDialog
 import com.anu.launcher.core.ui.UnavailableShortcutDialog
 import com.anu.launcher.core.ui.ConfirmExternalPinDialog
@@ -95,8 +94,6 @@ internal fun LauncherDialogsHost(
     hasLocationPermission: Boolean,
     hasContactsPermission: Boolean,
     hasCallPhonePermission: Boolean = false,
-    allActiveNotifications: List<ActiveNotificationItem>,
-    visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
     val createFolderForPicker: (String, FolderLocation) -> LauncherFolder = { name, location ->
@@ -136,8 +133,6 @@ internal fun LauncherDialogsHost(
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
         hasNotificationAccess = hasNotificationAccess,
-        allActiveNotifications = allActiveNotifications,
-        visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )
 

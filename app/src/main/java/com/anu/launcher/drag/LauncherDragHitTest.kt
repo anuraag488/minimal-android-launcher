@@ -106,6 +106,8 @@ internal fun handleLauncherDragEnd(
         isZoomedOut = drag.isOverHomeCanvas,
         offsetYPx = workspaceOffsetYPx
     )
+    val draggedHomeApp = (drag.payload as? DragPayload.HomeApp)?.let { appsByKey[it.appKey] }
+    val canUninstallDraggedApp = draggedHomeApp != null && !draggedHomeApp.isSystemApp
     val finalHover = computeHoverTarget(
         drag = drag,
         state = liveState,
@@ -119,7 +121,8 @@ internal fun handleLauncherDragEnd(
         widgetFolderBounds = ui.layout.widgetFolderBounds,
         isFullDrawerOpen = ui.isDrawerOpen,
         topPagePillBounds = ui.layout.topPagePillBounds,
-        displayDensity = ui.layout.displayDensity
+        displayDensity = ui.layout.displayDensity,
+        canUninstallDraggedApp = canUninstallDraggedApp
     )
 
     if (finalHover == HoverTarget.BottomCancelZone) {
@@ -311,8 +314,9 @@ private class DragDropExecutor(
         when (origin) {
             is DragOrigin.Home -> when (entity) {
                 is DraggedEntity.App -> {
-                    if (isUninstall) {
-                        appsByKey[entity.appKey]?.let { LauncherSystemIntentHelper.uninstallApp(context, it, callbacks.onShowToast) }
+                    val app = appsByKey[entity.appKey]
+                    if (isUninstall && app != null && !app.isSystemApp) {
+                        LauncherSystemIntentHelper.uninstallApp(context, app, callbacks.onShowToast)
                     } else {
                         stateHolder.removeHomeItem(origin.itemId)
                         toast("Removed from Home")
@@ -362,9 +366,13 @@ private class DragDropExecutor(
                                 toast("Removed from folder")
                             }
                             SmartFolders.isNotificationsFolder(origin.folderId) -> {
-                                val pkg = entity.appKey.substringBefore('/')
+                                val targetBadgeKey = app?.notificationBadgeKey ?: entity.appKey.let { key ->
+                                    val pkg = key.substringBefore('/')
+                                    val serialSuffix = key.substringAfter("#u", "")
+                                    if (serialSuffix.isNotEmpty()) "$pkg#u$serialSuffix" else pkg
+                                }
                                 val toDismiss = NotificationHub.notifications.value.filter {
-                                    it.packageName == pkg && it.isClearable && !it.isMedia && !it.isOngoing
+                                    it.notificationBadgeKey == targetBadgeKey && it.isClearable && !it.isMedia && !it.isOngoing
                                 }
                                 toDismiss.forEach { NotificationHub.dismiss(it.key) }
                                 toast(
@@ -819,7 +827,8 @@ internal fun computeHoverTarget(
     widgetFolderBounds: Map<String, Pair<String, Rect>> = emptyMap(),
     isFullDrawerOpen: Boolean = false,
     topPagePillBounds: Map<String, Rect> = emptyMap(),
-    displayDensity: Float = 1f
+    displayDensity: Float = 1f,
+    canUninstallDraggedApp: Boolean = true
 ): HoverTarget? {
     if (drag == null || !drag.hasEnteredDragMode) return null
     val pos = drag.currentPosition
@@ -840,7 +849,7 @@ internal fun computeHoverTarget(
     }
 
     // 2. Top Page Drop Bar & Top Remove/Uninstall/Cancel Bar
-    hitTestTopBar(pos, payload, state, rootSize, topZoneHeightPx, topPagePillBounds)?.let { return it }
+    hitTestTopBar(pos, payload, state, rootSize, topZoneHeightPx, topPagePillBounds, canUninstallDraggedApp)?.let { return it }
 
     val page = state.pages.getOrNull(currentPageIndex) ?: return null
 
@@ -943,7 +952,8 @@ private fun hitTestTopBar(
     state: LauncherState,
     rootSize: IntSize,
     topZoneHeightPx: Float,
-    topPagePillBounds: Map<String, Rect>
+    topPagePillBounds: Map<String, Rect>,
+    canUninstallDraggedApp: Boolean = true
 ): HoverTarget? {
     if (topPagePillBounds.isNotEmpty()) {
         topPagePillBounds["new_left"]?.takeIf { it.inflate(6f).contains(pos) }?.let {
@@ -965,7 +975,7 @@ private fun hitTestTopBar(
         is DragOrigin.Drawer,
         is DragOrigin.Search -> HoverTarget.BottomCancelZone
         is DragOrigin.Folder -> if (isRightHalf) HoverTarget.BottomCancelZone else HoverTarget.TopRemoveZone
-        is DragOrigin.Home -> if (payload.entity is DraggedEntity.App && isRightHalf) {
+        is DragOrigin.Home -> if (payload.entity is DraggedEntity.App && canUninstallDraggedApp && isRightHalf) {
             HoverTarget.TopUninstallZone
         } else {
             HoverTarget.TopRemoveZone

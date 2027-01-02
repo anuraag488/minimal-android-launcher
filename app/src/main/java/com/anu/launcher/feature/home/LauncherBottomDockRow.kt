@@ -321,7 +321,8 @@ internal fun LauncherBottomDockRow(
                     } else {
                         widgetBridge.appsByKey.keys
                     }
-                    val folder = state.resolveFolder(folderId, effectiveKeys, notifiedAppKeys = widgetBridge.notifiedAppKeys)
+                    val folderNotifiedKeys = if (folderId == SmartFolders.NOTIFICATIONS_ID) widgetBridge.notifiedAppKeys else emptyList()
+                    val folder = state.resolveFolder(folderId, effectiveKeys, notifiedAppKeys = folderNotifiedKeys)
                     if (folder != null) {
                         DockPlacedItemSlot(
                             token = token,

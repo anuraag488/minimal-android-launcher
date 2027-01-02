@@ -13,7 +13,6 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.widget.LauncherAppWidgetHost
 
 @Stable
@@ -25,8 +24,6 @@ data class HomeScreenData(
     val cachedContactPhotos: Map<String, ImageBitmap?>,
     val appWidgetHost: LauncherAppWidgetHost,
     val appWidgetManager: AppWidgetManager,
-    val notifications: List<ActiveNotificationItem>,
-    val hiddenOngoingCount: Int,
     val hasNotificationAccess: Boolean,
     val weatherState: WeatherUiState,
     val hasCalendarPermission: Boolean,

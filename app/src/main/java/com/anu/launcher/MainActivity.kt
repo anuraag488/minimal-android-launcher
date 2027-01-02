@@ -444,6 +444,9 @@ class MainActivity : ComponentActivity() {
                     pendingCreatedContactResult != null ||
                     pendingCreateShortcutPackage.isNotEmpty()
             if (!awaitingPickerOrPinResult) {
+                if (stateHolder.state.settings.resetViewOnReturnToLauncher) {
+                    lastRequestedWindowBlurPx = 0
+                }
                 returnToLauncherTick++
             }
         }
@@ -481,6 +484,8 @@ class MainActivity : ComponentActivity() {
         lastAppliedWindowBlurPx = -1
         if (lastRequestedWindowBlurPx > 0) {
             updateWindowBackdropBlur(lastRequestedWindowBlurPx)
+        } else {
+            applyWindowBackdropBlurNow(0)
         }
         resumeTick++
         NotificationHub.refreshIfNeeded()
@@ -499,6 +504,9 @@ class MainActivity : ComponentActivity() {
         val km = applicationContext.getSystemService(KeyguardManager::class.java)
         if (pm?.isInteractive == false || km?.isKeyguardLocked == true) {
             AppLockSessionStore.lockAllNow()
+        }
+        if (lastAppliedWindowBlurPx > 0) {
+            applyWindowBackdropBlurNow(0)
         }
         super.onStop()
         runQuietly { appWidgetHost.stopListening() }
@@ -551,10 +559,9 @@ class MainActivity : ComponentActivity() {
         LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(this, lightStatusBarIcons, lightNavBarIcons)
     }
 
-    private fun updateWindowBackdropBlur(blurRadiusPx: Int) {
+    private fun applyWindowBackdropBlurNow(blurRadiusPx: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val clamped = blurRadiusPx.coerceIn(0, 120)
-        lastRequestedWindowBlurPx = clamped
         runQuietly {
             val effective = if (windowManager.isCrossWindowBlurEnabled) clamped else 0
             if (effective == lastAppliedWindowBlurPx) return
@@ -571,6 +578,13 @@ class MainActivity : ComponentActivity() {
                 window.attributes = lp
             }
         }
+    }
+
+    private fun updateWindowBackdropBlur(blurRadiusPx: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val clamped = blurRadiusPx.coerceIn(0, 120)
+        lastRequestedWindowBlurPx = clamped
+        applyWindowBackdropBlurNow(clamped)
     }
 
     private fun restartLauncher() {

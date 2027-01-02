@@ -5,7 +5,12 @@ import com.anu.launcher.core.SharedMainHandler
 import androidx.compose.runtime.Stable
 import android.content.Context
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -263,7 +268,35 @@ object NotificationUiRuntimeStore {
     }
 }
 
-val LocalNotifiedAppKeys = compositionLocalOf<List<String>> { emptyList() }
+@Stable
+class NotificationLiveFeedState {
+    var activeNotifications by mutableStateOf<List<ActiveNotificationItem>>(emptyList())
+        internal set
+    var visibleNotifications by mutableStateOf<List<ActiveNotificationItem>>(emptyList())
+        internal set
+    var hiddenOngoingCount by mutableIntStateOf(0)
+        internal set
+    var notifiedAppKeys by mutableStateOf<List<String>>(emptyList())
+        internal set
+    var snoozedCount by mutableIntStateOf(0)
+        internal set
+
+    internal fun update(
+        active: List<ActiveNotificationItem>,
+        visible: List<ActiveNotificationItem>,
+        hiddenOngoing: Int,
+        notifiedKeys: List<String>,
+        snoozed: Int
+    ) {
+        if (activeNotifications != active) activeNotifications = active
+        if (visibleNotifications != visible) visibleNotifications = visible
+        if (hiddenOngoingCount != hiddenOngoing) hiddenOngoingCount = hiddenOngoing
+        if (notifiedAppKeys != notifiedKeys) notifiedAppKeys = notifiedKeys
+        if (snoozedCount != snoozed) snoozedCount = snoozed
+    }
+}
+
+val LocalNotificationLiveFeed = staticCompositionLocalOf { NotificationLiveFeedState() }
 
 fun computeNotifiedAppKeys(
     notifications: List<ActiveNotificationItem>,

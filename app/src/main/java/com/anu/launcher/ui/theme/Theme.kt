@@ -426,7 +426,7 @@ fun MinimalLauncherTheme(
         context = context,
         themeRefreshTick = themeRefreshTick,
         resumeTick = resumeTick,
-        needQuantizedSwatches = solidWindowBackground || themeAccent == ThemeAccentOption.WALLPAPER
+        needQuantizedSwatches = (solidWindowBackground && transparentSurfaces) || themeAccent == ThemeAccentOption.WALLPAPER
     )
     val wallpaperTick = wallpaperColorState.wallpaperTick
     val extractedSwatches = wallpaperColorState.extractedSwatches

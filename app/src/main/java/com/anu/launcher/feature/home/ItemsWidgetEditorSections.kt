@@ -8,7 +8,7 @@ import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.core.ui.launcherCheckboxColors
 import com.anu.launcher.core.ui.launcherOutlinedTextFieldColors
 import com.anu.launcher.feature.folder.FolderPreviewIcon
-import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 
 import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NewlyInstalledConfig
@@ -454,7 +454,7 @@ internal fun ItemsWidgetEditorDraft.CustomSortOrderSection(
             appIconByPackage = appIconByPackage,
             shortcutIcons = shortcutIcons,
             cachedContactPhotos = cachedContactPhotos,
-            notifiedAppKeys = notifiedAppKeys
+            notifiedAppKeysProvider = { notifiedAppKeys }
         )
     }
     val customPreviewItems = remember(
@@ -964,7 +964,8 @@ internal fun ItemsWidgetTokenSmallIcon(
         token.startsWith("folder:") -> {
             val fid = token.removePrefix("folder:")
             val fKeys = if (fid == SmartFolders.OTHER_APPS_ID) SmartFolders.personalAndCloneAppKeys(appsByKey) else appsByKey.keys
-            launcherState.resolveFolder(fid, fKeys, notifiedAppKeys = LocalNotifiedAppKeys.current)?.let { f ->
+            val fNotified = if (fid == SmartFolders.NOTIFICATIONS_ID) LocalNotificationLiveFeed.current.notifiedAppKeys else emptyList()
+            launcherState.resolveFolder(fid, fKeys, notifiedAppKeys = fNotified)?.let { f ->
                 FolderPreviewIcon(
                     folder = f,
                     appsByKey = appsByKey,

@@ -33,7 +33,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.core.ui.AppIconImage
-import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.feature.folder.FolderPreviewIcon
@@ -112,7 +112,6 @@ internal fun HomePlacedItem(
     val tileLabelGap = metrics.tileLabelGap
     val iconShape = state.settings.iconShape
     val palette = LocalLauncherPalette.current
-    val notifiedAppKeys = LocalNotifiedAppKeys.current
 
     key(item.id) {
         val transitions = LocalLauncherTransitions.current
@@ -236,8 +235,6 @@ internal fun HomePlacedItem(
                     BuiltInHomeWidgetCard(
                         item = item,
                         pageIndex = pageIndex,
-                        notifications = data.notifications,
-                        hiddenOngoingCount = data.hiddenOngoingCount,
                         hasNotificationAccess = data.hasNotificationAccess,
                         showWeather = state.settings.showWeatherWidget,
                         weatherState = data.weatherState,
@@ -353,10 +350,15 @@ internal fun HomePlacedItem(
                 } else {
                     state
                 }
+                val folderNotifiedKeys = if (item.folderId == SmartFolders.NOTIFICATIONS_ID) {
+                    LocalNotificationLiveFeed.current.notifiedAppKeys
+                } else {
+                    emptyList()
+                }
                 val folder = folderState.resolveFolder(
                     folderId = item.folderId,
                     availableAppKeys = effectiveKeys,
-                    notifiedAppKeys = notifiedAppKeys
+                    notifiedAppKeys = folderNotifiedKeys
                 )
                 if (folder != null) {
                     val isHighlighted = itemDrag.isMergeHighlighted

@@ -48,6 +48,7 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.feature.home.DragFloatingPreview
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import kotlin.math.roundToInt
@@ -68,7 +69,6 @@ internal fun BoxScope.LauncherDragChromeOverlay(
     currentPageIndex: Int,
     hoverTarget: HoverTarget?,
     appsByKey: Map<String, AppInfo>,
-    notifiedAppKeys: List<String>,
     resumeTick: Int
 ) {
     val palette = LocalLauncherPalette.current
@@ -161,7 +161,8 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                             activeColor = palette.dangerContainer,
                             modifier = Modifier.weight(1f)
                         )
-                        if (drag.payload is DragPayload.HomeApp) {
+                        val draggedHomeApp = (drag.payload as? DragPayload.HomeApp)?.let { appsByKey[it.appKey] }
+                        if (draggedHomeApp != null && !draggedHomeApp.isSystemApp) {
                             TopDropZonePill(
                                 iconRes = R.drawable.ic_delete,
                                 label = "Uninstall",
@@ -252,6 +253,11 @@ internal fun BoxScope.LauncherDragChromeOverlay(
     }
 
     if (drag.hasEnteredDragMode) {
+        val notifiedAppKeys = if (drag.payload.draggedFolderIdOrNull == SmartFolders.NOTIFICATIONS_ID) {
+            LocalNotificationLiveFeed.current.notifiedAppKeys
+        } else {
+            emptyList()
+        }
         val foldersWithSmart = remember(launcherState.folders, launcherState.usageStats, appsByKey, notifiedAppKeys, resumeTick) {
             buildMap {
                 putAll(launcherState.folders)

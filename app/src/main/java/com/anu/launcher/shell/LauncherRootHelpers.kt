@@ -42,7 +42,10 @@ import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine
+import androidx.compose.runtime.SideEffect
 import com.anu.launcher.core.ui.NotificationBadgeInfo
+import com.anu.launcher.core.ui.NotificationBadgeStore
+import com.anu.launcher.feature.notifications.NotificationLiveFeedState
 import com.anu.launcher.feature.notifications.NotificationWidgetBehavior
 import com.anu.launcher.data.NotificationSnoozeStore
 import com.anu.launcher.feature.notifications.computeNotifiedAppKeys
@@ -152,7 +155,7 @@ internal fun rememberBuiltinWidgetBridge(
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
-    notifiedAppKeys: List<String>,
+    notifiedAppKeysProvider: () -> List<String>,
     onLaunchApp: (AppInfo) -> Unit,
     onExecutePinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
@@ -168,6 +171,7 @@ internal fun rememberBuiltinWidgetBridge(
     val latestResolveDragThresholdPx by rememberUpdatedState(resolveDragThresholdPx)
     val latestOnEndDragAction by rememberUpdatedState(onEndDragAction)
     val latestAppsByKey by rememberUpdatedState(appsByKey)
+    val latestNotifiedAppKeysProvider by rememberUpdatedState(notifiedAppKeysProvider)
     return remember(
         widgetBridgeSlice,
         nonUsageState,
@@ -175,8 +179,7 @@ internal fun rememberBuiltinWidgetBridge(
         appsByKey,
         appIconByPackage,
         ui.shortcutIcons,
-        ui.cachedContactPhotos,
-        notifiedAppKeys
+        ui.cachedContactPhotos
     ) {
         BuiltinWidgetBridge(
             launcherState = nonUsageState,
@@ -186,7 +189,7 @@ internal fun rememberBuiltinWidgetBridge(
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
-            notifiedAppKeys = notifiedAppKeys,
+            notifiedAppKeysProvider = { latestNotifiedAppKeysProvider() },
             homeScreenPlacedItems = widgetBridgeSlice.homeScreenPlacedItems,
             onLaunchApp = { app -> latestOnLaunchApp(app) },
             onLaunchShortcut = { sc -> latestOnExecutePinnedShortcut(sc) },
@@ -617,27 +620,71 @@ internal fun rememberLauncherActionHandlers(
     }
 }
 
-@Stable
-internal class LauncherNotificationUiState(
-    val activeNotifications: List<ActiveNotificationItem>,
-    val visibleNotifications: List<ActiveNotificationItem>,
-    val hiddenOngoingCount: Int,
-    val notifiedAppKeys: List<String>,
-    val notificationWidgetBehavior: NotificationWidgetBehavior,
-    val notificationBadgesByPackage: Map<String, NotificationBadgeInfo>
-)
-
 @Composable
-internal fun rememberLauncherNotificationUiState(
+internal fun rememberNotificationWidgetBehavior(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
-    isActivityStarted: Boolean,
-    resumeTick: Int,
-    systemTimeChangeTick: Int = 0,
     homeSwipeUpCallback: (() -> Unit)?,
     homeSwipeDownCallback: (() -> Unit)?,
     callbacks: LauncherActivityCallbacks
-): LauncherNotificationUiState {
+): NotificationWidgetBehavior {
+    val context = LocalContext.current
+    val notifSlice = stateHolder.notificationUiSlice
+    val latestHomeSwipeUp by rememberUpdatedState(homeSwipeUpCallback)
+    val latestHomeSwipeDown by rememberUpdatedState(homeSwipeDownCallback)
+    val hasHomeSwipeUp = homeSwipeUpCallback != null
+    val hasHomeSwipeDown = homeSwipeDownCallback != null
+
+    return remember(
+        notifSlice.widgetBehaviorDefaults,
+        hasHomeSwipeUp,
+        hasHomeSwipeDown,
+        ui,
+        callbacks
+    ) {
+        notifSlice.widgetBehaviorDefaults.copy(
+            onSnoozeNotification = { key, mins ->
+                snoozeNotificationWithRecord(
+                    context = context,
+                    key = key,
+                    minutes = mins,
+                    targetNotification = NotificationHub.notifications.value.firstOrNull { it.key == key },
+                    onShowToast = callbacks.onShowToast
+                )
+            },
+            onSwipeUpHome = if (hasHomeSwipeUp) ({ latestHomeSwipeUp?.invoke() }) else null,
+            onSwipeDownHome = if (hasHomeSwipeDown) ({ latestHomeSwipeDown?.invoke() }) else null,
+            snoozedCount = 0,
+            onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
+                ui.layout.widgetScrollControllers[cardId] = isScrolled to scrollToTop
+            },
+            onUnregisterScrollController = { cardId ->
+                ui.layout.widgetScrollControllers.remove(cardId)
+            },
+            onRegisterBackHandler = { cardId, canHandle, onBack ->
+                ui.layout.embeddedDrawerBackHandlers[cardId] = canHandle to onBack
+            },
+            onUnregisterBackHandler = { cardId ->
+                ui.layout.embeddedDrawerBackHandlers.remove(cardId)
+            }
+        )
+    }
+}
+
+/**
+ * Isolated notification feed observer whose RecomposeScope absorbs all incoming notification,
+ * snooze, and app-lock flow updates and pushes fine-grained state into [feed] and [badgeStore]
+ * so [LauncherRoot], [HomeScreen], and unrelated widgets do not recompose when notifications arrive.
+ */
+@Composable
+internal fun LauncherNotificationFeedSync(
+    feed: NotificationLiveFeedState,
+    badgeStore: NotificationBadgeStore,
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    isActivityStarted: Boolean,
+    systemTimeChangeTick: Int = 0
+) {
     val context = LocalContext.current
     val appCtx = remember(context) { context.applicationContext }
     val notifSlice = stateHolder.notificationUiSlice
@@ -763,45 +810,6 @@ internal fun rememberLauncherNotificationUiState(
         computeNotifiedAppKeys(visibleNotifications, ui.allApps)
     }
 
-    val latestHomeSwipeUp by rememberUpdatedState(homeSwipeUpCallback)
-    val latestHomeSwipeDown by rememberUpdatedState(homeSwipeDownCallback)
-    val hasHomeSwipeUp = homeSwipeUpCallback != null
-    val hasHomeSwipeDown = homeSwipeDownCallback != null
-
-    val notificationWidgetBehavior = remember(
-        notifSlice.widgetBehaviorDefaults,
-        hasHomeSwipeUp,
-        hasHomeSwipeDown,
-        snoozedEntries.size
-    ) {
-        notifSlice.widgetBehaviorDefaults.copy(
-            onSnoozeNotification = { key, mins ->
-                snoozeNotificationWithRecord(
-                    context = context,
-                    key = key,
-                    minutes = mins,
-                    targetNotification = NotificationHub.notifications.value.firstOrNull { it.key == key },
-                    onShowToast = callbacks.onShowToast
-                )
-            },
-            onSwipeUpHome = if (hasHomeSwipeUp) ({ latestHomeSwipeUp?.invoke() }) else null,
-            onSwipeDownHome = if (hasHomeSwipeDown) ({ latestHomeSwipeDown?.invoke() }) else null,
-            snoozedCount = snoozedEntries.size,
-            onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
-                ui.layout.widgetScrollControllers[cardId] = isScrolled to scrollToTop
-            },
-            onUnregisterScrollController = { cardId ->
-                ui.layout.widgetScrollControllers.remove(cardId)
-            },
-            onRegisterBackHandler = { cardId, canHandle, onBack ->
-                ui.layout.embeddedDrawerBackHandlers[cardId] = canHandle to onBack
-            },
-            onUnregisterBackHandler = { cardId ->
-                ui.layout.embeddedDrawerBackHandlers.remove(cardId)
-            }
-        )
-    }
-
     LaunchedEffect(visibleNotifications) {
         NotificationUiRuntimeStore.pruneSeenNotifications(visibleNotifications)
     }
@@ -830,22 +838,15 @@ internal fun rememberLauncherNotificationUiState(
         }
     }
 
-    return remember(
-        activeNotifications,
-        visibleNotifications,
-        hiddenOngoingCount,
-        notifiedAppKeys,
-        notificationWidgetBehavior,
-        notificationBadgesByPackage
-    ) {
-        LauncherNotificationUiState(
-            activeNotifications = activeNotifications,
-            visibleNotifications = visibleNotifications,
-            hiddenOngoingCount = hiddenOngoingCount,
-            notifiedAppKeys = notifiedAppKeys,
-            notificationWidgetBehavior = notificationWidgetBehavior,
-            notificationBadgesByPackage = notificationBadgesByPackage
+    SideEffect {
+        feed.update(
+            active = activeNotifications,
+            visible = visibleNotifications,
+            hiddenOngoing = hiddenOngoingCount,
+            notifiedKeys = notifiedAppKeys,
+            snoozed = snoozedEntries.size
         )
+        badgeStore.updateBadges(notificationBadgesByPackage)
     }
 }
 

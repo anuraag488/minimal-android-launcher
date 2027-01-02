@@ -2,9 +2,10 @@ package com.anu.launcher.feature.folder
 import com.anu.launcher.core.ui.AppIconImage
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.core.ui.IconTileCornerBadges
-import com.anu.launcher.core.ui.LocalNotificationBadgesByPackage
+import com.anu.launcher.core.ui.LocalNotificationBadgeStore
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.core.ui.aggregateFolderNotificationBadge
+import com.anu.launcher.core.ui.collectFolderNotificationBadgeKeys
 import com.anu.launcher.core.ui.iconComposeShape
 import androidx.compose.ui.graphics.RectangleShape
 
@@ -99,17 +100,21 @@ fun AppLibraryFolderCard(
     }
     val sortContext = LocalFolderPreviewConfig.current.sortContext
     val iconSizePercent = LocalFolderPreviewConfig.current.iconSizePercent
-    val notificationBadges = if (showNotificationBadge) LocalNotificationBadgesByPackage.current else emptyMap()
-    val folderBadgeInfo = remember(
+    val badgeStore = if (showNotificationBadge) LocalNotificationBadgeStore.current else null
+    val folderBadgeKeys = remember(
         showNotificationBadge,
-        notificationBadges,
         folder.id,
         folder.appKeys,
         folder.childFolderIds,
         allFolders
     ) {
-        if (!showNotificationBadge) null
-        else aggregateFolderNotificationBadge(folder, allFolders, notificationBadges)
+        if (!showNotificationBadge) emptyList()
+        else collectFolderNotificationBadgeKeys(folder, allFolders)
+    }
+    val folderBadgeInfo = if (badgeStore != null && folderBadgeKeys.isNotEmpty()) {
+        aggregateFolderNotificationBadge(folderBadgeKeys, badgeStore)
+    } else {
+        null
     }
 
     val slotFetchLimit = if (fillContainer) 36 else 7

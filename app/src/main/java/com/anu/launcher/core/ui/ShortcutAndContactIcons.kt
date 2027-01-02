@@ -364,7 +364,7 @@ private fun AllNotificationsShortcutIcon(
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
     val plateBg = builtinIconPlateBackground(palette)
-    val allBadges = LocalNotificationBadgesByPackage.current
+    val allBadges = LocalNotificationBadgeStore.current.badgesByPackage
     val allCountBadge = remember(allBadges) { aggregateAllNotificationsBadge(allBadges) }
 
     Box(modifier = modifier.size(size)) {

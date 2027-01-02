@@ -64,8 +64,10 @@ import com.anu.launcher.feature.home.WidgetRefreshState
 import com.anu.launcher.feature.home.LocalWidgetRefreshState
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
 import com.anu.launcher.feature.home.LocalBuiltinWidgetBridge
-import com.anu.launcher.core.ui.LocalNotificationBadgesByPackage
-import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
+import com.anu.launcher.core.ui.LocalNotificationBadgeStore
+import com.anu.launcher.core.ui.NotificationBadgeStore
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
+import com.anu.launcher.feature.notifications.NotificationLiveFeedState
 import com.anu.launcher.feature.weather.LocalWeatherDisplayOptions
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import com.anu.launcher.feature.weather.WeatherDisplayOptions
@@ -189,22 +191,23 @@ internal fun LauncherRoot(
     val homeSwipeUpCallback = actionHandlers.homeSwipeUpCallback
     val homeSwipeDownCallback = actionHandlers.homeSwipeDownCallback
 
-    val notifUi = rememberLauncherNotificationUiState(
+    val notificationFeed = remember { NotificationLiveFeedState() }
+    val notificationBadgeStore = remember { NotificationBadgeStore() }
+    LauncherNotificationFeedSync(
+        feed = notificationFeed,
+        badgeStore = notificationBadgeStore,
         ui = ui,
         stateHolder = stateHolder,
         isActivityStarted = isActivityStarted,
-        resumeTick = resumeTick,
-        systemTimeChangeTick = systemTimeChangeTick,
+        systemTimeChangeTick = systemTimeChangeTick
+    )
+    val notificationWidgetBehavior = rememberNotificationWidgetBehavior(
+        ui = ui,
+        stateHolder = stateHolder,
         homeSwipeUpCallback = homeSwipeUpCallback,
         homeSwipeDownCallback = homeSwipeDownCallback,
         callbacks = callbacks
     )
-    val activeNotifications = notifUi.activeNotifications
-    val visibleNotifications = notifUi.visibleNotifications
-    val hiddenOngoingCount = notifUi.hiddenOngoingCount
-    val notifiedAppKeys = notifUi.notifiedAppKeys
-    val notificationWidgetBehavior = notifUi.notificationWidgetBehavior
-    val notificationBadgesByPackage = notifUi.notificationBadgesByPackage
 
     val isNotifServiceConnected by NotificationHub.isConnected.collectAsStateWithLifecycle()
     val hasNotificationAccess = remember(resumeTick, isNotifServiceConnected) {
@@ -393,11 +396,10 @@ internal fun LauncherRoot(
         )
     }
 
-    val latestVisibleNotifications by rememberUpdatedState(visibleNotifications)
-    val launchOrPreviewApp: (AppInfo) -> Unit = remember(ui, stateHolder, callbacks) {
+    val launchOrPreviewApp: (AppInfo) -> Unit = remember(ui, stateHolder, callbacks, notificationFeed) {
         { app ->
             val liveState = stateHolder.state
-            val appNotifs = latestVisibleNotifications.filter { it.notificationBadgeKey == app.notificationBadgeKey }
+            val appNotifs = notificationFeed.visibleNotifications.filter { it.notificationBadgeKey == app.notificationBadgeKey }
             if (liveState.settings.openNotificationDialogOnAppTap && appNotifs.isNotEmpty()) {
                 stateHolder.runWithAppUnlock(
                     app = app,
@@ -449,7 +451,7 @@ internal fun LauncherRoot(
         stateHolder = stateHolder,
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
-        notifiedAppKeys = notifiedAppKeys,
+        notifiedAppKeysProvider = { notificationFeed.notifiedAppKeys },
         onLaunchApp = launchOrPreviewApp,
         onExecutePinnedShortcut = executePinnedShortcut,
         onOpenContact = handleContactTap,
@@ -513,8 +515,8 @@ internal fun LauncherRoot(
         },
         LocalNotificationWidgetBehavior provides notificationWidgetBehavior,
         LocalBuiltinWidgetBridge provides builtinWidgetBridge,
-        LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
-        LocalNotifiedAppKeys provides notifiedAppKeys,
+        LocalNotificationBadgeStore provides notificationBadgeStore,
+        LocalNotificationLiveFeed provides notificationFeed,
         LocalIconLabelStyle provides remember(
             rootChrome.iconLabelSizeSp,
             rootChrome.showIconLabelBackground
@@ -765,8 +767,6 @@ internal fun LauncherRoot(
                 cachedContactPhotos = ui.cachedContactPhotos,
                 appWidgetHost = appWidgetHost,
                 appWidgetManager = appWidgetManager,
-                notifications = visibleNotifications,
-                hiddenOngoingCount = hiddenOngoingCount,
                 hasNotificationAccess = hasNotificationAccess,
                 weatherState = ui.weatherState,
                 hasCalendarPermission = hasCalendarPermission,
@@ -856,7 +856,6 @@ internal fun LauncherRoot(
                 currentPageIndex = currentPageIndex,
                 hoverTarget = hoverTarget,
                 appsByKey = appsByKey,
-                notifiedAppKeys = notifiedAppKeys,
                 resumeTick = resumeTick
             )
         }
@@ -1032,7 +1031,6 @@ internal fun LauncherRoot(
             appIconByPackage = appIconByPackage,
             resolveDragThresholdPx = resolveDragThresholdPx,
             currentPageIndex = currentPageIndex,
-            notifiedAppKeys = notifiedAppKeys,
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             resumeTick = resumeTick,
@@ -1069,8 +1067,6 @@ internal fun LauncherRoot(
         hasLocationPermission = hasLocationPermission,
         hasContactsPermission = hasContactsPermission,
         hasCallPhonePermission = hasCallPhonePermission,
-        allActiveNotifications = activeNotifications,
-        visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )
     }

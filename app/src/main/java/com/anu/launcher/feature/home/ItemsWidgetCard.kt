@@ -107,7 +107,7 @@ class BuiltinWidgetBridge(
     val appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
     val shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     val cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
-    val notifiedAppKeys: List<String> = emptyList(),
+    val notifiedAppKeysProvider: () -> List<String> = { emptyList() },
     val homeScreenPlacedItems: HomeScreenPlacedItems = HomeScreenPlacedItems(),
     val onLaunchApp: (AppInfo) -> Unit = {},
     val onLaunchShortcut: (PinnedShortcut) -> Unit = {},
@@ -124,6 +124,9 @@ class BuiltinWidgetBridge(
     val onStartDrag: ((DragPayload, Offset) -> Unit)? = null,
     val onEndDrag: ((wasShortLongPress: Boolean) -> Unit)? = null
 ) {
+    val notifiedAppKeys: List<String>
+        get() = notifiedAppKeysProvider()
+
     fun longPressTile(
         tile: ItemsWidgetTile,
         anchorRect: Rect?,
@@ -138,7 +141,7 @@ class BuiltinWidgetBridge(
         appIconByPackage = appIconByPackage,
         shortcutIcons = shortcutIcons,
         cachedContactPhotos = cachedContactPhotos,
-        notifiedAppKeys = notifiedAppKeys,
+        notifiedAppKeysProvider = notifiedAppKeysProvider,
         homeScreenPlacedItems = homeScreenPlacedItems,
         onLaunchApp = onLaunchApp,
         onLaunchShortcut = onLaunchShortcut,

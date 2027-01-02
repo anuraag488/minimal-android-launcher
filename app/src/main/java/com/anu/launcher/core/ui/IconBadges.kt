@@ -17,8 +17,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +61,35 @@ data class IconBadgeAppearance(
     val showShortcutOwnerBadge: Boolean = true
 )
 
-val LocalNotificationBadgesByPackage = compositionLocalOf<Map<String, NotificationBadgeInfo>> { emptyMap() }
+@Stable
+class NotificationBadgeStore {
+    @Volatile
+    private var latestBadgesSnapshot: Map<String, NotificationBadgeInfo> = emptyMap()
+
+    var badgesByPackage by mutableStateOf<Map<String, NotificationBadgeInfo>>(emptyMap())
+        private set
+
+    private val perKeyStates = ConcurrentHashMap<String, MutableState<NotificationBadgeInfo?>>()
+
+    fun badgeFor(notificationBadgeKey: String): NotificationBadgeInfo? =
+        perKeyStates.getOrPut(notificationBadgeKey) {
+            mutableStateOf(latestBadgesSnapshot[notificationBadgeKey])
+        }.value
+
+    fun updateBadges(next: Map<String, NotificationBadgeInfo>) {
+        if (next == latestBadgesSnapshot) return
+        latestBadgesSnapshot = next
+        badgesByPackage = next
+        perKeyStates.forEach { (key, state) ->
+            val updated = next[key]
+            if (state.value != updated) {
+                state.value = updated
+            }
+        }
+    }
+}
+
+val LocalNotificationBadgeStore = staticCompositionLocalOf { NotificationBadgeStore() }
 @Immutable
 data class IconLabelStyle(
     val sizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
@@ -317,13 +352,11 @@ internal fun aggregateAllNotificationsBadge(
     return if (totalCount > 0) NotificationBadgeInfo(totalCount, anyUnseen) else null
 }
 
-internal fun aggregateFolderNotificationBadge(
+internal fun collectFolderNotificationBadgeKeys(
     folder: LauncherFolder,
-    allFolders: Map<String, LauncherFolder>,
-    badgesByPackage: Map<String, NotificationBadgeInfo>
-): NotificationBadgeInfo? {
-    if (badgesByPackage.isEmpty()) return null
-    val packages = HashSet<String>()
+    allFolders: Map<String, LauncherFolder>
+): List<String> {
+    val packages = LinkedHashSet<String>()
     val visited = HashSet<String>()
     val queue = ArrayDeque<LauncherFolder>()
     queue.add(folder)
@@ -344,10 +377,18 @@ internal fun aggregateFolderNotificationBadge(
             }
         }
     }
+    return if (packages.isEmpty()) emptyList() else packages.toList()
+}
+
+internal fun aggregateFolderNotificationBadge(
+    badgeKeys: List<String>,
+    badgeStore: NotificationBadgeStore
+): NotificationBadgeInfo? {
+    if (badgeKeys.isEmpty()) return null
     var totalCount = 0
     var anyUnseen = false
-    packages.forEach { pkg ->
-        val info = badgesByPackage[pkg]
+    badgeKeys.forEach { pkg ->
+        val info = badgeStore.badgeFor(pkg)
         if (info != null && info.count > 0) {
             totalCount += info.count
             if (info.hasUnseen) anyUnseen = true

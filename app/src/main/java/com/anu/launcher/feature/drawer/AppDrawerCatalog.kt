@@ -27,7 +27,7 @@ import com.anu.launcher.model.FrequentEntry
 import com.anu.launcher.model.NewlyInstalledConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 
 @Immutable
 data class AppDrawerOverlayData(
@@ -168,7 +168,7 @@ internal fun rememberAppDrawerCatalog(
     refreshKey: Int,
     columns: Int
 ): AppDrawerCatalogData {
-    val notifiedAppKeys = LocalNotifiedAppKeys.current
+    val notifiedAppKeys = LocalNotificationLiveFeed.current.notifiedAppKeys
     val manuallyHiddenAppKeys = remember(state.hiddenDrawerItemKeys) {
         state.hiddenDrawerItemKeys.mapNotNullTo(HashSet()) { DrawerHiddenItemKeys.appKeyFrom(it) }
     }

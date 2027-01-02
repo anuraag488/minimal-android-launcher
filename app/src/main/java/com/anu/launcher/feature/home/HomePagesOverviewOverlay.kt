@@ -5,7 +5,7 @@ import com.anu.launcher.core.ui.ConfirmableDangerIconButton
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.feature.folder.FolderPreviewIcon
-import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -386,7 +386,11 @@ private fun PageOverviewCard(
                                 }
                             }
                             is HomeItem.FolderRef -> {
-                                val notifiedAppKeys = LocalNotifiedAppKeys.current
+                                val notifiedAppKeys = if (item.folderId == SmartFolders.NOTIFICATIONS_ID) {
+                                    LocalNotificationLiveFeed.current.notifiedAppKeys
+                                } else {
+                                    emptyList()
+                                }
                                 val folder = state.resolveFolder(
                                     folderId = item.folderId,
                                     availableAppKeys = if (item.folderId == SmartFolders.OTHER_APPS_ID) {

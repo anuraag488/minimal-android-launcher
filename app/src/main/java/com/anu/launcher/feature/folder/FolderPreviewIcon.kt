@@ -1,7 +1,8 @@
 package com.anu.launcher.feature.folder
 import com.anu.launcher.core.ui.IconTileCornerBadges
-import com.anu.launcher.core.ui.LocalNotificationBadgesByPackage
+import com.anu.launcher.core.ui.LocalNotificationBadgeStore
 import com.anu.launcher.core.ui.aggregateFolderNotificationBadge
+import com.anu.launcher.core.ui.collectFolderNotificationBadgeKeys
 import com.anu.launcher.core.ui.builtinIconPlateBackground
 import com.anu.launcher.core.ui.iconComposeShape
 import com.anu.launcher.core.ui.launcherActionIconRes
@@ -227,17 +228,21 @@ fun FolderPreviewIcon(
     previewStyle: FolderPreviewStyle = LocalFolderPreviewConfig.current.previewStyle,
     modifier: Modifier = Modifier
 ) {
-    val notificationBadges = if (showNotificationBadge) LocalNotificationBadgesByPackage.current else emptyMap()
-    val folderBadgeInfo = remember(
+    val badgeStore = if (showNotificationBadge) LocalNotificationBadgeStore.current else null
+    val folderBadgeKeys = remember(
         showNotificationBadge,
-        notificationBadges,
         folder.id,
         folder.appKeys,
         folder.childFolderIds,
         allFolders
     ) {
-        if (!showNotificationBadge) null
-        else aggregateFolderNotificationBadge(folder, allFolders, notificationBadges)
+        if (!showNotificationBadge) emptyList()
+        else collectFolderNotificationBadgeKeys(folder, allFolders)
+    }
+    val folderBadgeInfo = if (badgeStore != null && folderBadgeKeys.isNotEmpty()) {
+        aggregateFolderNotificationBadge(folderBadgeKeys, badgeStore)
+    } else {
+        null
     }
     val previewLimit = when (previewStyle) {
         FolderPreviewStyle.GRID_3X3 -> 9

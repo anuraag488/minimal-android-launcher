@@ -62,7 +62,7 @@ fun AppIconImage(
 ) {
     val fallbackShape = remember(iconShape) { iconComposeShape(iconShape) }
     val badgeInfo = if (showNotificationBadge) {
-        LocalNotificationBadgesByPackage.current[app.notificationBadgeKey]
+        LocalNotificationBadgeStore.current.badgeFor(app.notificationBadgeKey)
     } else {
         null
     }

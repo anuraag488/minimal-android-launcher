@@ -78,7 +78,7 @@ fun AppLongPressMenuOverlay(
     onAddToFolder: (String) -> Unit,
     onAppInfo: () -> Unit,
     onOpenInStore: (() -> Unit)? = null,
-    onUninstall: () -> Unit,
+    onUninstall: (() -> Unit)? = null,
     isPinnedInDrawer: Boolean = false,
     onTogglePinInDrawer: (() -> Unit)? = null,
     onReorderPinnedItems: (() -> Unit)? = null,
@@ -438,7 +438,7 @@ private fun AppLongPressMainActionsSection(
     onShowWidgets: () -> Unit,
     onAppInfo: () -> Unit,
     onOpenInStore: (() -> Unit)? = null,
-    onUninstall: () -> Unit,
+    onUninstall: (() -> Unit)? = null,
     onTogglePinInDrawer: (() -> Unit)?,
     onReorderPinnedItems: (() -> Unit)?,
     onToggleHideInDrawer: (() -> Unit)?,
@@ -532,19 +532,21 @@ private fun AppLongPressMainActionsSection(
                 )
             )
         }
-        add(
-            QuickIconActionSpec(
-                iconRes = R.drawable.ic_delete,
-                label = "Uninstall",
-                tint = palette.danger,
-                requireDoubleConfirm = true,
-                confirmLabel = "Tap again",
-                onClick = {
-                    onUninstall()
-                    onDismiss()
-                }
+        if (!app.isSystemApp && onUninstall != null) {
+            add(
+                QuickIconActionSpec(
+                    iconRes = R.drawable.ic_delete,
+                    label = "Uninstall",
+                    tint = palette.danger,
+                    requireDoubleConfirm = true,
+                    confirmLabel = "Tap again",
+                    onClick = {
+                        onUninstall()
+                        onDismiss()
+                    }
+                )
             )
-        )
+        }
     }
     val actionRows = if (quickActions.size <= 4) {
         listOf(quickActions)

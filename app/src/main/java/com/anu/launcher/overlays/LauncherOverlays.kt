@@ -23,6 +23,7 @@ import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WidgetDestination
+import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.core.ui.AppLongPressMenuOverlay
 import com.anu.launcher.core.ui.ContactOptionsOverlay
@@ -143,7 +144,6 @@ internal fun LauncherInWindowOverlays(
             appIconByPackage = appIconByPackage,
             resolveDragThresholdPx = resolveDragThresholdPx,
             currentPageIndex = currentPageIndex,
-            notifiedAppKeys = notifiedAppKeys,
             hasNotificationAccess = hasNotificationAccess,
             resumeTick = resumeTick,
             callbacks = callbacks,
@@ -185,7 +185,6 @@ internal fun LauncherInWindowOverlays(
                 stateHolder = stateHolder,
                 appsByKey = appsByKey,
                 currentPageIndex = currentPageIndex,
-                notifiedAppKeys = notifiedAppKeys,
                 callbacks = callbacks
             )
             is ContextMenuTarget.Shortcut -> LauncherShortcutMenuOverlay(
@@ -353,7 +352,7 @@ private fun LauncherAppMenuOverlay(
         currentPageIndex = currentPageIndex,
         onAppInfo = { dispatch(LauncherCommand.OpenAppInfo(target.app)) },
         onOpenInStore = { dispatch(LauncherCommand.OpenInStore(target.app)) },
-        onUninstall = { dispatch(LauncherCommand.UninstallApp(target.app)) },
+        onUninstall = if (target.app.isSystemApp) null else ({ dispatch(LauncherCommand.UninstallApp(target.app)) }),
         isPinnedInDrawer = launcherState.isAppPinnedInDrawer(target.app.key),
         onTogglePinInDrawer = { toggleFavouriteWithToast(target.app.label, callbacks) { stateHolder.togglePinAppInDrawer(target.app.key) } },
         onReorderPinnedItems = reorderPinnedDrawerAction(launcherState, ui),
@@ -392,10 +391,14 @@ private fun LauncherFolderMenuOverlay(
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
     currentPageIndex: Int,
-    notifiedAppKeys: List<String>,
     callbacks: LauncherActivityCallbacks
 ) {
     val launcherState = stateHolder.stateWithUsage
+    val notifiedAppKeys = if (SmartFolders.isNotificationsFolder(target.folderId)) {
+        LocalNotificationLiveFeed.current.notifiedAppKeys
+    } else {
+        emptyList()
+    }
     val isLongPressHeld = remember(ui) {
         androidx.compose.runtime.derivedStateOf {
             ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true

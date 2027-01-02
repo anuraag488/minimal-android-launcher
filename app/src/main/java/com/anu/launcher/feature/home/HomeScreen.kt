@@ -1,6 +1,7 @@
 package com.anu.launcher.feature.home
 
 import com.anu.launcher.ui.theme.WallpaperBlurScrollContext
+import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.LocalWallpaperBlurScrollContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.background
@@ -466,7 +467,13 @@ fun HomeScreen(
                     val pageScope = rememberCoroutineScope()
                     val viewportHolder = remember(page.id) { HomeViewportBoundsHolder() }
                     val pageView = LocalView.current
+                    val wallpaperBlurRenderState = LocalWallpaperBlurRenderState.current
                     val windowOriginLoc = remember(page.id) { IntArray(2) }
+                    LaunchedEffect(page.id, wallpaperBlurRenderState.isEnabled) {
+                        if (wallpaperBlurRenderState.isEnabled) {
+                            pageView.getLocationOnScreen(windowOriginLoc)
+                        }
+                    }
                     val pageBlurScrollContext = remember(page.id, pageScrollState, pagerState, page.verticalScrollEnabled) {
                         WallpaperBlurScrollContext(
                             windowOrigin = { Offset(windowOriginLoc[0].toFloat(), windowOriginLoc[1].toFloat()) },
@@ -547,7 +554,9 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .clipToBounds()
                             .onGloballyPositioned { coords ->
-                                pageView.getLocationOnScreen(windowOriginLoc)
+                                if (wallpaperBlurRenderState.isEnabled) {
+                                    pageView.getLocationOnScreen(windowOriginLoc)
+                                }
                                 val bounds = coords.boundsInRoot()
                                 viewportHolder.rect = bounds
                                 if (!latestIsDropTargetActive) {
@@ -924,7 +933,13 @@ fun HomeScreen(
             // Pinned-on-all-pages widgets stay fixed across horizontal page swipes & vertical scrolls
             if (allPagesPinnedEntries.isNotEmpty()) {
                 val overlayView = LocalView.current
+                val overlayBlurRenderState = LocalWallpaperBlurRenderState.current
                 val overlayOriginLoc = remember { IntArray(2) }
+                LaunchedEffect(overlayBlurRenderState.isEnabled) {
+                    if (overlayBlurRenderState.isEnabled) {
+                        overlayView.getLocationOnScreen(overlayOriginLoc)
+                    }
+                }
                 val allPagesBlurCtx = remember(pagerState) {
                     WallpaperBlurScrollContext(
                         windowOrigin = { Offset(overlayOriginLoc[0].toFloat(), overlayOriginLoc[1].toFloat()) },
@@ -943,7 +958,9 @@ fun HomeScreen(
                             bottom = if (showIndicatorRow || activePageRemovePadding) 0.dp else homeVerticalMargin
                         )
                         .onGloballyPositioned {
-                            overlayView.getLocationOnScreen(overlayOriginLoc)
+                            if (overlayBlurRenderState.isEnabled) {
+                                overlayView.getLocationOnScreen(overlayOriginLoc)
+                            }
                         }
                 ) {
                     val cellWidthDp = (maxWidth * FreeformConfig.DEFAULT_ICON_W_FRAC).coerceAtLeast(48.dp)
