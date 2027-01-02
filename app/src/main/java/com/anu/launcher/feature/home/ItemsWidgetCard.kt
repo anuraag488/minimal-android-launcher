@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -489,22 +490,30 @@ internal fun ItemsWidgetCard(
                 val appLibGap = if (appLibCols >= 3) 8.dp else 10.dp
                 val appLibRows = remember(items, appLibCols) { items.chunked(appLibCols) }
                 val baseAppLibIcon = ((if (appLibCols >= 3) 40.dp else 46.dp) * (state.settings.iconSizePercent / 100f)).coerceIn(24.dp, 80.dp)
-                BoxWithConstraints(modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+                val labelStyle = LocalIconLabelStyle.current
+                val labelReserve = with(LocalDensity.current) { (labelStyle.sizeSp + 3).sp.toDp() } +
+                    (if (labelStyle.showBackground) 2.dp else 0.dp) + 9.dp
+                BoxWithConstraints(
+                    modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                    contentAlignment = if (fitGridToHeight) bodyBoxAlignment else Alignment.TopStart
+                ) {
                     val colW = ((maxWidth - appLibGap * (appLibCols - 1)) / appLibCols).coerceAtLeast(64.dp)
-                    val labelReserve = (LocalIconLabelStyle.current.sizeSp + 12).dp
+                    val rowGap = if (appLibRows.size <= 1) 0.dp else appLibGap
                     val appLibIconSize = if (fitGridToHeight && appLibRows.isNotEmpty()) {
-                        val rowH = ((maxHeight - appLibGap * (appLibRows.size - 1)) / appLibRows.size).coerceAtLeast(48.dp)
+                        val rowH = ((maxHeight - rowGap * (appLibRows.size - 1)) / appLibRows.size).coerceAtLeast(48.dp)
                         minOf(baseAppLibIcon, (((rowH - labelReserve).coerceAtLeast(36.dp) - 20.dp) / 2.3f).coerceAtLeast(18.dp))
                     } else {
                         baseAppLibIcon
                     }
+                    val minNeededAppLibH = (64.dp + labelReserve) * appLibRows.size + rowGap * (appLibRows.size - 1).coerceAtLeast(0)
+                    val clampAppLibRows = fitGridToHeight && appLibRows.isNotEmpty() && minNeededAppLibH > maxHeight
                     Column(
-                        modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-                        verticalArrangement = if (fitGridToHeight) Arrangement.SpaceEvenly else Arrangement.spacedBy(appLibGap)
+                        modifier = if (clampAppLibRows) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                        verticalArrangement = if (clampAppLibRows) Arrangement.SpaceEvenly else Arrangement.spacedBy(appLibGap)
                     ) {
                         appLibRows.forEach { rowItems ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().then(if (fitGridToHeight) Modifier.weight(1f) else Modifier),
+                                modifier = Modifier.fillMaxWidth().then(if (clampAppLibRows) Modifier.weight(1f) else Modifier),
                                 horizontalArrangement = Arrangement.spacedBy(appLibGap, hAlign),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -523,26 +532,40 @@ internal fun ItemsWidgetCard(
             } else {
                 val cols = container.columns.coerceIn(ItemsWidgetDefaults.MIN_COLUMNS, ItemsWidgetDefaults.MAX_COLUMNS)
                 val rows = remember(items, cols) { items.chunked(cols) }
-                val labelReserveDp = (LocalIconLabelStyle.current.sizeSp + 11).dp
-                BoxWithConstraints(modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+                val labelStyle = LocalIconLabelStyle.current
+                val labelReserveDp = with(LocalDensity.current) { (labelStyle.sizeSp + 3).sp.toDp() } +
+                    (if (labelStyle.showBackground) 2.dp else 0.dp) + 7.dp
+                BoxWithConstraints(
+                    modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                    contentAlignment = if (fitGridToHeight) bodyBoxAlignment else Alignment.TopStart
+                ) {
                     val hGap = 4.dp
                     val colW = ((maxWidth - hGap * (cols - 1)) / cols).coerceAtLeast(36.dp)
                     val baseIcon = if (cols >= 6) 36.dp else if (cols == 5) 42.dp else 46.dp
                     val widthIconSize = (baseIcon * (state.settings.iconSizePercent / 100f)).coerceIn(26.dp, (colW - 6.dp).coerceAtLeast(26.dp))
+                    val naturalTotalH = (widthIconSize + labelReserveDp) * rows.size + 8.dp * (rows.size - 1).coerceAtLeast(0)
+                    val rowGap = if (rows.size <= 1) {
+                        0.dp
+                    } else if (fitGridToHeight && naturalTotalH > maxHeight) {
+                        4.dp
+                    } else {
+                        8.dp
+                    }
                     val iconSize = if (fitGridToHeight && rows.isNotEmpty()) {
-                        val rowGap = if (rows.size <= 1) 0.dp else 4.dp
                         val availRowH = ((maxHeight - rowGap * (rows.size - 1)) / rows.size).coerceAtLeast(34.dp)
                         minOf(widthIconSize, (availRowH - labelReserveDp).coerceAtLeast(20.dp)).coerceAtLeast(20.dp)
                     } else {
                         widthIconSize
                     }
+                    val minNeededH = (20.dp + labelReserveDp) * rows.size + rowGap * (rows.size - 1).coerceAtLeast(0)
+                    val clampRows = fitGridToHeight && rows.isNotEmpty() && minNeededH > maxHeight
                     Column(
-                        modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-                        verticalArrangement = if (fitGridToHeight) Arrangement.SpaceEvenly else Arrangement.spacedBy(8.dp)
+                        modifier = if (clampRows) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                        verticalArrangement = if (clampRows) Arrangement.SpaceEvenly else Arrangement.spacedBy(rowGap)
                     ) {
                         rows.forEach { rowItems ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().then(if (fitGridToHeight) Modifier.weight(1f) else Modifier),
+                                modifier = Modifier.fillMaxWidth().then(if (clampRows) Modifier.weight(1f) else Modifier),
                                 horizontalArrangement = Arrangement.spacedBy(hGap, hAlign),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

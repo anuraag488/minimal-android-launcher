@@ -538,7 +538,7 @@ fun ItemsWidgetEditorDialog(
                         )
                         SettingToggleRow(
                             title = "Fit to widget height (no scroll)",
-                            subtitle = "Evenly fill the widget height without vertical scrolling (auto-scales icons to fit)",
+                            subtitle = "Disable vertical scrolling and auto-scale icons to fit inside the widget height",
                             checked = fitToHeight,
                             onCheckedChange = { fitToHeight = it }
                         )
@@ -555,10 +555,8 @@ fun ItemsWidgetEditorDialog(
                     ItemsEditorSectionHeading("Horizontal alignment")
                     ExpressiveConnectedButtonGroup(ItemsWidgetHorizontalAlignment.entries, horizontalAlignment, { it.label }, onSelect = { horizontalAlignment = it })
 
-                    if (!(style == ItemsWidgetStyle.GRID && fitToHeight)) {
-                        ItemsEditorSectionHeading("Vertical alignment")
-                        ExpressiveConnectedButtonGroup(ItemsWidgetVerticalAlignment.entries, verticalAlignment, { it.label }, onSelect = { verticalAlignment = it })
-                    }
+                    ItemsEditorSectionHeading("Vertical alignment")
+                    ExpressiveConnectedButtonGroup(ItemsWidgetVerticalAlignment.entries, verticalAlignment, { it.label }, onSelect = { verticalAlignment = it })
 
                     GridStepperRow(
                         title = if (maxItems == 0) "Max items (All)" else "Max items",
