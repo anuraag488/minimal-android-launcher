@@ -116,7 +116,8 @@ internal fun extractNotificationSubText(extras: Bundle?, bodyText: String): Stri
 internal fun LauncherNotificationListenerService.extractNotificationProgress(
     extras: Bundle?,
     sourcePackageName: String,
-    iconSizePx: Int
+    iconSizePx: Int,
+    includeVisuals: Boolean = true
 ): NotificationProgressInfo? {
     if (extras == null) return null
     val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
@@ -129,9 +130,9 @@ internal fun LauncherNotificationListenerService.extractNotificationProgress(
     if (!indeterminate && (effectiveMax <= 0 || progress < 0)) {
         return null
     }
-    val trackerIcon = extractApi36ProgressIcon(extras, "android.progressTrackerIcon", sourcePackageName, iconSizePx)
-    val startIcon = extractApi36ProgressIcon(extras, "android.progressStartIcon", sourcePackageName, iconSizePx)
-    val endIcon = extractApi36ProgressIcon(extras, "android.progressEndIcon", sourcePackageName, iconSizePx)
+    val trackerIcon = if (includeVisuals) extractApi36ProgressIcon(extras, "android.progressTrackerIcon", sourcePackageName, iconSizePx) else null
+    val startIcon = if (includeVisuals) extractApi36ProgressIcon(extras, "android.progressStartIcon", sourcePackageName, iconSizePx) else null
+    val endIcon = if (includeVisuals) extractApi36ProgressIcon(extras, "android.progressEndIcon", sourcePackageName, iconSizePx) else null
     if (indeterminate) {
         return NotificationProgressInfo(
             progress = 0,
@@ -388,7 +389,8 @@ internal fun LauncherNotificationListenerService.extractMessagingConversation(
     sourcePackageName: String,
     extras: Bundle?,
     senderAvatarPx: Int,
-    attachmentPreviewMaxPx: Int
+    attachmentPreviewMaxPx: Int,
+    includeVisuals: Boolean = true
 ): ParsedConversation {
     if (extras == null) return ParsedConversation(emptyList(), false, "")
 
@@ -446,7 +448,7 @@ internal fun LauncherNotificationListenerService.extractMessagingConversation(
 
             val displaySender = if (isFromSelf) "You" else rawSenderName
 
-            val senderAvatar = if (!isFromSelf && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val senderAvatar = if (includeVisuals && !isFromSelf && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val icon = msgPerson?.icon
                 if (icon != null) {
                     val cacheKey = msgPerson.key ?: msgPerson.uri ?: rawSenderName
@@ -465,7 +467,7 @@ internal fun LauncherNotificationListenerService.extractMessagingConversation(
             }
 
             val attachmentPreview = if (
-                dataUri != null && mimeType.startsWith("image/", ignoreCase = true)
+                includeVisuals && dataUri != null && mimeType.startsWith("image/", ignoreCase = true)
             ) {
                 decodeSafeUriPreview(dataUri, attachmentPreviewMaxPx)
             } else {

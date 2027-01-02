@@ -365,12 +365,32 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
         postSyncTask {
             if (!isConnected || isServiceDestroyed || !NotificationHub.shouldTrackMediaSessions) return@postSyncTask
+            val hideOngoingForHistory = NotificationHub.hideOngoingNotifications
+            var hydratedAny = false
             var anyMedia = false
-            parsedByKey.forEach { (key, rec) ->
-                if (rec.item.isMedia) {
+            parsedByKey.keys.toList().forEach { key ->
+                val rec = parsedByKey[key] ?: return@forEach
+                if (!rec.visualsHydrated) {
+                    val rawSbn = rawActiveByKey[key]
+                    if (rawSbn != null) {
+                        val hydrated = parseSingleNotification(
+                            sbn = rawSbn,
+                            hideOngoingForHistory = hideOngoingForHistory,
+                            includeVisuals = true,
+                            evaluateRuleActions = false
+                        )
+                        if (hydrated is SingleParseOutcome.Published) {
+                            parsedByKey[key] = hydrated.record
+                            hydratedAny = true
+                        }
+                    }
+                } else if (rec.item.isMedia) {
                     pendingMediaKeys.add(key)
                     anyMedia = true
                 }
+            }
+            if (hydratedAny) {
+                publishParsedSnapshot()
             }
             if (anyMedia) {
                 scheduleIncrementalFlush(20L)
@@ -798,6 +818,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
 
         val hideOngoingForHistory = NotificationHub.hideOngoingNotifications
+        val includeVisuals = NotificationHub.shouldTrackMediaSessions
         val changedHistoryEligible = mutableListOf<ActiveNotificationItem>()
         val ruleHandledForHistory = mutableListOf<ActiveNotificationItem>()
         val changedRuleMatches = HashMap<String, Pair<String, String>>()
@@ -845,7 +866,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 unregisterMediaSession(key)
                 return@forEach
             }
-            when (val outcome = parseSingleNotification(sbn, hideOngoingForHistory)) {
+            when (val outcome = parseSingleNotification(sbn, hideOngoingForHistory, includeVisuals = includeVisuals)) {
                 is SingleParseOutcome.Published -> {
                     val rec = outcome.record
                     parsedByKey[key] = rec
@@ -896,7 +917,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         sbn.key !in parsedByKey
                 }
                 unmaskedSummaries.forEach { summarySbn ->
-                    when (val outcome = parseSingleNotification(summarySbn, hideOngoingForHistory)) {
+                    when (val outcome = parseSingleNotification(summarySbn, hideOngoingForHistory, includeVisuals = includeVisuals)) {
                         is SingleParseOutcome.Published -> {
                             val rec = outcome.record
                             parsedByKey[summarySbn.key] = rec
@@ -1003,6 +1024,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
         val activeMediaKeys = HashSet<String>()
         val hideOngoingForHistory = NotificationHub.hideOngoingNotifications
+        val includeVisuals = NotificationHub.shouldTrackMediaSessions
         val ruleHandledForHistory = mutableListOf<ActiveNotificationItem>()
         val ruleMatchesByKey = HashMap<String, Pair<String, String>>()
 
@@ -1019,7 +1041,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             if (isSummary && groupId != null && groupId in groupsWithChildren) {
                 return@forEach
             }
-            when (val outcome = parseSingleNotification(sbn, hideOngoingForHistory)) {
+            when (val outcome = parseSingleNotification(sbn, hideOngoingForHistory, includeVisuals = includeVisuals)) {
                 is SingleParseOutcome.Published -> {
                     val rec = outcome.record
                     parsedByKey[sbn.key] = rec

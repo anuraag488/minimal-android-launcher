@@ -749,7 +749,25 @@ internal fun MediaProgressSection(
     }
 
     val transitions = LocalLauncherTransitions.current
-    val isWaving = isMediaActive && progress.isPlaying
+    // Pause continuous wave animation after 4s of idle playback so 120Hz LTPO displays
+    // can drop to low refresh rate while the lightweight 1Hz timestamp still ticks.
+    var waveActiveWindow by remember(notificationKey) { mutableStateOf(false) }
+    LaunchedEffect(
+        isMediaActive,
+        progress.isPlaying,
+        notificationKey,
+        progress.durationMs,
+        optimisticPosMs
+    ) {
+        if (isMediaActive && progress.isPlaying) {
+            waveActiveWindow = true
+            delay(4_000L)
+            waveActiveWindow = false
+        } else {
+            waveActiveWindow = false
+        }
+    }
+    val isWaving = isMediaActive && progress.isPlaying && waveActiveWindow
     val waveAmplitudeState = animateFloatAsState(
         targetValue = if (isWaving) 1f else 0f,
         animationSpec = transitions.effectsSpec(0.75f),

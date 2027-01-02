@@ -168,7 +168,15 @@ internal fun rememberAppDrawerCatalog(
     refreshKey: Int,
     columns: Int
 ): AppDrawerCatalogData {
-    val notifiedAppKeys = LocalNotificationLiveFeed.current.notifiedAppKeys
+    val needsNotifiedKeys = !isWorkTabBrowsing && (
+        state.settings.showNotificationsFolderInDrawer ||
+            (searchQuery.isBlank() && selectedAzLetter == null && filterMode == DrawerFilterMode.ALL && sortMode == DrawerSortMode.SMART)
+        )
+    val notifiedAppKeys = if (needsNotifiedKeys) {
+        LocalNotificationLiveFeed.current.notifiedAppKeys
+    } else {
+        emptyList()
+    }
     val manuallyHiddenAppKeys = remember(state.hiddenDrawerItemKeys) {
         state.hiddenDrawerItemKeys.mapNotNullTo(HashSet()) { DrawerHiddenItemKeys.appKeyFrom(it) }
     }

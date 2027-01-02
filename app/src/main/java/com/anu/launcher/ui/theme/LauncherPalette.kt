@@ -391,33 +391,20 @@ fun Modifier.outerElevationShadow(
         val androidPath = composePath.asAndroidPath()
 
         val elevPx = elevation.toPx()
-        val ambientBlurPx = (elevPx * 0.72f).coerceIn(2f, 36f)
-        val ambientOffsetY = (elevPx * 0.12f).coerceIn(0.5f, 4f)
-        val keyBlurPx = (elevPx * 1.15f).coerceIn(4f, 52f)
-        val keyOffsetY = (elevPx * 0.36f).coerceIn(1.5f, 12f)
-
-        val ambientBaseAlpha = when {
-            isTransparentTheme && isDark -> 0.22f
-            isTransparentTheme -> 0.11f
-            isDark -> 0.28f
-            else -> 0.12f
+        // Single-pass combined soft outer shadow halves BlurMaskFilter fill-rate cost per frame
+        // while preserving crisp outer-only depth on translucent and frosted surfaces.
+        val shadowBlurPx = (elevPx * 1.05f).coerceIn(3f, 44f)
+        val shadowOffsetY = (elevPx * 0.28f).coerceIn(1f, 10f)
+        val shadowBaseAlpha = when {
+            isTransparentTheme && isDark -> 0.42f
+            isTransparentTheme -> 0.22f
+            isDark -> 0.50f
+            else -> 0.24f
         }
-        val keyBaseAlpha = when {
-            isTransparentTheme && isDark -> 0.32f
-            isTransparentTheme -> 0.16f
-            isDark -> 0.40f
-            else -> 0.18f
-        }
-
-        val ambientPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        val shadowPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
             style = AndroidPaint.Style.FILL
             color = AndroidColor.BLACK
-            maskFilter = BlurMaskFilter(ambientBlurPx, BlurMaskFilter.Blur.NORMAL)
-        }
-        val keyPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            style = AndroidPaint.Style.FILL
-            color = AndroidColor.BLACK
-            maskFilter = BlurMaskFilter(keyBlurPx, BlurMaskFilter.Blur.NORMAL)
+            maskFilter = BlurMaskFilter(shadowBlurPx, BlurMaskFilter.Blur.NORMAL)
         }
 
         onDrawBehind {
@@ -426,16 +413,10 @@ fun Modifier.outerElevationShadow(
             clipPath(composePath, clipOp = ClipOp.Difference) {
                 drawIntoCanvas { canvas ->
                     val nc = canvas.nativeCanvas
-                    ambientPaint.alpha = (ambientBaseAlpha * mult * 255f).toInt().coerceIn(0, 255)
+                    shadowPaint.alpha = (shadowBaseAlpha * mult * 255f).toInt().coerceIn(0, 255)
                     nc.save()
-                    nc.translate(0f, ambientOffsetY)
-                    nc.drawPath(androidPath, ambientPaint)
-                    nc.restore()
-
-                    keyPaint.alpha = (keyBaseAlpha * mult * 255f).toInt().coerceIn(0, 255)
-                    nc.save()
-                    nc.translate(0f, keyOffsetY)
-                    nc.drawPath(androidPath, keyPaint)
+                    nc.translate(0f, shadowOffsetY)
+                    nc.drawPath(androidPath, shadowPaint)
                     nc.restore()
                 }
             }

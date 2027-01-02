@@ -38,7 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
@@ -118,7 +118,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onGloballyPositioned { coords ->
+                    .onPlaced { coords ->
                         val nextBottom = coords.boundsInRoot().bottom
                         if (ui.layout.topActionRowBottomY != nextBottom) {
                             ui.layout.topActionRowBottomY = nextBottom
@@ -212,7 +212,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                         label = "+",
                         isCurrent = false,
                         isHovered = isHoveredLeft,
-                        modifier = Modifier.onGloballyPositioned { coords ->
+                        modifier = Modifier.onPlaced { coords ->
                             val nextRect = coords.boundsInRoot()
                             if (ui.layout.topPagePillBounds["new_left"] != nextRect) {
                                 ui.layout.topPagePillBounds["new_left"] = nextRect
@@ -228,7 +228,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                         label = "P${idx + 1}",
                         isCurrent = idx == currentPageIndex,
                         isHovered = isHoveredPage,
-                        modifier = Modifier.onGloballyPositioned { coords ->
+                        modifier = Modifier.onPlaced { coords ->
                             val nextRect = coords.boundsInRoot()
                             val key = "page:$idx"
                             if (ui.layout.topPagePillBounds[key] != nextRect) {
@@ -245,7 +245,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                         label = "+",
                         isCurrent = false,
                         isHovered = isHoveredRight,
-                        modifier = Modifier.onGloballyPositioned { coords ->
+                        modifier = Modifier.onPlaced { coords ->
                             val nextRect = coords.boundsInRoot()
                             if (ui.layout.topPagePillBounds["new_right"] != nextRect) {
                                 ui.layout.topPagePillBounds["new_right"] = nextRect

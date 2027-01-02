@@ -79,7 +79,8 @@ internal data class ResolvedCoordinates(
     val latitude: Double,
     val longitude: Double,
     val displayName: String,
-    val isCachedFallback: Boolean = false
+    val isCachedFallback: Boolean = false,
+    val savedAtMillis: Long = 0L
 )
 
 /**
@@ -88,7 +89,8 @@ internal data class ResolvedCoordinates(
  */
 internal object WeatherGeocoder {
 
-    private const val LAST_KNOWN_MAX_AGE_MS = 5L * 60L * 1000L // 5 min
+    private const val LAST_KNOWN_MAX_AGE_MS = 2L * 60L * 60L * 1000L // 2 hours for city-level weather
+    private const val AUTO_CACHED_LOCATION_TTL_MS = 4L * 60L * 60L * 1000L // 4 hours before waking active provider
     private const val LOCATION_CACHE_FILE = "weather_location_cache.json"
     private const val LOCATION_CACHE_TEMP = "weather_location_cache.json.tmp"
     private val locationCacheLock = Any()
@@ -146,10 +148,14 @@ internal object WeatherGeocoder {
 
         if (!WeatherRepository.hasLocationPermission(context)) return null
         val cachedFallback = loadLastResolvedLocation(context)
+        val hasRecentCachedLocation = cachedFallback != null &&
+            cachedFallback.savedAtMillis > 0L &&
+            (System.currentTimeMillis() - cachedFallback.savedAtMillis) in 0L..AUTO_CACHED_LOCATION_TTL_MS
         val loc = getDeviceLocation(
             context = context,
             forceFresh = forceFreshLocation,
-            hasCachedFallback = cachedFallback != null
+            hasCachedFallback = cachedFallback != null,
+            preferPassiveOnly = !forceFreshLocation && hasRecentCachedLocation
         )
         if (loc != null) {
             val nearbyCachedName = cachedFallback
@@ -229,11 +235,13 @@ internal object WeatherGeocoder {
             return null
         }
         val name = payload.displayName.takeIf { it.isNotBlank() } ?: "Local Weather"
+        val isStillFreshForAuto = ageMs in 0L..AUTO_CACHED_LOCATION_TTL_MS
         return ResolvedCoordinates(
             latitude = payload.latitude,
             longitude = payload.longitude,
             displayName = name,
-            isCachedFallback = true
+            isCachedFallback = !isStillFreshForAuto,
+            savedAtMillis = payload.savedAtMillis
         )
     }
 
@@ -241,7 +249,8 @@ internal object WeatherGeocoder {
     private suspend fun getDeviceLocation(
         context: Context,
         forceFresh: Boolean = false,
-        hasCachedFallback: Boolean = false
+        hasCachedFallback: Boolean = false,
+        preferPassiveOnly: Boolean = false
     ): Location? {
         val lm = context.getSystemService(LocationManager::class.java) ?: return null
         val providers = buildList {
@@ -260,7 +269,7 @@ internal object WeatherGeocoder {
         val isLastKnownFresh = bestLastKnown != null &&
             (System.currentTimeMillis() - bestLastKnown.time) in 0L..LAST_KNOWN_MAX_AGE_MS
 
-        if (!forceFresh && isLastKnownFresh) {
+        if (!forceFresh && (isLastKnownFresh || preferPassiveOnly)) {
             return bestLastKnown
         }
 

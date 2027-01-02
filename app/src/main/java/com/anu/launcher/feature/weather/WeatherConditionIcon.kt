@@ -6,7 +6,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.anu.launcher.core.ui.LocalIsCurrentHomePage
+import com.anu.launcher.core.ui.LocalIsHomeContentVisible
+import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -47,12 +55,29 @@ internal fun WeatherConditionIcon(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
+    val isVisible = LocalIsHomeContentVisible.current && LocalIsCurrentHomePage.current
+    val clockTick = LocalSystemTimeChangeTick.current
+    var nowMs by remember(snapshot.fetchedAtMillis, clockTick) {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
+    LaunchedEffect(isVisible, snapshot.sunriseEpochMillis, snapshot.sunsetEpochMillis, clockTick) {
+        if (!isVisible) return@LaunchedEffect
+        nowMs = System.currentTimeMillis()
+        val nextSunMs = listOfNotNull(snapshot.sunriseEpochMillis, snapshot.sunsetEpochMillis)
+            .filter { it > nowMs }
+            .minOrNull()
+            ?: return@LaunchedEffect
+        val waitMs = (nextSunMs - nowMs + 1_000L).coerceAtLeast(1_000L)
+        delay(waitMs)
+        nowMs = System.currentTimeMillis()
+    }
     val isNight = remember(
         snapshot.isDaytime,
         snapshot.sunriseEpochMillis,
         snapshot.sunsetEpochMillis,
-        snapshot.fetchedAtMillis
-    ) { resolveIsWeatherNight(snapshot) }
+        snapshot.fetchedAtMillis,
+        nowMs
+    ) { resolveIsWeatherNight(snapshot, nowMs) }
     WeatherConditionIcon(
         conditionType = snapshot.conditionType,
         conditionText = snapshot.conditionText,
@@ -185,12 +210,24 @@ private fun resolveThemedColors(palette: LauncherPalette, bg: Color, lightBg: Bo
     )
 }
 
-private fun resolveIsWeatherNight(snapshot: WeatherSnapshot): Boolean {
-    snapshot.isDaytime?.let { return !it }
-    val referenceMs = snapshot.fetchedAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+private fun resolveIsWeatherNight(snapshot: WeatherSnapshot, nowMillis: Long = System.currentTimeMillis()): Boolean {
     val rise = snapshot.sunriseEpochMillis
     val set = snapshot.sunsetEpochMillis
-    if (rise != null && set != null && rise < set) return referenceMs < rise || referenceMs > set
+    if (rise != null && set != null && rise < set) {
+        val fetched = snapshot.fetchedAtMillis
+        // If current time has crossed today's sunrise or sunset since the last fetch, flip locally.
+        if (fetched > 0L && nowMillis > fetched) {
+            val crossedRise = fetched < rise && nowMillis >= rise
+            val crossedSet = fetched < set && nowMillis >= set
+            if (crossedRise || crossedSet) {
+                return nowMillis < rise || nowMillis >= set
+            }
+        }
+        snapshot.isDaytime?.let { return !it }
+        return nowMillis < rise || nowMillis >= set
+    }
+    snapshot.isDaytime?.let { return !it }
+    val referenceMs = nowMillis.takeIf { it > 0L } ?: snapshot.fetchedAtMillis
     val hour = runCatching {
         Instant.ofEpochMilli(referenceMs).atZone(ZoneId.systemDefault()).hour
     }.getOrDefault(12)

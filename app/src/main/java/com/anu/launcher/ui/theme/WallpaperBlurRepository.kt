@@ -14,10 +14,17 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.HardwareRenderer
 import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RenderNode
+import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
+import android.hardware.HardwareBuffer
+import android.media.ImageReader
 import android.os.Build
 import android.os.Environment
 import android.view.WindowManager
@@ -426,13 +433,27 @@ object WallpaperBlurRepository {
             .coerceIn(1, 48)
 
         val processedBitmap = runCatching {
-            stackBlurInPlace(mutableCopy, scaledRadius)
-            if (clampedVibrancy != 100) {
-                val boosted = applySaturationBoost(mutableCopy, clampedVibrancy / 100f)
-                mutableCopy.recycle()
-                boosted
+            val gpuResult = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                blurAndBoostOnGpuApi31(
+                    source = mutableCopy,
+                    radiusPx = scaledRadius.toFloat(),
+                    saturation = clampedVibrancy / 100f
+                )
             } else {
-                mutableCopy
+                null
+            }
+            if (gpuResult != null) {
+                mutableCopy.recycle()
+                gpuResult
+            } else {
+                stackBlurInPlace(mutableCopy, scaledRadius)
+                if (clampedVibrancy != 100) {
+                    val boosted = applySaturationBoost(mutableCopy, clampedVibrancy / 100f)
+                    mutableCopy.recycle()
+                    boosted
+                } else {
+                    mutableCopy
+                }
             }
         }.onFailure { err ->
             if (!mutableCopy.isRecycled) mutableCopy.recycle()
@@ -456,6 +477,75 @@ object WallpaperBlurRepository {
             "Wallpaper blur ready: radius=${blurRadiusDp}dp vibrancy=${clampedVibrancy}% grain=$grainEnabled screen=${screenW}x${screenH} ver=$wallpaperVersionKey wpId=$systemWallpaperId"
         )
         backdrop to WallpaperBlurStatus.ACTIVE
+        }
+    }
+
+    private fun blurAndBoostOnGpuApi31(
+        source: Bitmap,
+        radiusPx: Float,
+        saturation: Float
+    ): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        val w = source.width
+        val h = source.height
+        if (w <= 0 || h <= 0) return null
+        val usage = HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
+        val imageReader = runCatching {
+            ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 1, usage)
+        }.getOrNull() ?: return null
+        val renderer = HardwareRenderer()
+        val renderNode = RenderNode("WallpaperBlurNode")
+        return try {
+            val blurEffect = AndroidRenderEffect.createBlurEffect(
+                radiusPx.coerceAtLeast(1f),
+                radiusPx.coerceAtLeast(1f),
+                Shader.TileMode.CLAMP
+            )
+            val combinedEffect = if (abs(saturation - 1f) > 0.01f) {
+                val matrix = ColorMatrix().apply { setSaturation(saturation) }
+                AndroidRenderEffect.createColorFilterEffect(
+                    ColorMatrixColorFilter(matrix),
+                    blurEffect
+                )
+            } else {
+                blurEffect
+            }
+            renderNode.setPosition(0, 0, w, h)
+            renderNode.setRenderEffect(combinedEffect)
+            val recordingCanvas = renderNode.beginRecording(w, h)
+            recordingCanvas.drawBitmap(source, 0f, 0f, null)
+            renderNode.endRecording()
+
+            renderer.setContentRoot(renderNode)
+            renderer.setSurface(imageReader.surface)
+            renderer.createRenderRequest()
+                .setWaitForPresent(true)
+                .syncAndDraw()
+
+            val image = imageReader.acquireLatestImage() ?: return null
+            try {
+                val hwBuffer = image.hardwareBuffer ?: return null
+                try {
+                    val wrapped = Bitmap.wrapHardwareBuffer(hwBuffer, null) ?: return null
+                    try {
+                        wrapped.copy(Bitmap.Config.ARGB_8888, false)
+                    } finally {
+                        if (!wrapped.isRecycled) wrapped.recycle()
+                    }
+                } finally {
+                    hwBuffer.close()
+                }
+            } finally {
+                image.close()
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            LauncherLogger.d(TAG, "GPU wallpaper blur unavailable; falling back to StackBlur (${t::class.simpleName})")
+            null
+        } finally {
+            renderNode.discardDisplayList()
+            renderer.destroy()
+            imageReader.close()
         }
     }
 

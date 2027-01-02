@@ -64,7 +64,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -379,7 +379,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .onGloballyPositioned { coords ->
+                    .onPlaced { coords ->
                         val pb = coords.boundsInRoot()
                         pagerOuterBoundsHolder.rect = pb
                         publishPagerGridBounds(pb)
@@ -553,7 +553,7 @@ fun HomeScreen(
                             .weight(1f)
                             .fillMaxWidth()
                             .clipToBounds()
-                            .onGloballyPositioned { coords ->
+                            .onPlaced { coords ->
                                 if (wallpaperBlurRenderState.isEnabled) {
                                     pageView.getLocationOnScreen(windowOriginLoc)
                                 }
@@ -957,7 +957,7 @@ fun HomeScreen(
                             top = if (activePageRemovePadding) 0.dp else homeVerticalMargin,
                             bottom = if (showIndicatorRow || activePageRemovePadding) 0.dp else homeVerticalMargin
                         )
-                        .onGloballyPositioned {
+                        .onPlaced {
                             if (overlayBlurRenderState.isEnabled) {
                                 overlayView.getLocationOnScreen(overlayOriginLoc)
                             }

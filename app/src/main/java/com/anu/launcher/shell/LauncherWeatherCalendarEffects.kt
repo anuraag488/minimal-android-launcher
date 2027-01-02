@@ -51,7 +51,6 @@ internal fun LauncherWeatherSyncEffects(
     val weatherRefreshIntervalMs = WeatherRepository.refreshIntervalMillis(
         weatherSlice.updateIntervalMinutes
     )
-    val sunEventBufferMs = 60_000L
 
     val weatherRuntime = remember { WeatherSyncRuntimeState() }
 
@@ -82,14 +81,8 @@ internal fun LauncherWeatherSyncEffects(
                 val elapsed = (nowMs - loaded.fetchedAtMillis).coerceAtLeast(0L)
                 var remaining = (weatherRefreshIntervalMs - elapsed).coerceAtLeast(1_000L)
 
-                // Also wake 1 minute after today's sunrise or sunset if it arrives sooner than the interval
-                listOfNotNull(loaded.sunriseEpochMillis, loaded.sunsetEpochMillis).forEach { sunMs ->
-                    val triggerAt = sunMs + sunEventBufferMs
-                    if (loaded.fetchedAtMillis < triggerAt) {
-                        val untilSun = (triggerAt - nowMs).coerceAtLeast(1_000L)
-                        if (untilSun < remaining) remaining = untilSun
-                    }
-                }
+                // Day/night icon transitions at sunrise/sunset are handled locally in WeatherConditionIcon
+                // without waking network or location providers.
 
                 val isCachedRecheck = loaded.usedCachedLocationFallback && weatherRuntime.cachedLocationRecheckCount < 2
                 var wokeForCachedRecheck = false
@@ -263,17 +256,9 @@ internal fun LauncherWeatherSyncEffects(
             null
         }
         val effectiveSnapshot = prevSnapshot ?: hydratedSnapshot
-        val crossedSunBoundary = effectiveSnapshot != null && listOfNotNull(
-            effectiveSnapshot.sunriseEpochMillis,
-            effectiveSnapshot.sunsetEpochMillis
-        ).any { sunMs ->
-            val triggerAt = sunMs + sunEventBufferMs
-            effectiveSnapshot.fetchedAtMillis < triggerAt && nowMs >= triggerAt
-        }
         val isCachedFallbackRecheck = isScheduledRefresh && effectiveSnapshot?.usedCachedLocationFallback == true
         val isStale = effectiveSnapshot == null ||
             (nowMs - effectiveSnapshot.fetchedAtMillis) >= weatherRefreshIntervalMs ||
-            crossedSunBoundary ||
             isCachedFallbackRecheck
 
         if (
@@ -327,7 +312,7 @@ internal fun LauncherWeatherSyncEffects(
             ui.lastWeatherFetchKey = configKey
             LauncherLogger.d(
                 "WeatherSync",
-                "Fetching weather manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${weatherSlice.manualLocation.isNotBlank()} hydratedCache=${hydratedSnapshot != null}"
+                "Fetching weather manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale hasManualLoc=${weatherSlice.manualLocation.isNotBlank()} hydratedCache=${hydratedSnapshot != null}"
             )
             ui.weatherState = WeatherUiState.Loading(previous = effectivePrevious)
             val created = weatherFetchScope.async {
