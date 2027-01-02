@@ -93,6 +93,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private var lastSyncCompletedElapsedMs: Long = 0L
     @Volatile
     private var lastLoggedSyncSummary: String = ""
+    @Volatile
+    private var consecutiveFetchFailures: Int = 0
 
     private val syncTask: () -> Unit = {
         if (syncPending.compareAndSet(true, false) && isConnected && !isServiceDestroyed) {
@@ -175,7 +177,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun scheduleMediaKeyUpdate(sbnKey: String, delayMs: Long = 120L) {
-        if (!NotificationHub.isMonitoringActive) return
+        if (!NotificationHub.shouldTrackMediaSessions) return
         pendingMediaKeys.add(sbnKey)
         scheduleIncrementalFlush(delayMs)
     }
@@ -345,7 +347,39 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
     }
 
+    internal fun suspendMediaSessionsForBackground() {
+        pendingMediaKeys.clear()
+        val keys = mediaSessions.keys.toList()
+        keys.forEach { k ->
+            mediaSessions.remove(k)?.let { handle ->
+                runQuietly { handle.controller.unregisterCallback(handle.callback) }
+            }
+        }
+    }
+
+    internal fun resumeMediaSessionsForForeground() {
+        if (!isConnected || isServiceDestroyed || !NotificationHub.shouldTrackMediaSessions) return
+        if (!initialSyncDone) {
+            scheduleSync(0L)
+            return
+        }
+        postSyncTask {
+            if (!isConnected || isServiceDestroyed || !NotificationHub.shouldTrackMediaSessions) return@postSyncTask
+            var anyMedia = false
+            parsedByKey.forEach { (key, rec) ->
+                if (rec.item.isMedia) {
+                    pendingMediaKeys.add(key)
+                    anyMedia = true
+                }
+            }
+            if (anyMedia) {
+                scheduleIncrementalFlush(20L)
+            }
+        }
+    }
+
     internal fun enterStandbyMode() {
+        consecutiveFetchFailures = 0
         clearMediaSessions()
         clearIncrementalState()
         clearDisposableCaches()
@@ -386,6 +420,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         isConnected = true
+        consecutiveFetchFailures = 0
         pendingCancelKeys.clear()
         NotificationHub.activeService = this
         LauncherLogger.i(TAG, "Notification listener connected")
@@ -436,6 +471,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         LauncherLogger.i(TAG, "Notification listener disconnected")
         isConnected = false
+        consecutiveFetchFailures = 0
         pendingCancelKeys.clear()
         initialSyncDone = false
         isHydrationInProgress = false
@@ -949,11 +985,17 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             .filterNot { pendingCancelKeys.containsKey(it.key) }
 
         if (fetchFailed) {
-            if (isConnected && !isServiceDestroyed) {
-                scheduleSync(500L)
+            val backoffMs = SYNC_FAILURE_BACKOFF_MS.getOrNull(consecutiveFetchFailures)
+            if (backoffMs != null && isConnected && !isServiceDestroyed) {
+                consecutiveFetchFailures++
+                LauncherLogger.w(TAG, "Scheduling notification sync retry #$consecutiveFetchFailures in ${backoffMs}ms")
+                scheduleSync(backoffMs)
+            } else {
+                LauncherLogger.w(TAG, "Stopped notification sync retries after $consecutiveFetchFailures consecutive failures")
             }
             return
         }
+        consecutiveFetchFailures = 0
 
         rawActiveByKey.clear()
         parsedByKey.clear()
@@ -1039,6 +1081,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         internal const val MAX_PARSED_MESSAGES = 20
         private const val PENDING_CANCEL_TTL_MS = 3_000L
         private const val MIN_SYNC_INTERVAL_MS = 120L
+        private val SYNC_FAILURE_BACKOFF_MS = longArrayOf(500L, 2_000L, 5_000L, 15_000L)
         private const val MAX_CACHED_ICONS = 96
         private const val MAX_ICON_CACHE_KB = 4 * 1024
         private const val MAX_ACTION_RES_ICON_CACHE_KB = 2 * 1024

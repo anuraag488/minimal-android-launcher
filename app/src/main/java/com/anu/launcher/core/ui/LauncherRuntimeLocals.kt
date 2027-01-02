@@ -7,5 +7,6 @@ import androidx.compose.runtime.compositionLocalOf
  * all Home, Weather, and Notification features without cross-feature coupling.
  */
 val LocalIsLauncherStarted = compositionLocalOf { true }
+val LocalIsHomeContentVisible = compositionLocalOf { true }
 val LocalIsCurrentHomePage = compositionLocalOf { true }
 val LocalSystemTimeChangeTick = compositionLocalOf { 0 }

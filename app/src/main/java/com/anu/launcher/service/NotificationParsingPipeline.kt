@@ -599,7 +599,7 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
     token: MediaSession.Token
 ): ActiveMediaSessionHandle? {
     val epochAtStart = connectionEpoch.get()
-    if (isServiceDestroyed || NotificationHub.activeService !== this || !NotificationHub.isMonitoringActive) return null
+    if (isServiceDestroyed || NotificationHub.activeService !== this || !NotificationHub.shouldTrackMediaSessions) return null
     val existing = mediaSessions[sbnKey]
     if (existing != null && existing.token == token) {
         return existing
@@ -633,7 +633,7 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
         if (
             isServiceDestroyed ||
             NotificationHub.activeService !== this ||
-            !NotificationHub.isMonitoringActive ||
+            !NotificationHub.shouldTrackMediaSessions ||
             connectionEpoch.get() != epochAtStart
         ) {
             if (mediaSessions.remove(sbnKey, created)) {

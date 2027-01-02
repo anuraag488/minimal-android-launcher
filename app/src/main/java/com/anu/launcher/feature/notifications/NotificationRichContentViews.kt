@@ -1,6 +1,6 @@
 package com.anu.launcher.feature.notifications
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
-import com.anu.launcher.core.ui.LocalIsLauncherStarted
+import com.anu.launcher.core.ui.LocalIsHomeContentVisible
 
 import android.content.Context
 import android.content.res.Configuration
@@ -728,9 +728,9 @@ internal fun MediaProgressSection(
         }
     }
 
-    val isLauncherStarted = LocalIsLauncherStarted.current
+    val isHomeContentVisible = LocalIsHomeContentVisible.current
     val isCurrentHomePage = LocalIsCurrentHomePage.current
-    val isMediaActive = isLauncherStarted && isCurrentHomePage
+    val isMediaActive = isHomeContentVisible && isCurrentHomePage
     val nowElapsedState = rememberMediaPlaybackClock(
         isMediaActive = isMediaActive,
         notificationKey = notificationKey,
@@ -945,9 +945,9 @@ private fun LiveChronometerText(
     textStyle: TextStyle,
     color: Color
 ) {
-    val isLauncherStarted = LocalIsLauncherStarted.current
+    val isHomeContentVisible = LocalIsHomeContentVisible.current
     val isCurrentHomePage = LocalIsCurrentHomePage.current
-    val isChronoActive = isLauncherStarted && isCurrentHomePage
+    val isChronoActive = isHomeContentVisible && isCurrentHomePage
     var nowMillis by remember(chronometer.baseWhenMillis, chronometer.isCountDown) {
         mutableLongStateOf(System.currentTimeMillis())
     }

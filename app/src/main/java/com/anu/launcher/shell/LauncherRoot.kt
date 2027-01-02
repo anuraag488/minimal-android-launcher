@@ -57,6 +57,7 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.core.ui.IconLabelStyle
 import com.anu.launcher.core.ui.LocalIconLabelStyle
 import com.anu.launcher.feature.folder.LocalLauncherFolders
+import com.anu.launcher.core.ui.LocalIsHomeContentVisible
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 import com.anu.launcher.feature.home.WidgetRefreshState
@@ -527,6 +528,7 @@ internal fun LauncherRoot(
         LocalLockedAppKeys provides stateHolder.appLockSlice.lockedAppKeys,
         LocalContactDefaultActions provides stateHolder.contactDefaultsSlice.contactDefaultActions,
         LocalIsLauncherStarted provides isActivityStarted,
+        LocalIsHomeContentVisible provides isActivityStarted,
         LocalSystemTimeChangeTick provides systemTimeChangeTick,
         LocalWidgetRefreshState provides remember(
             themeConfigTick,
@@ -750,6 +752,8 @@ internal fun LauncherRoot(
             )
         }
 
+        val isHomeContentVisible = isActivityStarted && !ui.isDrawerOpen && !ui.isPagesOverviewOpen
+        CompositionLocalProvider(LocalIsHomeContentVisible provides isHomeContentVisible) {
         LauncherHomeScreenHost(
             stateHolder = stateHolder,
             pagerState = pagerState,
@@ -782,6 +786,7 @@ internal fun LauncherRoot(
             bounds = homeBoundsCallbacks,
             interactions = homeInteractionCallbacks
         )
+        }
         }
 
         val transitions = LocalLauncherTransitions.current

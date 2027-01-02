@@ -985,6 +985,7 @@ private fun FreeformResizeHandleGrip(
                 var startBounds = FreeformBounds()
                 var lastDesired = FreeformBounds()
                 var hasAnchor = false
+                var didApplyResize = false
 
                 detectDragGestures(
                     onDragStart = { localOffset ->
@@ -994,6 +995,7 @@ private fun FreeformResizeHandleGrip(
                             startBounds = latestBounds
                             lastDesired = latestBounds
                             hasAnchor = true
+                            didApplyResize = false
                             latestOnActive(true)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         } else {
@@ -1078,21 +1080,25 @@ private fun FreeformResizeHandleGrip(
 
                         if (desired != lastDesired) {
                             lastDesired = desired
-                            latestOnResize(desired)
+                            if (latestOnResize(desired)) {
+                                didApplyResize = true
+                            }
                         }
                     },
                     onDragEnd = {
-                        if (hasAnchor && lastDesired != startBounds) {
+                        if (hasAnchor && didApplyResize && lastDesired != startBounds) {
                             latestOnCommitHistory?.invoke(startBounds)
                         }
                         hasAnchor = false
+                        didApplyResize = false
                         latestOnActive(false)
                     },
                     onDragCancel = {
-                        if (hasAnchor && lastDesired != startBounds) {
+                        if (hasAnchor && didApplyResize && lastDesired != startBounds) {
                             latestOnCommitHistory?.invoke(startBounds)
                         }
                         hasAnchor = false
+                        didApplyResize = false
                         latestOnActive(false)
                     }
                 )

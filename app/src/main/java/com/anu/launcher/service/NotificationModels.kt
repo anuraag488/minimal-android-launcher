@@ -207,13 +207,29 @@ object NotificationHub {
     internal var monitoringEnabled: Boolean = true
         private set
 
+    @Volatile
+    private var hasEnabledRules: Boolean = false
+
+    @Volatile
+    internal var isLauncherForeground: Boolean = false
+        private set
+
     private var temporaryConsumerCount: Int = 0
 
     @Volatile
     private var hasTemporaryConsumer: Boolean = false
 
+    private fun computeMonitoringActiveLocked(): Boolean =
+        (monitoringEnabled && (isLauncherForeground || historyEnabled || hasEnabledRules)) || hasTemporaryConsumer
+
+    private fun computeMediaTrackingActiveLocked(): Boolean =
+        computeMonitoringActiveLocked() && (isLauncherForeground || hasTemporaryConsumer)
+
     val isMonitoringActive: Boolean
-        get() = monitoringEnabled || hasTemporaryConsumer
+        get() = (monitoringEnabled && (isLauncherForeground || historyEnabled || hasEnabledRules)) || hasTemporaryConsumer
+
+    val shouldTrackMediaSessions: Boolean
+        get() = isMonitoringActive && (isLauncherForeground || hasTemporaryConsumer)
 
     internal fun applyInitialConfigIfUnloaded(
         initialRules: List<NotificationRule>,
@@ -225,6 +241,7 @@ object NotificationHub {
         synchronized(configLock) {
             if (rulesLoaded) return
             rules = initialRules
+            hasEnabledRules = initialRules.any { it.enabled }
             this.historyEnabled = historyEnabled
             this.historyLimit = historyLimit
             this.hideOngoingNotifications = hideOngoing
@@ -245,20 +262,21 @@ object NotificationHub {
         val isActiveNow: Boolean
         synchronized(configLock) {
             val wasLoaded = rulesLoaded
-            val wasActive = this.monitoringEnabled || hasTemporaryConsumer
+            val wasActive = computeMonitoringActiveLocked()
             val prevActiveRules = rules.filter { it.enabled }
             val nextActiveRules = newRules.filter { it.enabled }
             val prevHistoryEnabled = this.historyEnabled
             val prevHideOngoing = this.hideOngoingNotifications
 
             rules = newRules
+            hasEnabledRules = nextActiveRules.isNotEmpty()
             this.historyEnabled = historyEnabled
             this.historyLimit = historyLimit
             this.hideOngoingNotifications = hideOngoing
             this.monitoringEnabled = monitoringEnabled
             rulesLoaded = true
 
-            isActiveNow = this.monitoringEnabled || hasTemporaryConsumer
+            isActiveNow = computeMonitoringActiveLocked()
             val activeRulesChanged = prevActiveRules != nextActiveRules
             val historyCaptureExpanded =
                 (!prevHistoryEnabled && historyEnabled) ||
@@ -268,7 +286,7 @@ object NotificationHub {
         }
         LauncherLogger.d(
             "NotificationHub",
-            "Config updated: rules=${newRules.size} enabled=${newRules.count { it.enabled }} history=$historyEnabled limit=$historyLimit hideOngoing=$hideOngoing monitoring=$monitoringEnabled active=$isActiveNow standby=$shouldEnterStandby sync=$shouldSync"
+            "Config updated: rules=${newRules.size} enabled=${newRules.count { it.enabled }} history=$historyEnabled limit=$historyLimit hideOngoing=$hideOngoing monitoring=$monitoringEnabled fg=$isLauncherForeground active=$isActiveNow standby=$shouldEnterStandby sync=$shouldSync"
         )
         if (shouldEnterStandby) {
             val service = activeService
@@ -282,30 +300,82 @@ object NotificationHub {
         }
     }
 
+    fun setLauncherForeground(foreground: Boolean) {
+        val shouldSync: Boolean
+        val shouldEnterStandby: Boolean
+        val shouldSuspendMedia: Boolean
+        val shouldResumeMedia: Boolean
+        synchronized(configLock) {
+            if (isLauncherForeground == foreground) return
+            val wasActive = computeMonitoringActiveLocked()
+            val wasTrackingMedia = computeMediaTrackingActiveLocked()
+            isLauncherForeground = foreground
+            val isActiveNow = computeMonitoringActiveLocked()
+            val isTrackingMediaNow = computeMediaTrackingActiveLocked()
+
+            shouldEnterStandby = wasActive && !isActiveNow
+            shouldSync = !wasActive && isActiveNow
+            shouldSuspendMedia = !shouldEnterStandby && wasTrackingMedia && !isTrackingMediaNow
+            shouldResumeMedia = !shouldSync && !wasTrackingMedia && isTrackingMediaNow
+        }
+        val service = activeService
+        when {
+            shouldEnterStandby -> {
+                LauncherLogger.d("NotificationHub", "Launcher backgrounded (no bg rules/history) -> entering standby")
+                if (service != null) {
+                    service.enterStandbyMode()
+                } else {
+                    publish(emptyList())
+                }
+            }
+            shouldSync -> {
+                LauncherLogger.d("NotificationHub", "Launcher foregrounded -> waking listener")
+                service?.scheduleSync(0L)
+            }
+            shouldSuspendMedia -> {
+                service?.suspendMediaSessionsForBackground()
+            }
+            shouldResumeMedia -> {
+                service?.resumeMediaSessionsForForeground()
+            }
+        }
+    }
+
     fun acquireTemporaryConsumer() {
         val wokeUp: Boolean
+        val resumeMedia: Boolean
         val countNow: Int
         synchronized(configLock) {
-            val wasActive = monitoringEnabled || hasTemporaryConsumer
+            val wasActive = computeMonitoringActiveLocked()
+            val wasTrackingMedia = computeMediaTrackingActiveLocked()
             temporaryConsumerCount++
             countNow = temporaryConsumerCount
             hasTemporaryConsumer = true
-            wokeUp = !wasActive
+            val isActiveNow = computeMonitoringActiveLocked()
+            val isTrackingMediaNow = computeMediaTrackingActiveLocked()
+            wokeUp = !wasActive && isActiveNow
+            resumeMedia = !wokeUp && !wasTrackingMedia && isTrackingMediaNow
         }
         if (wokeUp) {
             LauncherLogger.d("NotificationHub", "Temporary consumer acquired (count=$countNow) -> waking listener")
             activeService?.scheduleSync(0L)
+        } else if (resumeMedia) {
+            activeService?.resumeMediaSessionsForForeground()
         }
     }
 
     fun releaseTemporaryConsumer() {
         val shouldStandby: Boolean
+        val shouldSuspendMedia: Boolean
         synchronized(configLock) {
-            val wasActive = monitoringEnabled || hasTemporaryConsumer
+            val wasActive = computeMonitoringActiveLocked()
+            val wasTrackingMedia = computeMediaTrackingActiveLocked()
             temporaryConsumerCount = (temporaryConsumerCount - 1).coerceAtLeast(0)
             hasTemporaryConsumer = temporaryConsumerCount > 0
-            val isActiveNow = monitoringEnabled || hasTemporaryConsumer
+            val isActiveNow = computeMonitoringActiveLocked()
+            val isTrackingMediaNow = computeMediaTrackingActiveLocked()
             shouldStandby = wasActive && !isActiveNow
+            shouldSuspendMedia = !shouldStandby && wasTrackingMedia && !isTrackingMediaNow
         }
         if (shouldStandby) {
             LauncherLogger.d("NotificationHub", "Temporary consumer released -> entering standby")
@@ -315,6 +385,8 @@ object NotificationHub {
             } else {
                 publish(emptyList())
             }
+        } else if (shouldSuspendMedia) {
+            activeService?.suspendMediaSessionsForBackground()
         }
     }
 

@@ -75,7 +75,10 @@ internal fun LauncherDataEffects(
         powerManager?.isInteractive != false
     }
 
-    LauncherNotificationConfigSyncEffect(stateHolder = stateHolder)
+    LauncherNotificationConfigSyncEffect(
+        stateHolder = stateHolder,
+        isActivityStarted = isActivityStarted
+    )
 
     LauncherWeatherSyncEffects(
         ui = ui,
@@ -124,7 +127,8 @@ internal fun LauncherDataEffects(
 
 @Composable
 private fun LauncherNotificationConfigSyncEffect(
-    stateHolder: LauncherStateHolder
+    stateHolder: LauncherStateHolder,
+    isActivityStarted: Boolean
 ) {
     val notifConfig = stateHolder.notificationConfigSlice
     LaunchedEffect(notifConfig) {
@@ -135,6 +139,14 @@ private fun LauncherNotificationConfigSyncEffect(
             hideOngoing = notifConfig.hideOngoingNotifications,
             monitoringEnabled = notifConfig.monitoringEnabled
         )
+    }
+    DisposableEffect(isActivityStarted) {
+        NotificationHub.setLauncherForeground(isActivityStarted)
+        onDispose {
+            if (isActivityStarted) {
+                NotificationHub.setLauncherForeground(false)
+            }
+        }
     }
 }
 
@@ -489,6 +501,14 @@ private fun LauncherPackageAndAppSyncEffects(
         ui.refreshTrigger,
         iconStyle
     ) {
+        if (ui.refreshTrigger == 0 && ui.allApps.isEmpty()) {
+            val cached = LauncherContainer.from(appCtx).installedAppsFlow.value
+            if (cached.apps.isNotEmpty() && cached.iconStyle == iconStyle) {
+                ui.allApps = cached.apps
+                stateHolder.reconcileInstalledApps(cached.apps)
+                return@LaunchedEffect
+            }
+        }
         if (ui.refreshTrigger > 0 || ui.allApps.isNotEmpty()) {
             delay(150L)
         }
@@ -514,6 +534,17 @@ private fun LauncherPackageAndAppSyncEffects(
         shortcutChangeTick,
         iconStyle
     ) {
+        if (ui.refreshTrigger == 0 && shortcutChangeTick == 0 && ui.shortcutIcons.isEmpty()) {
+            val cached = LauncherContainer.from(appCtx).shortcutIconsFlow.value
+            if (
+                cached.iconStyle == iconStyle &&
+                cached.shortcutKeys == pinnedShortcuts.keys &&
+                (pinnedShortcuts.isEmpty() || cached.icons.isNotEmpty())
+            ) {
+                ui.shortcutIcons = cached.icons
+                return@LaunchedEffect
+            }
+        }
         val loadedShortcutIcons = AppRepository.loadPinnedShortcutIcons(
             context = appCtx,
             shortcuts = pinnedShortcuts,

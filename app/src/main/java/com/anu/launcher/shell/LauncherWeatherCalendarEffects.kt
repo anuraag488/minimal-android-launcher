@@ -182,12 +182,16 @@ internal fun LauncherWeatherSyncEffects(
             weatherRuntime.activeDeferred = null
         }
     }
-    LaunchedEffect(anyHomeWidgetNeedsWeather) {
-        if (!anyHomeWidgetNeedsWeather) {
+    LaunchedEffect(anyHomeWidgetNeedsWeather, isActivityStarted) {
+        if (!anyHomeWidgetNeedsWeather || !isActivityStarted) {
             weatherRuntime.activeDeferred?.cancel()
             weatherRuntime.activeDeferred = null
             weatherRuntime.activeKey = null
             WeatherRepository.cancelInFlightFetches()
+            val cur = ui.weatherState
+            if (cur is WeatherUiState.Loading && cur.previous != null) {
+                ui.weatherState = WeatherUiState.Loaded(cur.previous)
+            }
         }
     }
     LaunchedEffect(

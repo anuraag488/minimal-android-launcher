@@ -138,12 +138,10 @@ class MainActivity : ComponentActivity() {
                 Intent.ACTION_SCREEN_ON -> {
                     isScreenInteractive = true
                 }
-                Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
-                    systemTimeChangeTick++
-                }
+                Intent.ACTION_DATE_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
                 Intent.ACTION_TIME_CHANGED -> {
                     systemTimeChangeTick++
-                    themeConfigTick++
                 }
             }
         }

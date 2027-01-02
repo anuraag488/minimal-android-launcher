@@ -3,7 +3,7 @@ import com.anu.launcher.shell.LauncherCommand
 import com.anu.launcher.shell.LocalLauncherDispatch
 import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
-import com.anu.launcher.core.ui.LocalIsLauncherStarted
+import com.anu.launcher.core.ui.LocalIsHomeContentVisible
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 import com.anu.launcher.core.ui.guardHomeGesturesForScrollableWidget
 
@@ -967,7 +967,7 @@ private fun CalendarSidePane(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val isPageVisible = LocalIsLauncherStarted.current && LocalIsCurrentHomePage.current
+    val isPageVisible = LocalIsHomeContentVisible.current && LocalIsCurrentHomePage.current
     val systemTimeChangeTick = LocalSystemTimeChangeTick.current
     val rippleShape = remember(cardCornerRadius) {
         RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))

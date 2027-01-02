@@ -24,27 +24,34 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,6 +75,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -352,7 +360,7 @@ private fun FreeformManualBoundsEditor(
 ) {
     val palette = LocalLauncherPalette.current
     val latestBounds by rememberUpdatedState(bounds)
-    var sliderStartBounds by remember { mutableStateOf<FreeformBounds?>(null) }
+    var editStartBounds by remember { mutableStateOf<FreeformBounds?>(null) }
 
     val safeMinWPct = (minWFrac * 100f).roundToInt().coerceIn(5, 100)
     val safeMinHDp = minHDp.roundToInt().coerceAtLeast(24)
@@ -369,35 +377,45 @@ private fun FreeformManualBoundsEditor(
     val maxAllowedYDp = (safeMaxBottomDp - hDpInt).roundToInt().coerceAtLeast(0)
     val yDpInt = bounds.yDp.roundToInt().coerceIn(0, maxAllowedYDp)
 
-    // Keep slider ranges ergonomic on tall scrollable canvases while text input accepts full range
-    val sliderMaxYDp = minOf(
+    // Keep slider ranges ergonomic on tall scrollable canvases while freezing range mid-drag
+    // so SliderState is not recreated while the user is actively dragging Y or H.
+    val targetSliderMaxYDp = minOf(
         maxAllowedYDp,
         maxOf(viewportHeightDp.roundToInt(), yDpInt + 320)
     ).coerceAtLeast(yDpInt)
-    val sliderMaxHDp = minOf(
+    val targetSliderMaxHDp = minOf(
         maxAllowedHDp,
         maxOf(viewportHeightDp.roundToInt(), hDpInt + 160)
     ).coerceAtLeast(maxOf(safeMinHDp, hDpInt))
+    var sliderMaxYDp by remember { mutableIntStateOf(targetSliderMaxYDp) }
+    var sliderMaxHDp by remember { mutableIntStateOf(targetSliderMaxHDp) }
+    if (editStartBounds == null) {
+        sliderMaxYDp = targetSliderMaxYDp
+        sliderMaxHDp = targetSliderMaxHDp
+    }
 
-    fun applyFromSlider(next: FreeformBounds) {
-        if (sliderStartBounds == null) {
-            sliderStartBounds = latestBounds
+    fun applyEditPreview(next: FreeformBounds) {
+        if (editStartBounds == null) {
+            editStartBounds = latestBounds
         }
         onSetBounds(next)
     }
 
-    fun finishSlider() {
-        val before = sliderStartBounds
-        sliderStartBounds = null
+    fun finishEdit() {
+        val before = editStartBounds
+        editStartBounds = null
         if (before != null && latestBounds != before) {
             onCommitHistory(before)
         }
     }
 
-    fun applyFromText(next: FreeformBounds) {
-        val before = latestBounds
-        if (next != before) {
+    fun commitTextValue(next: FreeformBounds) {
+        val before = editStartBounds ?: latestBounds
+        editStartBounds = null
+        if (next != latestBounds) {
             onSetBounds(next)
+        }
+        if (next != before) {
             onCommitHistory(before)
         }
     }
@@ -419,11 +437,14 @@ private fun FreeformManualBoundsEditor(
             max = maxXPct,
             sliderMax = maxXPct,
             onSliderChange = { nextX ->
-                applyFromSlider(latestBounds.copy(xFrac = (nextX / 100f).coerceIn(0f, 1f)))
+                applyEditPreview(latestBounds.copy(xFrac = (nextX / 100f).coerceIn(0f, 1f)))
             },
-            onSliderFinished = ::finishSlider,
-            onManualCommit = { nextX ->
-                applyFromText(latestBounds.copy(xFrac = (nextX.coerceIn(0, maxXPct) / 100f)))
+            onSliderFinished = ::finishEdit,
+            onTextPreview = { nextX ->
+                applyEditPreview(latestBounds.copy(xFrac = (nextX.coerceIn(0, maxXPct) / 100f)))
+            },
+            onTextCommit = { nextX ->
+                commitTextValue(latestBounds.copy(xFrac = (nextX.coerceIn(0, maxXPct) / 100f)))
             }
         )
 
@@ -435,11 +456,14 @@ private fun FreeformManualBoundsEditor(
             max = maxAllowedYDp,
             sliderMax = sliderMaxYDp,
             onSliderChange = { nextY ->
-                applyFromSlider(latestBounds.copy(yDp = nextY.toFloat().coerceAtLeast(0f)))
+                applyEditPreview(latestBounds.copy(yDp = nextY.toFloat().coerceAtLeast(0f)))
             },
-            onSliderFinished = ::finishSlider,
-            onManualCommit = { nextY ->
-                applyFromText(latestBounds.copy(yDp = nextY.coerceIn(0, maxAllowedYDp).toFloat()))
+            onSliderFinished = ::finishEdit,
+            onTextPreview = { nextY ->
+                applyEditPreview(latestBounds.copy(yDp = nextY.coerceIn(0, maxAllowedYDp).toFloat()))
+            },
+            onTextCommit = { nextY ->
+                commitTextValue(latestBounds.copy(yDp = nextY.coerceIn(0, maxAllowedYDp).toFloat()))
             }
         )
 
@@ -453,13 +477,18 @@ private fun FreeformManualBoundsEditor(
             onSliderChange = { nextW ->
                 val clampedWFrac = (nextW.coerceIn(safeMinWPct, 100) / 100f)
                 val clampedXFrac = latestBounds.xFrac.coerceIn(0f, (1f - clampedWFrac).coerceAtLeast(0f))
-                applyFromSlider(latestBounds.copy(xFrac = clampedXFrac, wFrac = clampedWFrac))
+                applyEditPreview(latestBounds.copy(xFrac = clampedXFrac, wFrac = clampedWFrac))
             },
-            onSliderFinished = ::finishSlider,
-            onManualCommit = { nextW ->
+            onSliderFinished = ::finishEdit,
+            onTextPreview = { nextW ->
                 val clampedWFrac = (nextW.coerceIn(safeMinWPct, 100) / 100f)
                 val clampedXFrac = latestBounds.xFrac.coerceIn(0f, (1f - clampedWFrac).coerceAtLeast(0f))
-                applyFromText(latestBounds.copy(xFrac = clampedXFrac, wFrac = clampedWFrac))
+                applyEditPreview(latestBounds.copy(xFrac = clampedXFrac, wFrac = clampedWFrac))
+            },
+            onTextCommit = { nextW ->
+                val clampedWFrac = (nextW.coerceIn(safeMinWPct, 100) / 100f)
+                val clampedXFrac = latestBounds.xFrac.coerceIn(0f, (1f - clampedWFrac).coerceAtLeast(0f))
+                commitTextValue(latestBounds.copy(xFrac = clampedXFrac, wFrac = clampedWFrac))
             }
         )
 
@@ -473,13 +502,18 @@ private fun FreeformManualBoundsEditor(
             onSliderChange = { nextH ->
                 val clampedH = nextH.coerceIn(safeMinHDp, maxAllowedHDp).toFloat()
                 val clampedY = latestBounds.yDp.coerceIn(0f, (safeMaxBottomDp - clampedH).coerceAtLeast(0f))
-                applyFromSlider(latestBounds.copy(yDp = clampedY, hDp = clampedH))
+                applyEditPreview(latestBounds.copy(yDp = clampedY, hDp = clampedH))
             },
-            onSliderFinished = ::finishSlider,
-            onManualCommit = { nextH ->
+            onSliderFinished = ::finishEdit,
+            onTextPreview = { nextH ->
                 val clampedH = nextH.coerceIn(safeMinHDp, maxAllowedHDp).toFloat()
                 val clampedY = latestBounds.yDp.coerceIn(0f, (safeMaxBottomDp - clampedH).coerceAtLeast(0f))
-                applyFromText(latestBounds.copy(yDp = clampedY, hDp = clampedH))
+                applyEditPreview(latestBounds.copy(yDp = clampedY, hDp = clampedH))
+            },
+            onTextCommit = { nextH ->
+                val clampedH = nextH.coerceIn(safeMinHDp, maxAllowedHDp).toFloat()
+                val clampedY = latestBounds.yDp.coerceIn(0f, (safeMaxBottomDp - clampedH).coerceAtLeast(0f))
+                commitTextValue(latestBounds.copy(yDp = clampedY, hDp = clampedH))
             }
         )
 
@@ -497,21 +531,64 @@ private fun ManualMetricSliderRow(
     sliderMax: Int,
     onSliderChange: (Int) -> Unit,
     onSliderFinished: () -> Unit,
-    onManualCommit: (Int) -> Unit
+    onTextPreview: (Int) -> Unit,
+    onTextCommit: (Int) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val focusManager = LocalFocusManager.current
-    var textValue by remember { mutableStateOf(value.toString()) }
+    val textFieldState = rememberTextFieldState(initialText = value.toString())
+    val latestValue by rememberUpdatedState(value)
+    val latestMin by rememberUpdatedState(min)
+    val latestMax by rememberUpdatedState(max)
+    val latestOnTextPreview by rememberUpdatedState(onTextPreview)
+    val latestOnTextCommit by rememberUpdatedState(onTextCommit)
+    var isTextFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(value) {
-        if (textValue.toIntOrNull() != value) {
-            textValue = value.toString()
+        val target = value.toString()
+        if (!isTextFocused && textFieldState.text.toString() != target) {
+            textFieldState.setTextAndPlaceCursorAtEnd(target)
+        }
+    }
+
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { current ->
+            if (!isTextFocused) return@collect
+            val parsed = current.toIntOrNull()
+            if (parsed != null && parsed in latestMin..latestMax && parsed != latestValue) {
+                latestOnTextPreview(parsed)
+            }
         }
     }
 
     val safeSliderMax = maxOf(min, sliderMax)
     val sliderEnabled = safeSliderMax > min
     val sliderRange = if (sliderEnabled) min.toFloat()..safeSliderMax.toFloat() else min.toFloat()..(min + 1).toFloat()
+    val clampedSliderValue = value.coerceIn(min, safeSliderMax).toFloat()
+    val sliderState = remember(min, safeSliderMax) {
+        SliderState(
+            value = clampedSliderValue,
+            trackRange = sliderRange
+        )
+    }
+    LaunchedEffect(clampedSliderValue, sliderState) {
+        if (abs(sliderState.value - clampedSliderValue) >= 0.5f) {
+            sliderState.value = clampedSliderValue
+        }
+    }
+
+    fun commitTextEdit(clearFocus: Boolean) {
+        val parsed = textFieldState.text.toString().toIntOrNull()
+        val committed = (parsed ?: latestValue).coerceIn(latestMin, latestMax)
+        val committedStr = committed.toString()
+        if (textFieldState.text.toString() != committedStr) {
+            textFieldState.setTextAndPlaceCursorAtEnd(committedStr)
+        }
+        latestOnTextCommit(committed)
+        if (clearFocus) {
+            focusManager.clearFocus()
+        }
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -526,14 +603,17 @@ private fun ManualMetricSliderRow(
             modifier = Modifier.width(18.dp)
         )
         Slider(
-            value = value.coerceIn(min, safeSliderMax).toFloat(),
+            state = sliderState,
             onValueChange = { raw ->
+                sliderState.value = raw
                 val rounded = raw.roundToInt().coerceIn(min, safeSliderMax)
-                textValue = rounded.toString()
+                val roundedStr = rounded.toString()
+                if (textFieldState.text.toString() != roundedStr) {
+                    textFieldState.setTextAndPlaceCursorAtEnd(roundedStr)
+                }
                 onSliderChange(rounded)
             },
             onValueChangeFinished = onSliderFinished,
-            valueRange = sliderRange,
             enabled = sliderEnabled,
             colors = SliderDefaults.colors(
                 thumbColor = palette.primary,
@@ -556,16 +636,23 @@ private fun ManualMetricSliderRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             BasicTextField(
-                value = textValue,
-                onValueChange = { raw ->
-                    val digits = raw.filter { it.isDigit() }.take(4)
-                    textValue = digits
-                    val parsed = digits.toIntOrNull()
-                    if (parsed != null && parsed in min..max) {
-                        onManualCommit(parsed)
+                state = textFieldState,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                inputTransformation = InputTransformation {
+                    val raw = asCharSequence()
+                    val filtered = buildString(4) {
+                        for (i in 0 until raw.length) {
+                            val ch = raw[i]
+                            if (ch.isDigit()) {
+                                append(ch)
+                                if (length == 4) break
+                            }
+                        }
+                    }
+                    if (raw.toString() != filtered) {
+                        replace(0, length, filtered)
                     }
                 },
-                singleLine = true,
                 textStyle = MaterialTheme.typography.labelSmall.copy(
                     color = palette.textPrimary,
                     fontWeight = FontWeight.SemiBold,
@@ -576,16 +663,16 @@ private fun ManualMetricSliderRow(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done
                 ),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        val parsed = textValue.toIntOrNull()
-                        val committed = (parsed ?: value).coerceIn(min, max)
-                        textValue = committed.toString()
-                        onManualCommit(committed)
-                        focusManager.clearFocus()
+                onKeyboardAction = { commitTextEdit(clearFocus = true) },
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { focusState ->
+                        val wasFocused = isTextFocused
+                        isTextFocused = focusState.isFocused
+                        if (wasFocused && !focusState.isFocused) {
+                            commitTextEdit(clearFocus = false)
+                        }
                     }
-                ),
-                modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(2.dp))
             Text(

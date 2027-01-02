@@ -2,6 +2,7 @@ package com.anu.launcher.feature.notifications
 import com.anu.launcher.data.SnoozedNotificationEntry
 import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
+import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 import com.anu.launcher.shell.LauncherCommand
 import com.anu.launcher.shell.LocalLauncherDispatch
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
@@ -686,9 +687,10 @@ fun SnoozedNotificationsSheetDialog(
 ) {
     val palette = LocalLauncherPalette.current
     val isLauncherStarted = LocalIsLauncherStarted.current
+    val systemTimeChangeTick = LocalSystemTimeChangeTick.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(isLauncherStarted, entries) {
+    LaunchedEffect(isLauncherStarted, entries, systemTimeChangeTick) {
         if (!isLauncherStarted || entries.isEmpty()) return@LaunchedEffect
         while (true) {
             val now = System.currentTimeMillis()
