@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.NotificationHistoryEntry
+import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalIs24HourFormat
@@ -81,7 +82,7 @@ fun NotificationHistoryDialog(
     historyEnabled: Boolean,
     appIconByPackage: Map<String, ImageBitmap?>,
     onDismiss: () -> Unit,
-    onOpenAppPackage: (String) -> Unit,
+    onOpenEntry: (NotificationHistoryEntry) -> Unit,
     onCreateRuleFromEntry: (NotificationHistoryEntry) -> Unit = {},
     onDeleteEntry: (String) -> Unit,
     onClearAll: () -> Unit,
@@ -299,7 +300,7 @@ fun NotificationHistoryDialog(
                                 .combinedClickable(
                                     onClick = {
                                         onDismiss()
-                                        onOpenAppPackage(entry.packageName)
+                                        onOpenEntry(entry)
                                     },
                                     onLongClick = {
                                         confirmClear = false
@@ -382,7 +383,7 @@ fun NotificationHistoryDialog(
             onOpenApp = {
                 menuEntry = null
                 onDismiss()
-                onOpenAppPackage(selected.packageName)
+                onOpenEntry(selected)
             },
             onCreateRule = {
                 menuEntry = null
@@ -444,7 +445,7 @@ private fun NotificationHistoryEntryOptionsDialog(
         packageName = entry.packageName,
         channelId = entry.channelId,
         channelName = entry.channelName,
-        primaryOpenLabel = "Open app",
+        primaryOpenLabel = if (NotificationHistoryStore.resolveContentIntent(entry) != null) "Open notification" else "Open app",
         headerIcon = { NotificationEntryAppIcon(appIcon, entry.appName, R.drawable.ic_notifications, 36.dp, 28.dp) },
         extraBadge = if (!entry.matchedRuleName.isNullOrBlank()) {
             {

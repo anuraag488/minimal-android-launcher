@@ -25,7 +25,12 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.HomeGestureSlot
+import com.anu.launcher.core.LauncherLogger
+import com.anu.launcher.data.NotificationHistoryEntry
+import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.service.NotificationHub
+import com.anu.launcher.service.PendingIntentCompat
+import com.anu.launcher.system.LauncherSystemIntentHelper
 import com.anu.launcher.shell.syncPinnedShortcutsForPkg
 
 @Stable
@@ -177,29 +182,68 @@ internal fun LauncherSettingsDialogsHost(
             context = context,
             stateHolder = stateHolder,
             appIconByPackage = appIconByPackage,
-            onOpenAppPackage = { pkg ->
-                val launchDirect = {
-                    val launch = context.packageManager.getLaunchIntentForPackage(pkg)
-                    if (launch != null) runQuietly { context.startActivity(launch) } else onShowToast("App not installed")
+            onOpenEntry = { entry: NotificationHistoryEntry ->
+                val pkg = entry.packageName
+                val serial = entry.userSerialNumber
+                val matchingApp = allApps.firstOrNull { app ->
+                    app.packageName == pkg &&
+                        if (serial >= 0L) app.userSerialNumber == serial else app.isPersonalProfile
+                } ?: allApps.firstOrNull { it.packageName == pkg }
+                val executeOpen = {
+                    val pending = NotificationHistoryStore.resolveContentIntent(entry)
+                    val sentDirect = if (pending != null) {
+                        try {
+                            PendingIntentCompat.send(pending, context)
+                            true
+                        } catch (err: Throwable) {
+                            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
+                            LauncherLogger.d(
+                                "NotificationHistory",
+                                "History contentIntent expired/cancelled for $pkg; falling back to app launch (${err::class.simpleName})"
+                            )
+                            NotificationHistoryStore.removeContentIntent(entry.id)
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                    if (!sentDirect) {
+                        if (matchingApp != null) {
+                            LauncherSystemIntentHelper.launchAppDirect(context, matchingApp, onShowToast)
+                        } else {
+                            val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                            if (launch != null) runQuietly { context.startActivity(launch) } else onShowToast("App not installed")
+                        }
+                    }
                 }
                 val live = stateHolder.state
-                val lockedKey = live.lockedAppKeys.firstOrNull { it.startsWith("$pkg/") && "#u" !in it }
                 val timeoutSec = live.settings.appLockTimeoutSeconds
-                if (lockedKey != null && !AppLockSessionStore.isPackageUnlocked(pkg, timeoutSec)) {
-                    val appLabel = allApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
+                val lockedByProfile = live.isPackageLocked(pkg, serial)
+                if (lockedByProfile && !AppLockSessionStore.isPackageUnlocked(pkg, timeoutSec, serial)) {
+                    val appLabel = matchingApp?.label ?: entry.appName.ifBlank { pkg }
+                    val lockedKey = matchingApp?.key?.takeIf { live.isAppLocked(it) }
                     onAuthenticateUser(
                         "Unlock $appLabel",
                         "Verify identity to open $appLabel"
                     ) {
-                        AppLockSessionStore.markAppUnlocked(
-                            appKey = lockedKey,
-                            packageName = pkg,
-                            timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds
-                        )
-                        launchDirect()
+                        val latestTimeout = stateHolder.state.settings.appLockTimeoutSeconds
+                        if (lockedKey != null) {
+                            AppLockSessionStore.markAppUnlocked(
+                                appKey = lockedKey,
+                                packageName = pkg,
+                                timeoutSeconds = latestTimeout
+                            )
+                        } else {
+                            AppLockSessionStore.markPackageUnlocked(
+                                packageName = pkg,
+                                timeoutSeconds = latestTimeout,
+                                userSerialNumber = serial
+                            )
+                        }
+                        executeOpen()
                     }
                 } else {
-                    launchDirect()
+                    executeOpen()
                 }
             },
             onCreateRuleFromEntry = { entry ->

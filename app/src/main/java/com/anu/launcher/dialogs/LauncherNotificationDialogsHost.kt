@@ -21,7 +21,13 @@ import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
+import com.anu.launcher.core.LauncherLogger
+import com.anu.launcher.data.NotificationHistoryEntry
+import com.anu.launcher.data.NotificationHistoryStore
+import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.service.NotificationHub
+import com.anu.launcher.service.PendingIntentCompat
+import com.anu.launcher.system.LauncherSystemIntentHelper
 import com.anu.launcher.feature.notifications.AllNotificationsSheetDialog
 import com.anu.launcher.feature.notifications.AppNotificationsPreviewDialog
 
@@ -40,6 +46,7 @@ import com.anu.launcher.shell.LauncherDialog
 import com.anu.launcher.shell.LauncherUiState
 import com.anu.launcher.shell.LocalLauncherDispatch
 import com.anu.launcher.shell.redactedForLockedApp
+import com.anu.launcher.shell.runWithAppUnlock
 import com.anu.launcher.shell.runWithPackageUnlock
 import com.anu.launcher.shell.shouldRedactPackageNotification
 import com.anu.launcher.shell.snoozeNotificationWithRecord
@@ -192,7 +199,64 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             context = context,
             stateHolder = stateHolder,
             appIconByPackage = appIconByPackage,
-            onOpenAppPackage = { pkg -> openAppPackageRespectingLock(pkg, true) },
+            onOpenEntry = { entry: NotificationHistoryEntry ->
+                val pkg = entry.packageName
+                val serial = entry.userSerialNumber
+                val matchingApp = appsByKey.values.firstOrNull { app ->
+                    app.packageName == pkg &&
+                        if (serial >= 0L) app.userSerialNumber == serial else app.isPersonalProfile
+                } ?: appsByKey.values.firstOrNull { it.packageName == pkg }
+                val executeOpen: () -> Unit = {
+                    val pending = NotificationHistoryStore.resolveContentIntent(entry)
+                    val sentDirect = if (pending != null) {
+                        try {
+                            PendingIntentCompat.send(pending, context)
+                            true
+                        } catch (err: Throwable) {
+                            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
+                            LauncherLogger.d(
+                                "NotificationHistory",
+                                "History contentIntent expired/cancelled for $pkg; falling back to app launch (${err::class.simpleName})"
+                            )
+                            NotificationHistoryStore.removeContentIntent(entry.id)
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                    if (!sentDirect) {
+                        if (matchingApp != null) {
+                            stateHolder.recordAppLaunch(matchingApp.key)
+                            LauncherSystemIntentHelper.launchAppDirect(context, matchingApp, callbacks.onShowToast)
+                        } else {
+                            val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+                            if (launchIntent != null) {
+                                runQuietly { context.startActivity(launchIntent) }
+                            } else {
+                                callbacks.onShowToast("App not installed")
+                            }
+                        }
+                    }
+                }
+                if (matchingApp != null && stateHolder.state.isAppLocked(matchingApp.key)) {
+                    stateHolder.runWithAppUnlock(
+                        app = matchingApp,
+                        subtitle = "Verify identity to open ${matchingApp.label}",
+                        callbacks = callbacks,
+                        onUnlocked = executeOpen
+                    )
+                } else {
+                    val label = matchingApp?.label ?: entry.appName.ifBlank { pkg }
+                    stateHolder.runWithPackageUnlock(
+                        packageName = pkg,
+                        title = "Unlock $label",
+                        subtitle = "Verify identity to open $label",
+                        callbacks = callbacks,
+                        userSerialNumber = serial,
+                        onUnlocked = executeOpen
+                    )
+                }
+            },
             onCreateRuleFromEntry = { entry ->
                 ui.closeDialog<LauncherDialog.NotificationHistory>()
                 ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(fromHistoryEntry = entry)))

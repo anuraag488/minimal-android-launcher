@@ -210,7 +210,7 @@ internal fun SharedNotificationHistoryDialog(
     context: Context,
     stateHolder: LauncherStateHolder,
     appIconByPackage: Map<String, ImageBitmap?>,
-    onOpenAppPackage: (String) -> Unit,
+    onOpenEntry: (NotificationHistoryEntry) -> Unit,
     onCreateRuleFromEntry: (NotificationHistoryEntry) -> Unit,
     onShowToast: (String) -> Unit,
     onDismiss: () -> Unit
@@ -233,7 +233,7 @@ internal fun SharedNotificationHistoryDialog(
             historyEntries
         } else {
             historyEntries.map { entry ->
-                if (launcherState.shouldRedactPackageNotification(entry.packageName)) {
+                if (launcherState.shouldRedactPackageNotification(entry.packageName, entry.userSerialNumber)) {
                     entry.redactedForLockedApp()
                 } else {
                     entry
@@ -246,7 +246,7 @@ internal fun SharedNotificationHistoryDialog(
         historyEnabled = launcherState.settings.notificationHistoryEnabled,
         appIconByPackage = appIconByPackage,
         onDismiss = onDismiss,
-        onOpenAppPackage = onOpenAppPackage,
+        onOpenEntry = onOpenEntry,
         onCreateRuleFromEntry = onCreateRuleFromEntry,
         onDeleteEntry = { entryId -> NotificationHistoryStore.deleteEntry(appCtx, entryId) },
         onClearAll = {

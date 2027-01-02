@@ -402,10 +402,12 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                                 isOngoing = isOngoing,
                                 isMedia = isMedia,
                                 appIcon = null,
-                                contentIntent = null,
+                                contentIntent = notification.contentIntent,
                                 actions = emptyList(),
                                 channelId = chId,
-                                channelName = chName
+                                channelName = chName,
+                                userSerialNumber = userSerialNumber,
+                                profileType = profileType
                             )
                         } else {
                             null
@@ -433,10 +435,12 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                         isOngoing = isOngoing,
                         isMedia = isMedia,
                         appIcon = null,
-                        contentIntent = null,
+                        contentIntent = notification.contentIntent,
                         actions = emptyList(),
                         channelId = chId,
-                        channelName = chName
+                        channelName = chName,
+                        userSerialNumber = userSerialNumber,
+                        profileType = profileType
                     )
                 } else {
                     null

@@ -1,9 +1,11 @@
 package com.anu.launcher.data
 import com.anu.launcher.core.LauncherLogger
 
+import android.app.PendingIntent
 import android.content.Context
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.isDownloadProgressNotification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +18,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data class NotificationHistoryEntry(
@@ -31,7 +34,8 @@ data class NotificationHistoryEntry(
     val matchedRuleName: String? = null,
     val matchedRuleActions: String? = null,
     val channelId: String? = null,
-    val channelName: String? = null
+    val channelName: String? = null,
+    val userSerialNumber: Long = -1L
 )
 
 private data class HistoryDedupKey(
@@ -55,6 +59,34 @@ object NotificationHistoryStore {
 
     private val _entries = MutableStateFlow<List<NotificationHistoryEntry>>(emptyList())
     val entries: StateFlow<List<NotificationHistoryEntry>> = _entries.asStateFlow()
+
+    // In-memory cache of notification contentIntents (PendingIntent cannot be serialized to JSON).
+    // Remains valid across dismissal while the process is alive unless cancelled / FLAG_ONE_SHOT by the source app.
+    private val contentIntentsByEntryId = ConcurrentHashMap<String, PendingIntent>()
+
+    fun resolveContentIntent(entry: NotificationHistoryEntry): PendingIntent? {
+        contentIntentsByEntryId[entry.id]?.let { return it }
+        if (!entry.dismissed) {
+            NotificationHub.notifications.value
+                .firstOrNull { it.key == entry.notificationKey }
+                ?.contentIntent
+                ?.let { liveIntent ->
+                    contentIntentsByEntryId[entry.id] = liveIntent
+                    return liveIntent
+                }
+        }
+        return null
+    }
+
+    fun removeContentIntent(entryId: String) {
+        contentIntentsByEntryId.remove(entryId)
+    }
+
+    private fun pruneContentIntents(validEntries: List<NotificationHistoryEntry>) {
+        if (contentIntentsByEntryId.isEmpty()) return
+        val validIds = validEntries.mapTo(HashSet(validEntries.size)) { it.id }
+        contentIntentsByEntryId.keys.retainAll(validIds)
+    }
 
     private val diskWriter = CoalescingDiskWriter<Pair<Context, List<NotificationHistoryEntry>>>(
         onWrite = { (appCtx, list) -> writeToDisk(appCtx, list) },
@@ -140,8 +172,9 @@ object NotificationHistoryStore {
                 val ruleMatch = ruleMatchesByKey[item.key]
                 val existingIdx = indexByKey[key]
                 if (existingIdx == null) {
+                    val entryId = UUID.randomUUID().toString()
                     val entry = NotificationHistoryEntry(
-                        id = UUID.randomUUID().toString(),
+                        id = entryId,
                         notificationKey = item.key,
                         packageName = item.packageName,
                         appName = item.appName.ifBlank { item.packageName },
@@ -153,13 +186,16 @@ object NotificationHistoryStore {
                         matchedRuleName = ruleMatch?.first,
                         matchedRuleActions = ruleMatch?.second,
                         channelId = item.channelId,
-                        channelName = item.channelName
+                        channelName = item.channelName,
+                        userSerialNumber = item.userSerialNumber
                     )
+                    item.contentIntent?.let { contentIntentsByEntryId[entryId] = it }
                     current.add(entry)
                     indexByKey[key] = current.lastIndex
                     changed = true
                 } else {
                     val existingEntry = current[existingIdx]
+                    item.contentIntent?.let { contentIntentsByEntryId[existingEntry.id] = it }
                     val needsStatusUpdate = existingEntry.dismissed != markDismissed
                     val needsRuleUpdate = ruleMatch != null && (
                         existingEntry.matchedRuleName != ruleMatch.first ||
@@ -167,14 +203,16 @@ object NotificationHistoryStore {
                         )
                     val needsChannelUpdate = (existingEntry.channelId == null && !item.channelId.isNullOrBlank()) ||
                         (existingEntry.channelName == null && !item.channelName.isNullOrBlank())
-                    if (needsStatusUpdate || needsRuleUpdate || needsChannelUpdate) {
+                    val needsSerialUpdate = existingEntry.userSerialNumber < 0L && item.userSerialNumber >= 0L
+                    if (needsStatusUpdate || needsRuleUpdate || needsChannelUpdate || needsSerialUpdate) {
                         current[existingIdx] = existingEntry.copy(
                             dismissed = markDismissed,
                             dismissedAtMillis = if (markDismissed) (existingEntry.dismissedAtMillis ?: nowMs) else null,
                             matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
                             matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions,
                             channelId = existingEntry.channelId ?: item.channelId,
-                            channelName = existingEntry.channelName ?: item.channelName
+                            channelName = existingEntry.channelName ?: item.channelName,
+                            userSerialNumber = if (existingEntry.userSerialNumber >= 0L) existingEntry.userSerialNumber else item.userSerialNumber
                         )
                         changed = true
                     }
@@ -189,6 +227,7 @@ object NotificationHistoryStore {
 
             if (changed) {
                 val sorted = current.sortedByDescending { it.postTime }.take(clampedLimit)
+                pruneContentIntents(sorted)
                 _entries.value = sorted
                 enqueueSave(appCtx, sorted, debounceMs = 1_500L)
             }
@@ -206,6 +245,7 @@ object NotificationHistoryStore {
             synchronized(lock) {
                 if (_entries.value.size > clampedLimit) {
                     val next = _entries.value.take(clampedLimit)
+                    pruneContentIntents(next)
                     _entries.value = next
                     enqueueSave(appCtx, next)
                 }
@@ -241,6 +281,7 @@ object NotificationHistoryStore {
         val appCtx = context.applicationContext
         synchronized(lock) {
             loaded = true
+            contentIntentsByEntryId.clear()
             _entries.value = emptyList()
             enqueueSave(appCtx, emptyList())
         }
