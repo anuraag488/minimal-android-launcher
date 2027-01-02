@@ -638,10 +638,17 @@ data class LauncherState(
 
     fun isAppLocked(appKey: String): Boolean = appKey in lockedAppKeys
 
-    fun isPackageLocked(packageName: String): Boolean {
+    fun isPackageLocked(packageName: String, userSerialNumber: Long = -1L): Boolean {
         if (packageName.isBlank() || lockedAppKeys.isEmpty()) return false
         val prefix = "$packageName/"
-        return lockedAppKeys.any { it.startsWith(prefix) }
+        val profileSuffix = if (userSerialNumber >= 0L) "#u$userSerialNumber" else null
+        return lockedAppKeys.any { key ->
+            key.startsWith(prefix) && if (profileSuffix != null) {
+                key.endsWith(profileSuffix)
+            } else {
+                "#u" !in key
+            }
+        }
     }
 
 }

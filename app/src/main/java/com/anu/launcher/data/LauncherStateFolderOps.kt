@@ -10,6 +10,7 @@ import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import kotlin.math.roundToInt
 import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
@@ -50,14 +51,22 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
     if (pageIndex !in state.pages.indices) return false
     val targetPageSnapshot = state.pages[pageIndex]
     val foldersToDelete = if (removeContents) {
-        val otherPageFolderIds = state.pages
-            .filterIndexed { idx, _ -> idx != pageIndex }
-            .asSequence()
-            .flatMap { it.items.asSequence() }
-            .filterIsInstance<HomeItem.FolderRef>()
-            .mapTo(HashSet()) { it.folderId }
+        val otherPageFolderIds = buildSet {
+            state.pages
+                .filterIndexed { idx, _ -> idx != pageIndex }
+                .asSequence()
+                .flatMap { it.items.asSequence() }
+                .filterIsInstance<HomeItem.FolderRef>()
+                .forEach { add(it.folderId) }
+            targetPageSnapshot.items
+                .asSequence()
+                .filter { it.pinMode == HomeItemPinMode.ALL_PAGES }
+                .filterIsInstance<HomeItem.FolderRef>()
+                .forEach { add(it.folderId) }
+        }
         buildSet {
             targetPageSnapshot.items
+                .filterNot { it.pinMode == HomeItemPinMode.ALL_PAGES }
                 .filterIsInstance<HomeItem.FolderRef>()
                 .forEach { ref ->
                     val fid = ref.folderId
@@ -75,16 +84,34 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
     val widgetIdsToDelete = mutableListOf<Int>()
     update { current ->
         val targetPage = current.pages.getOrNull(pageIndex) ?: return@update current
+        val (pinnedAllPagesItems, pageLocalItems) = targetPage.items.partition {
+            it.pinMode == HomeItemPinMode.ALL_PAGES
+        }
         val fallbackIndex = if (pageIndex > 0) pageIndex - 1 else 1
         if (removeContents) {
-            targetPage.items
+            pageLocalItems
                 .filterIsInstance<HomeItem.Widget>()
                 .forEach { widgetIdsToDelete.add(it.appWidgetId) }
             foldersToDelete.forEach { delId ->
                 current.folders[delId]?.widgets?.forEach { widgetIdsToDelete.add(it.appWidgetId) }
             }
         }
-        val nextPages = current.pages.filterIndexed { idx, _ -> idx != pageIndex }
+        val nextPagesRaw = current.pages.filterIndexed { idx, _ -> idx != pageIndex }
+        val preferredDest = if (fallbackIndex > pageIndex) fallbackIndex - 1 else fallbackIndex
+        val destinationIndex = preferredDest.coerceIn(0, (nextPagesRaw.size - 1).coerceAtLeast(0))
+        // Always migrate globally-pinned ALL_PAGES items to a surviving page preserving exact coordinates.
+        val nextPages = if (pinnedAllPagesItems.isNotEmpty() && destinationIndex in nextPagesRaw.indices) {
+            nextPagesRaw.mapIndexed { idx, page ->
+                if (idx != destinationIndex) page
+                else {
+                    val existingIds = page.items.mapTo(HashSet()) { it.id }
+                    val toAttach = pinnedAllPagesItems.filterNot { it.id in existingIds }
+                    if (toAttach.isEmpty()) page else page.copy(items = page.items + toAttach)
+                }
+            }
+        } else {
+            nextPagesRaw
+        }
         val nextPrimary = when {
             pageIndex < current.safePrimaryPageIndex -> (current.safePrimaryPageIndex - 1).coerceAtLeast(0)
             else -> current.safePrimaryPageIndex.coerceIn(0, (nextPages.size - 1).coerceAtLeast(0))
@@ -107,7 +134,7 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
                 )
             }
             val removedShortcutIds = buildList {
-                targetPage.items
+                pageLocalItems
                     .filterIsInstance<HomeItem.PinnedShortcutRef>()
                     .forEach { add(it.shortcutId) }
                 foldersToDelete.forEach { delId ->
@@ -116,7 +143,7 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
             }.distinct()
             cleaned = pruneOrphanShortcutStats(cleaned, removedShortcutIds)
             val removedContactKeys = buildList {
-                targetPage.items
+                pageLocalItems
                     .filterIsInstance<HomeItem.ContactRef>()
                     .forEach { add(it.lookupKey) }
                 foldersToDelete.forEach { delId ->
@@ -130,14 +157,12 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
                 pages = nextPages,
                 primaryPageIndex = nextPrimary
             )
-            val preferredDest = if (fallbackIndex > pageIndex) fallbackIndex - 1 else fallbackIndex
-            val destinationIndex = preferredDest.coerceIn(0, (nextPages.size - 1).coerceAtLeast(0))
             val destItems = mergedState.pages.getOrNull(destinationIndex)?.items.orEmpty()
             val existingAppKeys = destItems.filterIsInstance<HomeItem.AppShortcut>().mapTo(HashSet()) { it.appKey }
             val existingFolderIds = destItems.filterIsInstance<HomeItem.FolderRef>().mapTo(HashSet()) { it.folderId }
             val existingShortcutIds = destItems.filterIsInstance<HomeItem.PinnedShortcutRef>().mapTo(HashSet()) { it.shortcutId }
             val existingContactKeys = destItems.filterIsInstance<HomeItem.ContactRef>().mapTo(HashSet()) { it.lookupKey }
-            targetPage.items.forEach { item ->
+            pageLocalItems.forEach { item ->
                 val isDuplicate = when (item) {
                     is HomeItem.AppShortcut -> !existingAppKeys.add(item.appKey)
                     is HomeItem.FolderRef -> !existingFolderIds.add(item.folderId)

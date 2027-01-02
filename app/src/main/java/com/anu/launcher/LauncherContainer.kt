@@ -83,6 +83,10 @@ internal class LauncherContainer(
         )
     }
 
+    fun invalidateShortcutIcons() {
+        _shortcutIconsFlow.value = CachedShortcutIconsSnapshot()
+    }
+
     private val pendingRestartFlag = AtomicBoolean(false)
 
     fun getOrCreateSession(

@@ -183,7 +183,7 @@ internal fun LauncherSettingsDialogsHost(
                     if (launch != null) runQuietly { context.startActivity(launch) } else onShowToast("App not installed")
                 }
                 val live = stateHolder.state
-                val lockedKey = live.lockedAppKeys.firstOrNull { it.startsWith("$pkg/") }
+                val lockedKey = live.lockedAppKeys.firstOrNull { it.startsWith("$pkg/") && "#u" !in it }
                 val timeoutSec = live.settings.appLockTimeoutSeconds
                 if (lockedKey != null && !AppLockSessionStore.isPackageUnlocked(pkg, timeoutSec)) {
                     val appLabel = allApps.firstOrNull { it.packageName == pkg }?.label ?: pkg

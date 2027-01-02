@@ -415,14 +415,12 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                 }
             }
 
-            // 4. Auto-dismiss
-            if (matchedRules.any { it.actionAutoDismiss }) {
-                LauncherLogger.i(LauncherNotificationListenerService.TAG, "Rule action: autoDismiss pkg=${sbn.packageName} clearable=${sbn.isClearable}")
-                if (sbn.isClearable) {
-                    pendingCancelKeys[sbn.key] = nowRuleMs
-                    runQuietly { cancelNotification(sbn.key) }
-                }
-                val historyItem = if (!skipHistory && !(hideOngoingForHistory && (isOngoing || !sbn.isClearable))) {
+            // 4. Auto-dismiss (only clearable notifications can be cancelled by Android)
+            if (sbn.isClearable && matchedRules.any { it.actionAutoDismiss }) {
+                LauncherLogger.i(LauncherNotificationListenerService.TAG, "Rule action: autoDismiss pkg=${sbn.packageName}")
+                pendingCancelKeys[sbn.key] = nowRuleMs
+                runQuietly { cancelNotification(sbn.key) }
+                val historyItem = if (!skipHistory && !(hideOngoingForHistory && isOngoing)) {
                     val (chId, chName) = resolveChannelInfo(sbn)
                     ActiveNotificationItem(
                         key = sbn.key,

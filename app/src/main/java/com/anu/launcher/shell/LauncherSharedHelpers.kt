@@ -5,6 +5,7 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import android.content.Context
 import androidx.compose.ui.geometry.Offset
 import com.anu.launcher.data.AppRepository
+import com.anu.launcher.data.UserProfileRepository
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.recordAppShortcutLaunch
@@ -31,19 +32,21 @@ internal fun LauncherStateHolder.runWithPackageUnlock(
     title: String,
     subtitle: String,
     callbacks: LauncherActivityCallbacks,
+    userSerialNumber: Long = -1L,
     onUnlocked: () -> Unit
 ) {
     val live = state
     val timeoutSec = live.settings.appLockTimeoutSeconds
     if (
         packageName.isNotBlank() &&
-        live.isPackageLocked(packageName) &&
-        !AppLockSessionStore.isPackageUnlocked(packageName, timeoutSec)
+        live.isPackageLocked(packageName, userSerialNumber) &&
+        !AppLockSessionStore.isPackageUnlocked(packageName, timeoutSec, userSerialNumber)
     ) {
         callbacks.onAuthenticateUser(title, subtitle) {
             AppLockSessionStore.markPackageUnlocked(
                 packageName = packageName,
-                timeoutSeconds = state.settings.appLockTimeoutSeconds
+                timeoutSeconds = state.settings.appLockTimeoutSeconds,
+                userSerialNumber = userSerialNumber
             )
             onUnlocked()
         }
@@ -109,10 +112,13 @@ internal fun LauncherStateHolder.runWithHiddenVaultUnlock(
  * Returns true if notifications/history/snoozed items belonging to [packageName] should have
  * their sensitive content redacted until the app is unlocked.
  */
-internal fun LauncherState.shouldRedactPackageNotification(packageName: String): Boolean {
+internal fun LauncherState.shouldRedactPackageNotification(
+    packageName: String,
+    userSerialNumber: Long = -1L
+): Boolean {
     if (!settings.redactLockedAppNotifications || lockedAppKeys.isEmpty()) return false
-    return isPackageLocked(packageName) &&
-        !AppLockSessionStore.isPackageUnlocked(packageName, settings.appLockTimeoutSeconds)
+    return isPackageLocked(packageName, userSerialNumber) &&
+        !AppLockSessionStore.isPackageUnlocked(packageName, settings.appLockTimeoutSeconds, userSerialNumber)
 }
 
 /**
@@ -147,11 +153,13 @@ internal fun launchAvailableShortcutRespectingLock(
     callbacks: LauncherActivityCallbacks,
     beforeLaunch: () -> Unit = {}
 ) {
+    val shortcutSerial = UserProfileRepository.resolveProfileSerialNumber(context, item.shortcutInfo.userHandle)
     stateHolder.runWithPackageUnlock(
         packageName = item.packageName,
         title = "Unlock ${item.appName.ifBlank { item.label }}",
         subtitle = "Verify identity to open ${item.label}",
-        callbacks = callbacks
+        callbacks = callbacks,
+        userSerialNumber = shortcutSerial
     ) {
         val result = AppRepository.launchShortcutInfoDetailed(context, item.shortcutInfo)
         if (result.isSuccess) {

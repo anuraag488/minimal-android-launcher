@@ -190,18 +190,25 @@ internal fun MainActivity.reconfigureWidget(appWidgetId: Int) {
         showToast("This widget has no settings")
         return
     }
-    try {
-        appWidgetHost.startAppWidgetConfigureActivityForResult(
-            this,
-            appWidgetId,
-            0,
-            MainActivity.REQUEST_RECONFIGURE_WIDGET,
-            PendingIntentCompat.buildBackgroundStartOptions()
-        )
-    } catch (err: Throwable) {
-        if (err is kotlin.coroutines.cancellation.CancellationException) throw err
-        LauncherLogger.e(MainActivity.ERROR_TAG, "Failed to open widget settings for widgetId=$appWidgetId", err)
-        showToast("Unable to open widget settings")
+    val widgetPkg = info.provider.packageName
+    val widgetLabel = runCatching { info.loadLabel(packageManager).trim() }
+        .getOrNull()
+        .orEmpty()
+        .ifEmpty { widgetPkg }
+    runIfPackageUnlocked(packageName = widgetPkg, displayLabel = widgetLabel) {
+        try {
+            appWidgetHost.startAppWidgetConfigureActivityForResult(
+                this,
+                appWidgetId,
+                0,
+                MainActivity.REQUEST_RECONFIGURE_WIDGET,
+                PendingIntentCompat.buildBackgroundStartOptions()
+            )
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
+            LauncherLogger.e(MainActivity.ERROR_TAG, "Failed to open widget settings for widgetId=$appWidgetId", err)
+            showToast("Unable to open widget settings")
+        }
     }
 }
 

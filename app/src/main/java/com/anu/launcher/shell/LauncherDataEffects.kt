@@ -285,6 +285,7 @@ private fun LauncherPackageAndAppSyncEffects(
                     user: UserHandle
                 ) {
                     AppRepository.evictShortcutIconsForPackage(packageName)
+                    LauncherContainer.from(appCtx).invalidateShortcutIcons()
                     if (stateHolder.state.pinnedShortcuts.values.any { it.packageName == packageName }) {
                         shortcutChangeTick++
                     }

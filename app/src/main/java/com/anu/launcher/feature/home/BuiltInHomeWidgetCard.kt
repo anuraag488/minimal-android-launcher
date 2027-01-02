@@ -6,6 +6,8 @@ import com.anu.launcher.core.ui.LocalHomeGestureTouchGuard
 import com.anu.launcher.core.ui.guardHomeGesturesForScrollableWidget
 import com.anu.launcher.core.ui.lazyItemScrolledPastPx
 import com.anu.launcher.core.ui.rememberBoundaryOverscrollConnection
+import com.anu.launcher.core.ui.LocalIsCurrentHomePage
+import com.anu.launcher.core.ui.LocalIsHomeContentVisible
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.feature.notifications.LocalNotificationTextDensityApplied
 import com.anu.launcher.feature.notifications.LocalNotificationLiveFeed
@@ -517,8 +519,9 @@ private fun StandaloneNotificationsCard(
         NotificationUiRuntimeStore.pruneInactiveConversations(activeNotifKeys)
         NotificationUiRuntimeStore.pruneInactiveAppGroups(item.id, activeNotifPackages)
     }
-    LaunchedEffect(isLauncherStarted, notificationsExpanded, hasNotificationAccess, groupedSlots) {
-        if (isLauncherStarted && notificationsExpanded && hasNotificationAccess) {
+    val isNotificationsCardVisible = LocalIsHomeContentVisible.current && LocalIsCurrentHomePage.current
+    LaunchedEffect(isNotificationsCardVisible, notificationsExpanded, hasNotificationAccess, groupedSlots) {
+        if (isNotificationsCardVisible && notificationsExpanded && hasNotificationAccess) {
             val visibleExpandedItems = collectVisibleNotificationSlotItems(item.id, groupedSlots)
             if (visibleExpandedItems.isNotEmpty()) {
                 NotificationUiRuntimeStore.markNotificationsSeen(visibleExpandedItems)

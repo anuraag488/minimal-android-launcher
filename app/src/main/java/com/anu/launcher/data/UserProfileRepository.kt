@@ -25,6 +25,12 @@ object UserProfileRepository {
             .getOrNull() ?: Process.myUserHandle()
     }
 
+    fun resolveProfileSerialNumber(context: Context, userHandle: UserHandle): Long {
+        if (userHandle == Process.myUserHandle()) return -1L
+        val um = context.applicationContext.getSystemService(UserManager::class.java) ?: return -1L
+        return runCatching { um.getSerialNumberForUser(userHandle) }.getOrDefault(-1L)
+    }
+
     fun classifyProfile(
         launcherApps: LauncherApps?,
         userHandle: UserHandle

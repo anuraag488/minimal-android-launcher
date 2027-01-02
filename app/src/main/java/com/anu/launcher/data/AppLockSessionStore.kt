@@ -42,12 +42,27 @@ object AppLockSessionStore {
         return false
     }
 
-    fun isPackageUnlocked(packageName: String, timeoutSeconds: Int): Boolean {
+    fun packageProfileKey(packageName: String, userSerialNumber: Long = -1L): String =
+        if (userSerialNumber < 0L || packageName.isBlank()) packageName else "$packageName#u$userSerialNumber"
+
+    fun packageProfileKeyFromAppKey(appKey: String): String {
+        val pkg = appKey.substringBefore('/')
+        if (pkg.isBlank()) return ""
+        val hashIdx = appKey.indexOf("#u")
+        return if (hashIdx >= 0) "$pkg${appKey.substring(hashIdx)}" else pkg
+    }
+
+    fun isPackageUnlocked(
+        packageName: String,
+        timeoutSeconds: Int,
+        userSerialNumber: Long = -1L
+    ): Boolean {
         if (timeoutSeconds <= 0 || packageName.isBlank()) return false
+        val key = packageProfileKey(packageName, userSerialNumber)
         val now = SystemClock.elapsedRealtime()
-        val until = unlockedPackageUntilMs[packageName] ?: return false
+        val until = unlockedPackageUntilMs[key] ?: return false
         if (now <= until) return true
-        unlockedPackageUntilMs.remove(packageName, until)
+        unlockedPackageUntilMs.remove(key, until)
         return false
     }
 
@@ -57,16 +72,22 @@ object AppLockSessionStore {
         if (appKey.isNotBlank()) {
             unlockedAppUntilMs[appKey] = until
         }
-        if (packageName.isNotBlank()) {
-            unlockedPackageUntilMs[packageName] = until
+        val pkgKey = packageProfileKeyFromAppKey(appKey).ifBlank { packageName }
+        if (pkgKey.isNotBlank()) {
+            unlockedPackageUntilMs[pkgKey] = until
         }
         bumpVersion()
     }
 
-    fun markPackageUnlocked(packageName: String, timeoutSeconds: Int) {
+    fun markPackageUnlocked(
+        packageName: String,
+        timeoutSeconds: Int,
+        userSerialNumber: Long = -1L
+    ) {
         if (timeoutSeconds <= 0 || packageName.isBlank()) return
+        val key = packageProfileKey(packageName, userSerialNumber)
         val until = SystemClock.elapsedRealtime() + timeoutSeconds.toLong() * 1_000L
-        unlockedPackageUntilMs[packageName] = until
+        unlockedPackageUntilMs[key] = until
         bumpVersion()
     }
 

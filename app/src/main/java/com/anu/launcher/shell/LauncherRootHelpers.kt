@@ -361,12 +361,23 @@ internal fun rememberLauncherActionHandlers(
             val action = LauncherBuiltinShortcuts.resolveAction(sc)
             when {
                 LauncherBuiltinShortcuts.isPopupWidget(sc) -> {
-                    stateHolder.recordShortcutLaunch(sc.id)
-                    ui.openFolderTarget = null
-                    ui.isDrawerOpen = false
-                    ui.drawerAutoFocusSearch = false
-                    ui.drawerSearchQuery = ""
-                    ui.activePopupWidgetShortcutId = sc.id
+                    val popupPkg = sc.popupWidgetProvider?.substringBefore('/')?.takeIf { it.isNotBlank() }
+                        ?: sc.packageName.takeIf { it.isNotBlank() && it != LauncherBuiltinShortcuts.PACKAGE_NAME }
+                        ?: ""
+                    stateHolder.runWithPackageUnlock(
+                        packageName = popupPkg,
+                        title = "Unlock ${sc.label}",
+                        subtitle = "Verify identity to open ${sc.label}",
+                        callbacks = callbacks,
+                        userSerialNumber = sc.userSerialNumber
+                    ) {
+                        stateHolder.recordShortcutLaunch(sc.id)
+                        ui.openFolderTarget = null
+                        ui.isDrawerOpen = false
+                        ui.drawerAutoFocusSearch = false
+                        ui.drawerSearchQuery = ""
+                        ui.activePopupWidgetShortcutId = sc.id
+                    }
                 }
                 action != null -> {
                     stateHolder.recordShortcutLaunch(sc.id)
@@ -398,7 +409,8 @@ internal fun rememberLauncherActionHandlers(
                         packageName = resolvedPkg,
                         title = "Unlock ${sc.label}",
                         subtitle = "Verify identity to open ${sc.label}",
-                        callbacks = callbacks
+                        callbacks = callbacks,
+                        userSerialNumber = sc.userSerialNumber
                     ) {
                         val result = AppRepository.launchPinnedShortcutDetailed(context, sc)
                         when (result) {
@@ -792,7 +804,7 @@ internal fun LauncherNotificationFeedSync(
             filtered
         } else {
             filtered.map { notif ->
-                if (notifSlice.shouldRedactPackageNotification(notif.packageName)) {
+                if (notifSlice.shouldRedactPackageNotification(notif.packageName, notif.userSerialNumber)) {
                     notif.redactedForLockedApp()
                 } else {
                     notif

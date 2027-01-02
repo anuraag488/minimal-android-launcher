@@ -65,14 +65,15 @@ internal fun MainActivity.openPrivateSpaceSettings() {
 internal fun MainActivity.runIfPackageUnlocked(
     packageName: String,
     displayLabel: String,
+    userSerialNumber: Long = -1L,
     action: () -> Unit
 ) {
     val liveState = stateHolder.state
     val timeoutSec = liveState.settings.appLockTimeoutSeconds
     if (
         packageName.isNotBlank() &&
-        liveState.isPackageLocked(packageName) &&
-        !AppLockSessionStore.isPackageUnlocked(packageName, timeoutSec)
+        liveState.isPackageLocked(packageName, userSerialNumber) &&
+        !AppLockSessionStore.isPackageUnlocked(packageName, timeoutSec, userSerialNumber)
     ) {
         authenticateDeviceUser(
             title = "Unlock $displayLabel",
@@ -80,7 +81,8 @@ internal fun MainActivity.runIfPackageUnlocked(
         ) {
             AppLockSessionStore.markPackageUnlocked(
                 packageName = packageName,
-                timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds
+                timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds,
+                userSerialNumber = userSerialNumber
             )
             action()
         }
@@ -131,7 +133,7 @@ internal fun MainActivity.sendPendingIntentCompat(
 }
 
 internal fun MainActivity.openNotificationContent(item: ActiveNotificationItem) {
-    runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }) {
+    runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }, item.userSerialNumber) {
         openNotificationContentDirect(item)
     }
 }
@@ -159,7 +161,7 @@ internal fun MainActivity.triggerNotificationAction(
         openNotificationContent(item)
         return
     }
-    runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }) {
+    runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }, item.userSerialNumber) {
         try {
             sendPendingIntentCompat(action.actionIntent)
         } catch (err: Throwable) {
@@ -182,7 +184,7 @@ internal fun MainActivity.sendDirectReply(
         triggerNotificationAction(item, action)
         return
     }
-    runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }) {
+    runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }, item.userSerialNumber) {
         val fillInIntent = Intent()
         val results = Bundle()
         action.remoteInputs.forEach { remoteInput ->

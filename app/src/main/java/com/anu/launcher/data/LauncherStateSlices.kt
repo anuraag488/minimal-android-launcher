@@ -154,11 +154,18 @@ data class NotificationUiSlice(
     val showNotificationBadges: Boolean,
     val widgetBehaviorDefaults: NotificationWidgetBehavior
 ) {
-    fun shouldRedactPackageNotification(packageName: String): Boolean {
+    fun shouldRedactPackageNotification(packageName: String, userSerialNumber: Long = -1L): Boolean {
         if (!redactLockedAppNotifications || lockedAppKeys.isEmpty() || packageName.isBlank()) return false
         val prefix = "$packageName/"
-        val isLocked = lockedAppKeys.any { it.startsWith(prefix) }
-        return isLocked && !AppLockSessionStore.isPackageUnlocked(packageName, appLockTimeoutSeconds)
+        val profileSuffix = if (userSerialNumber >= 0L) "#u$userSerialNumber" else null
+        val isLocked = lockedAppKeys.any { key ->
+            key.startsWith(prefix) && if (profileSuffix != null) {
+                key.endsWith(profileSuffix)
+            } else {
+                "#u" !in key
+            }
+        }
+        return isLocked && !AppLockSessionStore.isPackageUnlocked(packageName, appLockTimeoutSeconds, userSerialNumber)
     }
 }
 

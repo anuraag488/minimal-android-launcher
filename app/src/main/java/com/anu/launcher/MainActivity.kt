@@ -48,6 +48,7 @@ import com.anu.launcher.data.recordShortcutLaunch
 import com.anu.launcher.data.recordAppShortcutLaunch
 import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.AppLockSessionStore
+import com.anu.launcher.data.UserProfileRepository
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
@@ -345,7 +346,8 @@ class MainActivity : ComponentActivity() {
                                     showToast(result.userMessage())
                                 }
                             }
-                            runIfPackageUnlocked(pkg, shortcut.label, launchBlock)
+                            val shortcutSerial = UserProfileRepository.resolveProfileSerialNumber(this@MainActivity, shortcut.shortcutInfo.userHandle)
+                            runIfPackageUnlocked(pkg, shortcut.label, shortcutSerial, launchBlock)
                         },
                         onLaunchPinnedShortcut = { pinned ->
                             if (!LauncherBuiltinShortcuts.isBuiltin(pinned)) {
@@ -367,7 +369,7 @@ class MainActivity : ComponentActivity() {
                                         }.getOrNull()
                                     }.orEmpty()
                                 }
-                                runIfPackageUnlocked(resolvedPkg, pinned.label, launchBlock)
+                                runIfPackageUnlocked(resolvedPkg, pinned.label, pinned.userSerialNumber, launchBlock)
                             }
                         },
                         onDismissSystemPinRequest = { pendingSystemPinRequest = null },

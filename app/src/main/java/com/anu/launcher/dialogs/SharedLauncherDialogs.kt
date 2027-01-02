@@ -183,7 +183,7 @@ internal fun SharedNotificationRuleEditorDialog(
                 rawActiveNotifs
             } else {
                 rawActiveNotifs.map { item ->
-                    if (launcherState.shouldRedactPackageNotification(item.packageName)) {
+                    if (launcherState.shouldRedactPackageNotification(item.packageName, item.userSerialNumber)) {
                         item.redactedForLockedApp("Content hidden — unlock app to view")
                     } else {
                         item
