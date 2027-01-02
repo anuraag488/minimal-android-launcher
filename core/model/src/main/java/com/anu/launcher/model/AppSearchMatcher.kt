@@ -142,19 +142,18 @@ object AppSearchMatcher {
         if (q.length < 2 || q.any { it.isWhitespace() }) return false
         val trimmed = label.trimStart()
         if (trimmed.length < q.length) return false
-        val lower = trimmed.lowercase()
         val firstChar = q[0]
         // Try starting from any word boundary (including index 0) where firstChar matches
-        for (start in lower.indices) {
-            if (lower[start] != firstChar) continue
+        for (start in trimmed.indices) {
+            if (trimmed[start].lowercaseChar() != firstChar) continue
             val isBoundary = start == 0 ||
                 !trimmed[start - 1].isLetterOrDigit() ||
                 (trimmed[start].isUpperCase() && trimmed[start - 1].isLowerCase())
             if (!isBoundary) continue
             var qi = 1
             var lastIdx = start
-            for (i in (start + 1) until lower.length) {
-                if (lower[i] == q[qi]) {
+            for (i in (start + 1) until trimmed.length) {
+                if (trimmed[i].lowercaseChar() == q[qi]) {
                     qi++
                     lastIdx = i
                     if (qi == q.length) {

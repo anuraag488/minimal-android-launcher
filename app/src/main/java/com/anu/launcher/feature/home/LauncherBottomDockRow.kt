@@ -495,8 +495,10 @@ private fun DockSearchButton(
                     val startPos = down.position
                     val startTime = SystemClock.uptimeMillis()
                     val longPressMs = viewConfiguration.longPressTimeoutMillis
+                    val touchSlop = viewConfiguration.touchSlop
                     var inAzPad = false
                     var handled = false
+                    var canceledByMove = false
                     var openedBtnRect: Rect? = null
 
                     fun currentButtonRect(): Rect? {
@@ -551,10 +553,14 @@ private fun DockSearchButton(
                                     handled = true
                                 }
                                 break
+                            } else if (kotlin.math.abs(dx) > touchSlop || -dyUp > touchSlop) {
+                                canceledByMove = true
+                                handled = true
+                                break
                             }
                         }
 
-                        if (!inAzPad && !handled) {
+                        if (!inAzPad && !handled && !canceledByMove) {
                             latestDispatch()(LauncherCommand.OpenDrawer(autoFocusSearch = true))
                             return@awaitEachGesture
                         }

@@ -321,7 +321,7 @@ internal fun LauncherWidgetEditorsDialogsHost(
     itemsEditorDialog?.let { editorDlg ->
         ItemsWidgetEditorDialog(
             existing = editorDlg.existing,
-            launcherState = launcherState,
+            launcherState = stateHolder.stateWithUsage,
             allApps = ui.allApps,
             appsByKey = appsByKey,
             appIconByPackage = appIconByPackage,

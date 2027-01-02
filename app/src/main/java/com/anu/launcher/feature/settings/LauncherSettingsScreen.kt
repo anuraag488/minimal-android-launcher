@@ -543,8 +543,20 @@ fun LauncherSettingsScreen(
                 onDismiss = { showResetAllSettingsConfirm = false },
                 onConfirmReset = {
                     showResetAllSettingsConfirm = false
-                    stateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys = keepWeatherKeysOnReset)
-                    uiCallbacks.onShowToast("All settings reset to defaults")
+                    val performReset = {
+                        stateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys = keepWeatherKeysOnReset)
+                        uiCallbacks.onShowToast("All settings reset to defaults")
+                    }
+                    val live = stateHolder.state
+                    if (live.lockedAppKeys.isNotEmpty() || live.settings.lockHiddenItemsVault) {
+                        uiCallbacks.onAuthenticateUser(
+                            "Verify to Reset Settings",
+                            "Confirm identity before resetting App Lock and Hidden Vault settings",
+                            performReset
+                        )
+                    } else {
+                        performReset()
+                    }
                 }
             )
         }

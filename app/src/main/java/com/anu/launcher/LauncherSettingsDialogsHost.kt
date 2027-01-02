@@ -235,7 +235,7 @@ internal fun LauncherSettingsDialogsHost(
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
                 stateHolder.assignPinnedShortcutToGesture(slot, pinned)
                 stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
-                syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
+                syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName, pinned.userSerialNumber)
                 onShowToast("Shortcut '${pinned.label}' set for ${slot.label}")
             },
             onSelectCreateActivity = { item ->

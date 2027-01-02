@@ -213,7 +213,11 @@ sealed interface DragPayload {
         val fromLocation: FolderLocation
     ) : DragPayload {
         override val entity: DraggedEntity get() = DraggedEntity.Folder(childFolderId)
-        override val origin: DragOrigin get() = DragOrigin.Folder(parentFolderId, fromLocation, isSmartFolder = false)
+        override val origin: DragOrigin get() = DragOrigin.Folder(
+            folderId = parentFolderId,
+            location = fromLocation,
+            isSmartFolder = SmartFolders.isSmartFolder(parentFolderId)
+        )
     }
 }
 

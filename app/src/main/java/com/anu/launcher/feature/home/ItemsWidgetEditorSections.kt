@@ -142,7 +142,7 @@ internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
         buildList {
             launcherState.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys)?.let { add(it) }
             launcherState.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { add(it) }
-            launcherState.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys)?.let { add(it) }
+            launcherState.resolveFolder(SmartFolders.OTHER_APPS_ID, SmartFolders.personalAndCloneAppKeys(appsByKey))?.let { add(it) }
             addAll(launcherState.folders.values.sortedBy { it.name.lowercase() })
         }
     }
@@ -197,7 +197,8 @@ internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     selectedSourceFolderIds.forEachIndexed { idx, fid ->
-                        val f = launcherState.resolveFolder(fid, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)
+                        val fKeys = if (fid == SmartFolders.OTHER_APPS_ID) SmartFolders.personalAndCloneAppKeys(appsByKey) else appsByKey.keys
+                        val f = launcherState.resolveFolder(fid, fKeys, notifiedAppKeys = notifiedAppKeys)
                         val fname = f?.name ?: fid
                         ItemsEditorReorderRow(
                             index = idx,
@@ -462,10 +463,12 @@ internal fun ItemsWidgetEditorDraft.CustomSortOrderSection(
         manualTokens,
         customItemOrder,
         maxItems,
+        excludedContainerIds,
         excludedSources,
         excludeHomeApps,
         excludeFolderItems,
         excludedItemTokens,
+        newlyInstalledDays,
         includeApps,
         includeShortcuts,
         includeContacts,
@@ -482,11 +485,13 @@ internal fun ItemsWidgetEditorDraft.CustomSortOrderSection(
                 manualItemTokens = manualTokens,
                 sortMode = ItemsWidgetSortMode.CUSTOM,
                 customItemOrder = customItemOrder,
+                excludedContainerIds = excludedContainerIds,
                 excludedSources = excludedSources,
                 excludeHomeApps = excludeHomeApps,
                 excludeFolderItems = excludeFolderItems,
                 excludedItemTokens = excludedItemTokens,
                 sourceFolderIds = selectedSourceFolderIds,
+                newlyInstalledDays = newlyInstalledDays,
                 includeApps = includeApps,
                 includeShortcuts = includeShortcuts,
                 includeContacts = includeContacts,
@@ -956,16 +961,20 @@ internal fun ItemsWidgetTokenSmallIcon(
             )
             Spacer(modifier = Modifier.width(8.dp))
         }
-        token.startsWith("folder:") -> launcherState.resolveFolder(token.removePrefix("folder:"), appsByKey.keys, notifiedAppKeys = LocalNotifiedAppKeys.current)?.let { f ->
-            FolderPreviewIcon(
-                folder = f,
-                appsByKey = appsByKey,
-                isLinked = false,
-                size = iconSize,
-                iconShape = iconShape,
-                showNotificationBadge = false
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+        token.startsWith("folder:") -> {
+            val fid = token.removePrefix("folder:")
+            val fKeys = if (fid == SmartFolders.OTHER_APPS_ID) SmartFolders.personalAndCloneAppKeys(appsByKey) else appsByKey.keys
+            launcherState.resolveFolder(fid, fKeys, notifiedAppKeys = LocalNotifiedAppKeys.current)?.let { f ->
+                FolderPreviewIcon(
+                    folder = f,
+                    appsByKey = appsByKey,
+                    isLinked = false,
+                    size = iconSize,
+                    iconShape = iconShape,
+                    showNotificationBadge = false
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
         }
     }
 }
