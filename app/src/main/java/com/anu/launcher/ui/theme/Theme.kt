@@ -243,6 +243,15 @@ fun rememberLauncherColorSchemeForMode(
 ): ColorScheme {
     val context = LocalContext.current
     val isAmoled = isDark && useAmoledInDarkMode
+    val usesSystemDynamicColors = themeAccent == ThemeAccentOption.MATERIAL_YOU &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val usesWallpaperSwatches = !usesSystemDynamicColors &&
+        themeAccent != ThemeAccentOption.MONO &&
+        (
+            themeAccent == ThemeAccentOption.WALLPAPER ||
+                themeAccent == ThemeAccentOption.MATERIAL_YOU ||
+                isTransparentTheme
+            )
     return remember(
         context,
         isDark,
@@ -250,13 +259,13 @@ fun rememberLauncherColorSchemeForMode(
         isTransparentTheme,
         themeAccent,
         themeSchemeStyle,
-        customAccentColorArgb,
-        wallpaperSwatchIndex,
+        if (themeAccent == ThemeAccentOption.CUSTOM) customAccentColorArgb else 0,
+        if (usesWallpaperSwatches) wallpaperSwatchIndex else 0,
         themeContrast,
         themeSurfaceTint,
-        wallpaperTick,
-        themeRefreshTick,
-        extractedSwatches
+        if (usesSystemDynamicColors) wallpaperTick else 0,
+        if (usesSystemDynamicColors) themeRefreshTick else 0,
+        if (usesWallpaperSwatches) extractedSwatches else emptyList()
     ) {
         val seeds = if (themeAccent == ThemeAccentOption.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val dynamicBase = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -746,6 +755,10 @@ private fun rememberWallpaperColorState(
     DisposableEffect(appCtx) {
         val release = ThemeSystemObservers.acquireWallpaperColorsObserver(appCtx)
         onDispose(release)
+    }
+
+    LaunchedEffect(appCtx, resumeTick) {
+        ThemeSystemObservers.syncWallpaperSignatureIfChanged(appCtx)
     }
 
     LaunchedEffect(appCtx, wallpaperTick, themeRefreshTick) {

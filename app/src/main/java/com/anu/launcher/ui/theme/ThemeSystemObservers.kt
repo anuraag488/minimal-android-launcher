@@ -11,7 +11,9 @@ import com.anu.launcher.core.runQuietly
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -33,6 +35,7 @@ internal object ThemeSystemObservers {
     private var wallpaperRefCount = 0
     private var wallpaperManager: WallpaperManager? = null
     private var wallpaperListener: WallpaperManager.OnColorsChangedListener? = null
+    private var lastObservedWallpaperSignature: String? = null
 
     private val _wallpaperColorsTick = MutableStateFlow(0)
     val wallpaperColorsTick: StateFlow<Int> = _wallpaperColorsTick.asStateFlow()
@@ -47,6 +50,33 @@ internal object ThemeSystemObservers {
         if (colors != null || _latestWallpaperColors.value == null) {
             _latestWallpaperColors.value = colors
         }
+    }
+
+    suspend fun syncWallpaperSignatureIfChanged(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        val currentSig = withContext(Dispatchers.IO) {
+            val wm = runCatching { WallpaperManager.getInstance(appCtx) }.getOrNull()
+                ?: return@withContext null
+            val liveService = runCatching { wm.wallpaperInfo?.serviceName }.getOrNull()
+            if (!liveService.isNullOrBlank()) {
+                "live:$liveService"
+            } else {
+                val wpId = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
+                if (wpId >= 0) "static:$wpId" else null
+            }
+        } ?: return false
+
+        val changed = synchronized(wallpaperLock) {
+            val prev = lastObservedWallpaperSignature
+            lastObservedWallpaperSignature = currentSig
+            prev != null && prev != currentSig
+        }
+        if (changed) {
+            WallpaperBlurRepository.invalidateCache()
+            invalidateQuantizedWallpaperSwatchCache()
+            _wallpaperColorsTick.update { it + 1 }
+        }
+        return changed
     }
 
     fun acquireSystemSettingsObserver(context: Context): () -> Unit {
@@ -107,6 +137,9 @@ internal object ThemeSystemObservers {
                 if (wm != null) {
                     val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
                         if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
+                            synchronized(wallpaperLock) {
+                                lastObservedWallpaperSignature = null
+                            }
                             WallpaperBlurRepository.invalidateCache()
                             invalidateQuantizedWallpaperSwatchCache()
                             if (colors != null) {

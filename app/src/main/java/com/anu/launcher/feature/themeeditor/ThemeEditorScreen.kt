@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +93,7 @@ import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalHomePreviewPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalWallpaperIsBright
+import com.anu.launcher.ui.theme.ThemeSystemObservers
 import com.anu.launcher.ui.theme.WallpaperBlurRepository
 import com.anu.launcher.ui.theme.rememberLauncherHomePaletteForMode
 import com.anu.launcher.ui.theme.resolveKeyColorTone
@@ -246,8 +248,9 @@ fun ThemeEditorScreen(
 
     // Real wallpaper preview thumbnail (uses applicationContext & frees cache on exit)
     val appContext = remember(context) { context.applicationContext }
+    val wallpaperTick by ThemeSystemObservers.wallpaperColorsTick.collectAsState()
     var wallpaperPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(appContext) {
+    LaunchedEffect(appContext, wallpaperTick) {
         wallpaperPreviewBitmap = WallpaperBlurRepository.loadWallpaperPreviewThumbnail(appContext)
     }
     DisposableEffect(Unit) {
@@ -283,7 +286,8 @@ fun ThemeEditorScreen(
         secondaryTextOpacityPercent = secondaryTextOpacity,
         homeTextOpacityPercent = homeTextOpacity,
         homeTextColorMode = homeTextColorMode,
-        homeTextShadowStrengthPercent = homeTextShadowStrength
+        homeTextShadowStrengthPercent = homeTextShadowStrength,
+        wallpaperTick = wallpaperTick
     )
 
     val editingPreviewPalette = rememberEditorModePalette(
