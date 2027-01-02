@@ -75,8 +75,8 @@ import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.core.ui.BoundaryOverscrollTracker
-import com.anu.launcher.LauncherCommand
-import com.anu.launcher.LocalLauncherDispatch
+import com.anu.launcher.shell.LauncherCommand
+import com.anu.launcher.shell.LocalLauncherDispatch
 import com.anu.launcher.core.ui.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.core.ui.rememberBoundaryOverscrollConnection
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp

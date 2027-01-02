@@ -38,8 +38,8 @@ import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.core.ui.GridTileLabel
-import com.anu.launcher.LauncherCommand
-import com.anu.launcher.LocalLauncherDispatch
+import com.anu.launcher.shell.LauncherCommand
+import com.anu.launcher.shell.LocalLauncherDispatch
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.model.SmartFolders

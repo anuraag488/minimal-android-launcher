@@ -56,7 +56,7 @@ data class HomeScreenBoundsCallbacks(
 
 /**
  * Gesture, drag-session, and synchronous resize-rect callbacks for [HomeScreen].
- * All other UI actions dispatch through [com.anu.launcher.LocalLauncherDispatch].
+ * All other UI actions dispatch through [com.anu.launcher.shell.LocalLauncherDispatch].
  */
 @Immutable
 data class HomeScreenInteractionCallbacks(

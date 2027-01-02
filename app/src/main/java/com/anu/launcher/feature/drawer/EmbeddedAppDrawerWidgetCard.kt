@@ -60,9 +60,9 @@ import com.anu.launcher.core.ui.AppIconImage
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.core.ui.GridTileLabel
-import com.anu.launcher.LauncherCommand
+import com.anu.launcher.shell.LauncherCommand
 import com.anu.launcher.feature.settings.LauncherSettingsSection
-import com.anu.launcher.LocalLauncherDispatch
+import com.anu.launcher.shell.LocalLauncherDispatch
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
 import com.anu.launcher.feature.home.LocalBuiltinWidgetBridge
 import com.anu.launcher.core.ui.PinnedShortcutIcon

@@ -39,8 +39,8 @@ import android.os.SystemClock
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
-import com.anu.launcher.DRAG_WORKSPACE_OFFSET_Y_DP
-import com.anu.launcher.DRAG_WORKSPACE_SCALE
+import com.anu.launcher.drag.DRAG_WORKSPACE_OFFSET_Y_DP
+import com.anu.launcher.drag.DRAG_WORKSPACE_SCALE
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,8 +78,8 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.HomeItemPinMode
-import com.anu.launcher.LauncherCommand
-import com.anu.launcher.LocalLauncherDispatch
+import com.anu.launcher.shell.LauncherCommand
+import com.anu.launcher.shell.LocalLauncherDispatch
 import com.anu.launcher.core.ui.BoundaryOverscrollTracker
 import com.anu.launcher.core.ui.HomeGestureTouchGuard
 import com.anu.launcher.core.ui.LocalHomeGestureTouchGuard
