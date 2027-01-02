@@ -24,7 +24,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -96,6 +95,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.IntSize
 
 @Stable
 class BuiltinWidgetBridge(
@@ -495,20 +498,26 @@ internal fun ItemsWidgetCard(
                 val labelStyle = LocalIconLabelStyle.current
                 val labelReserve = with(LocalDensity.current) { (labelStyle.sizeSp + 3).sp.toDp() } +
                     (if (labelStyle.showBackground) 2.dp else 0.dp) + 9.dp
-                BoxWithConstraints(
-                    modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                val appLibDensity = LocalDensity.current
+                val appLibScreenCfg = LocalConfiguration.current
+                var appLibSizePx by remember(container.id) { mutableStateOf(IntSize.Zero) }
+                Box(
+                    modifier = (if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                        .onSizeChanged { if (it != appLibSizePx) appLibSizePx = it },
                     contentAlignment = if (fitGridToHeight) bodyBoxAlignment else Alignment.TopStart
                 ) {
-                    val colW = ((maxWidth - appLibGap * (appLibCols - 1)) / appLibCols).coerceAtLeast(64.dp)
+                    val availW = if (appLibSizePx.width > 0) with(appLibDensity) { appLibSizePx.width.toDp() } else appLibScreenCfg.screenWidthDp.dp
+                    val availH = if (appLibSizePx.height > 0) with(appLibDensity) { appLibSizePx.height.toDp() } else 240.dp
+                    val colW = ((availW - appLibGap * (appLibCols - 1)) / appLibCols).coerceAtLeast(64.dp)
                     val rowGap = if (appLibRows.size <= 1) 0.dp else appLibGap
                     val appLibIconSize = if (fitGridToHeight && appLibRows.isNotEmpty()) {
-                        val rowH = ((maxHeight - rowGap * (appLibRows.size - 1)) / appLibRows.size).coerceAtLeast(48.dp)
+                        val rowH = ((availH - rowGap * (appLibRows.size - 1)) / appLibRows.size).coerceAtLeast(48.dp)
                         minOf(baseAppLibIcon, (((rowH - labelReserve).coerceAtLeast(36.dp) - 20.dp) / 2.3f).coerceAtLeast(18.dp))
                     } else {
                         baseAppLibIcon
                     }
                     val minNeededAppLibH = (64.dp + labelReserve) * appLibRows.size + rowGap * (appLibRows.size - 1).coerceAtLeast(0)
-                    val clampAppLibRows = fitGridToHeight && appLibRows.isNotEmpty() && minNeededAppLibH > maxHeight
+                    val clampAppLibRows = fitGridToHeight && appLibRows.isNotEmpty() && minNeededAppLibH > availH
                     Column(
                         modifier = if (clampAppLibRows) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
                         verticalArrangement = if (clampAppLibRows) Arrangement.SpaceEvenly else Arrangement.spacedBy(appLibGap)
@@ -537,30 +546,36 @@ internal fun ItemsWidgetCard(
                 val labelStyle = LocalIconLabelStyle.current
                 val labelReserveDp = with(LocalDensity.current) { (labelStyle.sizeSp + 3).sp.toDp() } +
                     (if (labelStyle.showBackground) 2.dp else 0.dp) + 7.dp
-                BoxWithConstraints(
-                    modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                val gridDensity = LocalDensity.current
+                val gridScreenCfg = LocalConfiguration.current
+                var gridSizePx by remember(container.id) { mutableStateOf(IntSize.Zero) }
+                Box(
+                    modifier = (if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                        .onSizeChanged { if (it != gridSizePx) gridSizePx = it },
                     contentAlignment = if (fitGridToHeight) bodyBoxAlignment else Alignment.TopStart
                 ) {
+                    val availW = if (gridSizePx.width > 0) with(gridDensity) { gridSizePx.width.toDp() } else gridScreenCfg.screenWidthDp.dp
+                    val availH = if (gridSizePx.height > 0) with(gridDensity) { gridSizePx.height.toDp() } else 240.dp
                     val hGap = 4.dp
-                    val colW = ((maxWidth - hGap * (cols - 1)) / cols).coerceAtLeast(36.dp)
+                    val colW = ((availW - hGap * (cols - 1)) / cols).coerceAtLeast(36.dp)
                     val baseIcon = if (cols >= 6) 36.dp else if (cols == 5) 42.dp else 46.dp
                     val widthIconSize = (baseIcon * (state.settings.iconSizePercent / 100f)).coerceIn(26.dp, (colW - 6.dp).coerceAtLeast(26.dp))
                     val naturalTotalH = (widthIconSize + labelReserveDp) * rows.size + 8.dp * (rows.size - 1).coerceAtLeast(0)
                     val rowGap = if (rows.size <= 1) {
                         0.dp
-                    } else if (fitGridToHeight && naturalTotalH > maxHeight) {
+                    } else if (fitGridToHeight && naturalTotalH > availH) {
                         4.dp
                     } else {
                         8.dp
                     }
                     val iconSize = if (fitGridToHeight && rows.isNotEmpty()) {
-                        val availRowH = ((maxHeight - rowGap * (rows.size - 1)) / rows.size).coerceAtLeast(34.dp)
+                        val availRowH = ((availH - rowGap * (rows.size - 1)) / rows.size).coerceAtLeast(34.dp)
                         minOf(widthIconSize, (availRowH - labelReserveDp).coerceAtLeast(20.dp)).coerceAtLeast(20.dp)
                     } else {
                         widthIconSize
                     }
                     val minNeededH = (20.dp + labelReserveDp) * rows.size + rowGap * (rows.size - 1).coerceAtLeast(0)
-                    val clampRows = fitGridToHeight && rows.isNotEmpty() && minNeededH > maxHeight
+                    val clampRows = fitGridToHeight && rows.isNotEmpty() && minNeededH > availH
                     Column(
                         modifier = if (clampRows) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
                         verticalArrangement = if (clampRows) Arrangement.SpaceEvenly else Arrangement.spacedBy(rowGap)
@@ -619,12 +634,15 @@ internal fun ItemsWidgetCard(
                             renderBody()
                         }
                     } else {
-                        BoxWithConstraints(
+                        val scrollDensity = LocalDensity.current
+                        var scrollViewportHPx by remember(container.id) { mutableIntStateOf(0) }
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
+                                .onSizeChanged { if (it.height > 0 && it.height != scrollViewportHPx) scrollViewportHPx = it.height }
                         ) {
-                            val viewportH = maxHeight
+                            val viewportH = if (scrollViewportHPx > 0) with(scrollDensity) { scrollViewportHPx.toDp() } else 0.dp
                             val itemsScrollState = rememberScrollState()
                             Box(
                                 modifier = Modifier

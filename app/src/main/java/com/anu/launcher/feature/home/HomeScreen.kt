@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -95,6 +94,9 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.CompositionLocalProvider
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.IntSize
 
 @Composable
 fun HomeScreen(
@@ -548,12 +550,17 @@ fun HomeScreen(
                         }
                     )
 
-                    BoxWithConstraints(
+                    val pageScreenCfg = LocalConfiguration.current
+                    var pageViewportSizePx by remember(page.id) { mutableStateOf(IntSize.Zero) }
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .clipToBounds()
                             .onPlaced { coords ->
+                                if (pageViewportSizePx != coords.size) {
+                                    pageViewportSizePx = coords.size
+                                }
                                 if (wallpaperBlurRenderState.isEnabled) {
                                     pageView.getLocationOnScreen(windowOriginLoc)
                                 }
@@ -564,14 +571,22 @@ fun HomeScreen(
                                 }
                             }
                     ) {
-                        val gridViewportHeightDp = maxHeight
+                        val pageWidthDp = if (pageViewportSizePx.width > 0) {
+                            with(density) { pageViewportSizePx.width.toDp() }
+                        } else {
+                            pageScreenCfg.screenWidthDp.dp
+                        }
+                        val gridViewportHeightDp = if (pageViewportSizePx.height > 0) {
+                            with(density) { pageViewportSizePx.height.toDp() }
+                        } else {
+                            pageScreenCfg.screenHeightDp.dp
+                        }
                         val showEditBuffer = !state.settings.lockLayoutEditing && (
                             (isDropTargetActive && isCurrentPage) ||
                                 (isResizeModeActive && isCurrentPage) ||
                                 (resizingWidgetId != null && page.items.any { it.id == resizingWidgetId })
                             )
-                        val pageWidthDp = maxWidth
-                        val cellWidthDp = (maxWidth * FreeformConfig.DEFAULT_ICON_W_FRAC).coerceAtLeast(48.dp)
+                        val cellWidthDp = (pageWidthDp * FreeformConfig.DEFAULT_ICON_W_FRAC).coerceAtLeast(48.dp)
                         val cellHeightDp = FreeformConfig.DEFAULT_ICON_H_DP.dp
                         val baseCanvasHeightDp = state.pageCanvasHeightDp(
                             page = page,
@@ -948,7 +963,9 @@ fun HomeScreen(
                         isScrolling = { pagerState.isScrollInProgress }
                     )
                 }
-                BoxWithConstraints(
+                val overlayScreenCfg = LocalConfiguration.current
+                var overlaySizePx by remember { mutableStateOf(IntSize.Zero) }
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
@@ -957,13 +974,26 @@ fun HomeScreen(
                             top = if (activePageRemovePadding) 0.dp else homeVerticalMargin,
                             bottom = if (showIndicatorRow || activePageRemovePadding) 0.dp else homeVerticalMargin
                         )
-                        .onPlaced {
+                        .onPlaced { coords ->
+                            if (overlaySizePx != coords.size) {
+                                overlaySizePx = coords.size
+                            }
                             if (overlayBlurRenderState.isEnabled) {
                                 overlayView.getLocationOnScreen(overlayOriginLoc)
                             }
                         }
                 ) {
-                    val cellWidthDp = (maxWidth * FreeformConfig.DEFAULT_ICON_W_FRAC).coerceAtLeast(48.dp)
+                    val overlayPageWidthDp = if (overlaySizePx.width > 0) {
+                        with(density) { overlaySizePx.width.toDp() }
+                    } else {
+                        overlayScreenCfg.screenWidthDp.dp
+                    }
+                    val viewportH = if (overlaySizePx.height > 0) {
+                        with(density) { overlaySizePx.height.toDp() }
+                    } else {
+                        overlayScreenCfg.screenHeightDp.dp
+                    }
+                    val cellWidthDp = (overlayPageWidthDp * FreeformConfig.DEFAULT_ICON_W_FRAC).coerceAtLeast(48.dp)
                     val cellHeightDp = FreeformConfig.DEFAULT_ICON_H_DP.dp
                     val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
                     val maxSafeIconSize = minOf(
@@ -972,8 +1002,6 @@ fun HomeScreen(
                     ).coerceAtLeast(24.dp)
                     val adaptiveIconSize = (baseIconSize * (state.settings.iconSizePercent / 100f))
                         .coerceIn(24.dp, minOf(96.dp, maxSafeIconSize))
-                    val overlayPageWidthDp = maxWidth
-                    val viewportH = maxHeight
                     CompositionLocalProvider(
                         LocalIsCurrentHomePage provides true,
                         LocalWallpaperBlurScrollContext provides allPagesBlurCtx

@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -90,6 +89,8 @@ import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable
 fun AppDrawerOverlay(
@@ -468,14 +469,21 @@ fun AppDrawerOverlay(
         (drawerHasExplicitBorder || oneHandedEnabled)
     val sheetTopRimColor = if (palette.isTransparentTheme) palette.glassRimTop else palette.borderSubtle
 
-    BoxWithConstraints(
+    val screenConfig = LocalConfiguration.current
+    var rootHeightPx by remember { mutableIntStateOf(0) }
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = drawerDragAlphaState.value }
             .statusBarsPadding()
             .imePadding()
+            .onSizeChanged { if (it.height > 0 && it.height != rootHeightPx) rootHeightPx = it.height }
     ) {
-        val availableHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
+        val availableHeightPx = if (rootHeightPx > 0) {
+            rootHeightPx.toFloat()
+        } else {
+            with(density) { screenConfig.screenHeightDp.dp.toPx().coerceAtLeast(1f) }
+        }
         val collapsedTopPx = if (oneHandedEnabled) {
             (availableHeightPx * (1f - oneHandedBaseFraction)).coerceAtLeast(0f)
         } else {
@@ -724,33 +732,51 @@ fun AppDrawerOverlay(
                     }
                 }
 
-                BoxWithConstraints(
+                var gridWidthPx by remember { mutableIntStateOf(0) }
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .onSizeChanged { if (it.width > 0 && it.width != gridWidthPx) gridWidthPx = it.width }
                 ) {
-                    val tilePadding = state.settings.iconTilePaddingDp.dp
-                    val labelGap = (tilePadding * 0.6f + 3.dp).coerceIn(2.dp, 8.dp)
-                    val hSpacing = (tilePadding + 4.dp).coerceIn(2.dp, 18.dp)
-                    val vSpacing = (tilePadding * 1.5f + 6.dp).coerceIn(4.dp, 22.dp)
-                    val colWidth = ((maxWidth - hSpacing * (cols - 1)) / cols).coerceAtLeast(36.dp)
-                    val maxSafeIcon = (colWidth - (tilePadding * 2)).coerceAtLeast(28.dp)
-                    val baseIcon = if (cols >= 6) 42.dp else if (cols == 5) 48.dp else 54.dp
-                    val iconSize = (baseIcon * (state.settings.iconSizePercent / 100f))
-                        .coerceIn(28.dp, minOf(92.dp, maxSafeIcon))
-                    val iconShape = state.settings.iconShape
+                    val gridWidthDp = if (gridWidthPx > 0) {
+                        with(density) { gridWidthPx.toDp() }
+                    } else {
+                        (screenConfig.screenWidthDp.dp - 24.dp).coerceAtLeast(240.dp)
+                    }
+                    val metrics = computeDrawerGridMetrics(gridWidthDp, cols, state.settings)
                     val gridCtx = DrawerGridRenderContext(
                         state = state,
                         appsByKey = data.appsByKey,
                         appIconByPackage = appIconByPackage,
                         shortcutIcons = data.shortcutIcons,
                         cachedContactPhotos = data.cachedContactPhotos,
-                        drag = drag,
-                        iconSize = iconSize,
-                        tilePadding = tilePadding,
-                        labelGap = labelGap,
-                        iconShape = iconShape,
-                        actions = actions,
+                        iconSize = metrics.iconSize,
+                        tilePadding = metrics.tilePadding,
+                        labelGap = metrics.labelGap,
+                        iconShape = state.settings.iconShape,
+                        isFolderMergeHighlighted = { fid ->
+                            drag.hoverTarget is HoverTarget.DrawerFolder && drag.hoverTarget.folderId == fid
+                        },
+                        isAppMergeHighlighted = { appKey ->
+                            drag.hoverTarget is HoverTarget.DrawerApp && drag.hoverTarget.appKey == appKey
+                        },
+                        isTileBeingDragged = { tile ->
+                            when (tile) {
+                                is DrawerTile.AppTile -> drag.draggedAppKey == tile.app.key
+                                is DrawerTile.ShortcutTile -> drag.draggedShortcutId == tile.shortcut.id
+                                is DrawerTile.ContactTile -> drag.draggedContactLookupKey == tile.contact.lookupKey
+                                is DrawerTile.FolderTile -> false
+                            }
+                        },
+                        onRegisterBounds = { bKey, _, rect -> actions.onRegisterBounds(bKey, rect) },
+                        onUnregisterBounds = { bKey, _ -> actions.onUnregisterBounds(bKey) },
+                        onLaunchApp = actions.onLaunchApp,
+                        onLaunchPinnedShortcut = actions.onLaunchPinnedShortcut,
+                        onOpenContact = actions.onOpenContact,
+                        onFolderClick = { folder, _ -> actions.onFolderClick(folder) },
+                        onStartDrag = actions.onStartDrag,
+                        onEndDrag = actions.onEndDrag,
                         clearSearchFocus = clearSearchFocus
                     )
                     val showContactsPermissionBanner = catalog.isSearching && !data.hasContactsPermission
@@ -795,26 +821,40 @@ fun AppDrawerOverlay(
                                 .nestedScroll(oneHandedScrollExpandConnection)
                                 .nestedScroll(boundarySwipeConnection),
                             contentPadding = PaddingValues(top = 4.dp, bottom = 14.dp + extraCollapsedBottomPadDp),
-                            verticalArrangement = Arrangement.spacedBy(vSpacing),
-                            horizontalArrangement = Arrangement.spacedBy(hSpacing)
+                            verticalArrangement = Arrangement.spacedBy(metrics.vSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(metrics.hSpacing)
                         ) {
                             appDrawerGridContent(
                                 cols = cols,
-                                data = data,
+                                filterMode = data.filterMode,
                                 catalog = catalog,
                                 gridCtx = gridCtx,
                                 palette = palette,
                                 sectionHeaderCornerRadius = sectionHeaderCornerRadius,
+                                compact = false,
                                 isWorkTabBrowsing = isWorkTabBrowsing,
                                 showContactsPermissionBanner = showContactsPermissionBanner,
+                                showEmptySearchNotice = false,
+                                showEmptySectionsNotice = true,
                                 showPrivateSpaceCard = showPrivateSpaceCard,
                                 privateProfile = privateProfile,
                                 privateApps = privateApps,
+                                onSelectFilterMode = actions.onSelectFilterMode,
+                                onSelectSortMode = actions.onSelectSortMode,
+                                onSelectAzLetter = actions.onSelectAzLetter,
+                                onReorderFavourites = actions.onReorderFavourites,
+                                onClearUsageSuggestions = actions.onClearUsageSuggestions,
+                                onLaunchAvailableShortcut = actions.onLaunchAvailableShortcut,
+                                onPinAvailableShortcut = actions.onPinAvailableShortcut,
+                                onDialContact = actions.onDialContact,
+                                onMessageContact = actions.onMessageContact,
+                                onLongClickSearchContact = actions.onLongPressContact,
+                                onRequestContactsPermission = actions.onRequestContactsPermission,
+                                onStartSearchItemDrag = { payload, startPos -> keyboardController?.hide(); actions.onStartDrag(payload, startPos) },
                                 onToggleProfileQuietMode = onToggleProfileQuietMode,
                                 onOpenPrivateSpaceSettings = onOpenPrivateSpaceSettings,
                                 onLongPressProfileApp = onLongPressProfileApp,
-                                haptic = haptic,
-                                keyboardController = keyboardController
+                                haptic = haptic
                             )
                         }
                     }

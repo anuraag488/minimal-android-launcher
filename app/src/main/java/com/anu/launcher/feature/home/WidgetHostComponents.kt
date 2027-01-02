@@ -20,7 +20,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -78,6 +77,10 @@ import kotlin.math.roundToInt
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.runtime.LaunchedEffect
 import com.anu.launcher.core.LauncherLogger
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 
 @Stable
 data class WidgetRefreshState(
@@ -405,17 +408,30 @@ fun GridWidgetCard(
                     }
                 }
             } else {
-                BoxWithConstraints(
+                val hostDensity = LocalDensity.current
+                var hostSizePx by remember(widgetItem.id) { mutableStateOf(IntSize.Zero) }
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .onSizeChanged { if (it != hostSizePx) hostSizePx = it }
                 ) {
+                    val hostW = if (hostSizePx.width > 0) {
+                        with(hostDensity) { hostSizePx.width.toDp().value }
+                    } else {
+                        (widgetItem.freeform.wFrac * pageWidthDp).coerceAtLeast(64f)
+                    }
+                    val hostH = if (hostSizePx.height > 0) {
+                        with(hostDensity) { hostSizePx.height.toDp().value }
+                    } else {
+                        widgetItem.freeform.hDp.coerceAtLeast(64f)
+                    }
                     AppWidgetHostContent(
                         appWidgetId = widgetItem.appWidgetId,
                         providerInfo = providerInfo,
                         appWidgetHost = appWidgetHost,
-                        widthDp = maxWidth.value.coerceAtLeast(64f),
-                        heightDp = maxHeight.value.coerceAtLeast(64f),
+                        widthDp = hostW.coerceAtLeast(64f),
+                        heightDp = hostH.coerceAtLeast(64f),
                         isDark = palette.isDark,
                         suppressLongPress = suppressLongPress,
                         onLongPress = onLongPressWidget
@@ -635,16 +651,25 @@ fun FolderWidgetCard(
                 }
             }
         } else {
-            BoxWithConstraints(
+            val fwDensity = LocalDensity.current
+            val fwScreenCfg = LocalConfiguration.current
+            var fwWidthPx by remember(folderWidget.id) { mutableIntStateOf(0) }
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(folderWidget.heightDp.dp)
+                    .onSizeChanged { if (it.width > 0 && it.width != fwWidthPx) fwWidthPx = it.width }
             ) {
+                val fwWidthDp = if (fwWidthPx > 0) {
+                    with(fwDensity) { fwWidthPx.toDp().value }
+                } else {
+                    (fwScreenCfg.screenWidthDp - 64).coerceAtLeast(100).toFloat()
+                }
                 AppWidgetHostContent(
                     appWidgetId = folderWidget.appWidgetId,
                     providerInfo = providerInfo,
                     appWidgetHost = appWidgetHost,
-                    widthDp = maxWidth.value.coerceAtLeast(100f),
+                    widthDp = fwWidthDp.coerceAtLeast(100f),
                     heightDp = folderWidget.heightDp.toFloat().coerceAtLeast(64f),
                     isDark = palette.isDark,
                     onLongPress = onLongPress

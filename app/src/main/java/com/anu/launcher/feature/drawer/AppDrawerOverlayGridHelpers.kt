@@ -1,22 +1,30 @@
 package com.anu.launcher.feature.drawer
+
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.model.DragPayload
-import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.LauncherFolder
-import com.anu.launcher.model.LauncherState
 import com.anu.launcher.core.ui.AppIconImage
 import com.anu.launcher.core.ui.ContactAvatarIcon
-import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.core.ui.GridTileLabel
 import com.anu.launcher.core.ui.PinnedShortcutIcon
+import com.anu.launcher.feature.folder.FolderPreviewIcon
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.PinnedShortcut
 
 internal enum class DrawerBoundsSection {
     DEFAULT,
@@ -26,18 +34,64 @@ internal enum class DrawerBoundsSection {
     NEWLY_INSTALLED
 }
 
+@Immutable
+internal data class DrawerGridMetrics(
+    val tilePadding: Dp,
+    val labelGap: Dp,
+    val hSpacing: Dp,
+    val vSpacing: Dp,
+    val colWidth: Dp,
+    val iconSize: Dp
+)
+
+internal fun computeDrawerGridMetrics(
+    containerWidthDp: Dp,
+    cols: Int,
+    settings: LauncherSettings
+): DrawerGridMetrics {
+    val safeCols = cols.coerceAtLeast(1)
+    val tilePadding = settings.iconTilePaddingDp.dp
+    val labelGap = (tilePadding * 0.6f + 3.dp).coerceIn(2.dp, 8.dp)
+    val hSpacing = (tilePadding + 4.dp).coerceIn(2.dp, 18.dp)
+    val vSpacing = (tilePadding * 1.5f + 6.dp).coerceIn(4.dp, 22.dp)
+    val colWidth = ((containerWidthDp - hSpacing * (safeCols - 1)) / safeCols).coerceAtLeast(36.dp)
+    val maxSafeIcon = (colWidth - (tilePadding * 2)).coerceAtLeast(28.dp)
+    val baseIcon = if (safeCols >= 6) 42.dp else if (safeCols == 5) 48.dp else 54.dp
+    val iconSize = (baseIcon * (settings.iconSizePercent / 100f))
+        .coerceIn(28.dp, minOf(92.dp, maxSafeIcon))
+    return DrawerGridMetrics(
+        tilePadding = tilePadding,
+        labelGap = labelGap,
+        hSpacing = hSpacing,
+        vSpacing = vSpacing,
+        colWidth = colWidth,
+        iconSize = iconSize
+    )
+}
+
 internal class DrawerGridRenderContext(
     val state: LauncherState,
-    val appsByKey: Map<String, com.anu.launcher.model.AppInfo>,
+    val appsByKey: Map<String, AppInfo>,
     val appIconByPackage: Map<String, ImageBitmap?>,
     val shortcutIcons: Map<String, ImageBitmap?>,
     val cachedContactPhotos: Map<String, ImageBitmap?>,
-    val drag: AppDrawerOverlayDragState,
     val iconSize: Dp,
     val tilePadding: Dp,
     val labelGap: Dp,
-    val iconShape: com.anu.launcher.model.IconShapeOption,
-    val actions: AppDrawerOverlayActions,
+    val iconShape: IconShapeOption,
+    val boundsNamespace: String = "",
+    val appLibraryLabelGap: Dp = 5.dp,
+    val isFolderMergeHighlighted: (folderId: String) -> Boolean,
+    val isAppMergeHighlighted: (appKey: String) -> Boolean = { false },
+    val isTileBeingDragged: (DrawerTile) -> Boolean = { false },
+    val onRegisterBounds: (boundsKey: String, folderId: String?, rect: Rect) -> Unit,
+    val onUnregisterBounds: (boundsKey: String, folderId: String?) -> Unit,
+    val onLaunchApp: (AppInfo) -> Unit,
+    val onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    val onOpenContact: (CachedContact) -> Unit,
+    val onFolderClick: (LauncherFolder, Rect?) -> Unit,
+    val onStartDrag: (DragPayload, Offset) -> Unit,
+    val onEndDrag: (Boolean) -> Unit,
     val clearSearchFocus: () -> Unit
 )
 
@@ -52,22 +106,30 @@ internal fun LazyGridScope.drawerFolderGridItems(
         key = { "$keyPrefix${it.id}" },
         contentType = { "drawer_folder_tile" }
     ) { folder ->
-        val isHighlighted = ctx.drag.hoverTarget is HoverTarget.DrawerFolder && ctx.drag.hoverTarget.folderId == folder.id
-        val bKey = "$boundsPrefix${folder.id}"
+        val isHighlighted = ctx.isFolderMergeHighlighted(folder.id)
+        val bKey = if (ctx.boundsNamespace.isEmpty()) {
+            "$boundsPrefix${folder.id}"
+        } else {
+            "${ctx.boundsNamespace}$keyPrefix${folder.id}"
+        }
+        val boundsBox = remember(bKey) { DrawerBoundsBox() }
         DraggableDrawerTile(
             payload = DragPayload.DrawerFolder(folder.id),
             isBeingDragged = false,
             isMergeHighlighted = isHighlighted,
             tilePadding = ctx.tilePadding,
             boundsKey = bKey,
-            onBoundsChanged = { rect -> ctx.actions.onRegisterBounds(bKey, rect) },
-            onDisposeBounds = { ctx.actions.onUnregisterBounds(bKey) },
+            onBoundsChanged = { rect ->
+                boundsBox.rect = rect
+                ctx.onRegisterBounds(bKey, folder.id, rect)
+            },
+            onDisposeBounds = { ctx.onUnregisterBounds(bKey, folder.id) },
             onClick = {
                 ctx.clearSearchFocus()
-                ctx.actions.onFolderClick(folder)
+                ctx.onFolderClick(folder, boundsBox.rect)
             },
-            onStartDrag = ctx.actions.onStartDrag,
-            onEndDrag = ctx.actions.onEndDrag
+            onStartDrag = ctx.onStartDrag,
+            onEndDrag = ctx.onEndDrag
         ) {
             FolderPreviewIcon(
                 folder = folder,
@@ -100,63 +162,85 @@ internal fun LazyGridScope.drawerTileGridItems(
     ) { tile ->
         val payload: DragPayload
         val bKey: String
-        val isDragged: Boolean
+        val folderIdForBounds: String?
+        val isDragged = ctx.isTileBeingDragged(tile)
         val isMergeTarget: Boolean
-        val onTileClick: () -> Unit
         val label: String
         when (tile) {
             is DrawerTile.AppTile -> {
                 payload = DragPayload.DrawerApp(tile.app.key)
-                bKey = when (boundsSection) {
-                    DrawerBoundsSection.NOTIFIED -> "notified_app:${tile.app.key}"
-                    DrawerBoundsSection.PINNED -> "pinned_app:${tile.app.key}"
-                    DrawerBoundsSection.FREQUENT -> "frequent_app:${tile.app.key}"
-                    DrawerBoundsSection.NEWLY_INSTALLED -> "new_app:${tile.app.key}"
-                    DrawerBoundsSection.DEFAULT -> "app:${tile.app.key}"
+                folderIdForBounds = null
+                bKey = if (ctx.boundsNamespace.isEmpty()) {
+                    when (boundsSection) {
+                        DrawerBoundsSection.NOTIFIED -> "notified_app:${tile.app.key}"
+                        DrawerBoundsSection.PINNED -> "pinned_app:${tile.app.key}"
+                        DrawerBoundsSection.FREQUENT -> "frequent_app:${tile.app.key}"
+                        DrawerBoundsSection.NEWLY_INSTALLED -> "new_app:${tile.app.key}"
+                        DrawerBoundsSection.DEFAULT -> "app:${tile.app.key}"
+                    }
+                } else {
+                    "${ctx.boundsNamespace}$keyPrefix${tile.stableKey}"
                 }
-                isDragged = ctx.drag.draggedAppKey == tile.app.key
-                isMergeTarget = ctx.drag.hoverTarget is HoverTarget.DrawerApp && ctx.drag.hoverTarget.appKey == tile.app.key
-                onTileClick = { ctx.clearSearchFocus(); ctx.actions.onLaunchApp(tile.app) }
+                isMergeTarget = ctx.isAppMergeHighlighted(tile.app.key)
                 label = tile.app.label
             }
             is DrawerTile.ShortcutTile -> {
                 payload = DragPayload.DrawerShortcut(tile.shortcut.id)
-                bKey = when (boundsSection) {
-                    DrawerBoundsSection.PINNED -> "pinned_sc:${tile.shortcut.id}"
-                    DrawerBoundsSection.FREQUENT -> "frequent_sc:${tile.shortcut.id}"
-                    DrawerBoundsSection.NOTIFIED,
-                    DrawerBoundsSection.NEWLY_INSTALLED,
-                    DrawerBoundsSection.DEFAULT -> "shortcut:${tile.shortcut.id}"
+                folderIdForBounds = null
+                bKey = if (ctx.boundsNamespace.isEmpty()) {
+                    when (boundsSection) {
+                        DrawerBoundsSection.PINNED -> "pinned_sc:${tile.shortcut.id}"
+                        DrawerBoundsSection.FREQUENT -> "frequent_sc:${tile.shortcut.id}"
+                        DrawerBoundsSection.NOTIFIED,
+                        DrawerBoundsSection.NEWLY_INSTALLED,
+                        DrawerBoundsSection.DEFAULT -> "shortcut:${tile.shortcut.id}"
+                    }
+                } else {
+                    "${ctx.boundsNamespace}$keyPrefix${tile.stableKey}"
                 }
-                isDragged = ctx.drag.draggedShortcutId == tile.shortcut.id
                 isMergeTarget = false
-                onTileClick = { ctx.clearSearchFocus(); ctx.actions.onLaunchPinnedShortcut(tile.shortcut) }
                 label = tile.shortcut.label
             }
             is DrawerTile.ContactTile -> {
                 payload = DragPayload.DrawerContact(tile.contact.lookupKey)
-                bKey = when (boundsSection) {
-                    DrawerBoundsSection.PINNED -> "pinned_contact:${tile.contact.lookupKey}"
-                    DrawerBoundsSection.FREQUENT -> "frequent_contact:${tile.contact.lookupKey}"
-                    DrawerBoundsSection.NOTIFIED,
-                    DrawerBoundsSection.NEWLY_INSTALLED,
-                    DrawerBoundsSection.DEFAULT -> "contact:${tile.contact.lookupKey}"
+                folderIdForBounds = null
+                bKey = if (ctx.boundsNamespace.isEmpty()) {
+                    when (boundsSection) {
+                        DrawerBoundsSection.PINNED -> "pinned_contact:${tile.contact.lookupKey}"
+                        DrawerBoundsSection.FREQUENT -> "frequent_contact:${tile.contact.lookupKey}"
+                        DrawerBoundsSection.NOTIFIED,
+                        DrawerBoundsSection.NEWLY_INSTALLED,
+                        DrawerBoundsSection.DEFAULT -> "contact:${tile.contact.lookupKey}"
+                    }
+                } else {
+                    "${ctx.boundsNamespace}$keyPrefix${tile.stableKey}"
                 }
-                isDragged = ctx.drag.draggedContactLookupKey == tile.contact.lookupKey
                 isMergeTarget = false
-                onTileClick = { ctx.clearSearchFocus(); ctx.actions.onOpenContact(tile.contact) }
                 label = tile.contact.displayName
             }
             is DrawerTile.FolderTile -> {
                 payload = DragPayload.DrawerFolder(tile.folder.id)
-                bKey = when (boundsSection) {
-                    DrawerBoundsSection.FREQUENT -> "frequent_folder:${tile.folder.id}"
-                    else -> "folder:${tile.folder.id}"
+                folderIdForBounds = tile.folder.id
+                bKey = if (ctx.boundsNamespace.isEmpty()) {
+                    when (boundsSection) {
+                        DrawerBoundsSection.FREQUENT -> "frequent_folder:${tile.folder.id}"
+                        else -> "folder:${tile.folder.id}"
+                    }
+                } else {
+                    "${ctx.boundsNamespace}$keyPrefix${tile.stableKey}"
                 }
-                isDragged = false
-                isMergeTarget = ctx.drag.hoverTarget is HoverTarget.DrawerFolder && ctx.drag.hoverTarget.folderId == tile.folder.id
-                onTileClick = { ctx.clearSearchFocus(); ctx.actions.onFolderClick(tile.folder) }
+                isMergeTarget = ctx.isFolderMergeHighlighted(tile.folder.id)
                 label = tile.folder.name
+            }
+        }
+        val boundsBox = remember(bKey) { DrawerBoundsBox() }
+        val onTileClick: () -> Unit = {
+            ctx.clearSearchFocus()
+            when (tile) {
+                is DrawerTile.AppTile -> ctx.onLaunchApp(tile.app)
+                is DrawerTile.ShortcutTile -> ctx.onLaunchPinnedShortcut(tile.shortcut)
+                is DrawerTile.ContactTile -> ctx.onOpenContact(tile.contact)
+                is DrawerTile.FolderTile -> ctx.onFolderClick(tile.folder, boundsBox.rect)
             }
         }
         DraggableDrawerTile(
@@ -165,11 +249,14 @@ internal fun LazyGridScope.drawerTileGridItems(
             isMergeHighlighted = isMergeTarget,
             tilePadding = ctx.tilePadding,
             boundsKey = bKey,
-            onBoundsChanged = { rect -> ctx.actions.onRegisterBounds(bKey, rect) },
-            onDisposeBounds = { ctx.actions.onUnregisterBounds(bKey) },
+            onBoundsChanged = { rect ->
+                boundsBox.rect = rect
+                ctx.onRegisterBounds(bKey, folderIdForBounds, rect)
+            },
+            onDisposeBounds = { ctx.onUnregisterBounds(bKey, folderIdForBounds) },
             onClick = onTileClick,
-            onStartDrag = ctx.actions.onStartDrag,
-            onEndDrag = ctx.actions.onEndDrag
+            onStartDrag = ctx.onStartDrag,
+            onEndDrag = ctx.onEndDrag
         ) {
             when (tile) {
                 is DrawerTile.AppTile -> AppIconImage(
@@ -227,25 +314,29 @@ internal fun LazyGridScope.drawerAppLibraryFolderItems(
         appLibCols = appLibCols,
         gridCols = gridCols,
         keyPrefix = keyPrefix,
-        boundsKeyFor = { "$boundsPrefix${it.id}" },
+        boundsKeyFor = { folder ->
+            if (ctx.boundsNamespace.isEmpty()) {
+                "$boundsPrefix${folder.id}"
+            } else {
+                "${ctx.boundsNamespace}$keyPrefix${folder.id}"
+            }
+        },
         state = ctx.state,
         appsByKey = ctx.appsByKey,
         appIconByPackage = ctx.appIconByPackage,
         shortcutIcons = ctx.shortcutIcons,
         cachedContactPhotos = ctx.cachedContactPhotos,
         iconShape = ctx.iconShape,
-        labelGap = 5.dp,
-        isMergeHighlighted = { fid ->
-            ctx.drag.hoverTarget is HoverTarget.DrawerFolder && ctx.drag.hoverTarget.folderId == fid
-        },
-        onRegisterBounds = { bKey, _, rect -> ctx.actions.onRegisterBounds(bKey, rect) },
-        onUnregisterBounds = { bKey -> ctx.actions.onUnregisterBounds(bKey) },
+        labelGap = ctx.appLibraryLabelGap,
+        isMergeHighlighted = ctx.isFolderMergeHighlighted,
+        onRegisterBounds = { bKey, fid, rect -> ctx.onRegisterBounds(bKey, fid, rect) },
+        onUnregisterBounds = { bKey -> ctx.onUnregisterBounds(bKey, bKey) },
         clearSearchFocus = ctx.clearSearchFocus,
-        onOpenFolder = { folder, _ -> ctx.actions.onFolderClick(folder) },
-        onLaunchApp = ctx.actions.onLaunchApp,
-        onLaunchShortcut = ctx.actions.onLaunchPinnedShortcut,
-        onOpenContact = ctx.actions.onOpenContact,
-        onStartDrag = ctx.actions.onStartDrag,
-        onEndDrag = ctx.actions.onEndDrag
+        onOpenFolder = ctx.onFolderClick,
+        onLaunchApp = ctx.onLaunchApp,
+        onLaunchShortcut = ctx.onLaunchPinnedShortcut,
+        onOpenContact = ctx.onOpenContact,
+        onStartDrag = ctx.onStartDrag,
+        onEndDrag = ctx.onEndDrag
     )
 }

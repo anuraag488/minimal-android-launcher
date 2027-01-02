@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.BoxWithConstraints
 import com.anu.launcher.model.DockAppearanceConfig
 import com.anu.launcher.model.DrawerBarTokens
 import com.anu.launcher.model.DrawerFilterMode
@@ -90,6 +89,9 @@ import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -318,9 +320,16 @@ internal fun DrawerSearchAndOverflowRow(
     )
 
     if (!showExpandedField) {
-        BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val barScreenCfg = LocalConfiguration.current
+        var barWidthPx by remember { mutableIntStateOf(0) }
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .onSizeChanged { if (it.width > 0 && it.width != barWidthPx) barWidthPx = it.width }
+        ) {
+            val barAvailWidth = if (barWidthPx > 0) with(density) { barWidthPx.toDp() } else barScreenCfg.screenWidthDp.dp
             val neededW = barHeight * resolvedBarTokens.size + 8.dp * (resolvedBarTokens.size - 1).coerceAtLeast(0)
-            val needsScroll = neededW > maxWidth
+            val needsScroll = neededW > barAvailWidth
             Row(
                 modifier = if (needsScroll) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())

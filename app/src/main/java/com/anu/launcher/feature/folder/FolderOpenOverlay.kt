@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -90,6 +89,7 @@ import com.anu.launcher.widget.LauncherAppWidgetHost
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
+import androidx.compose.ui.layout.layout
 
 private class FolderPopupBoundsHolder {
     var rect: Rect? = null
@@ -939,32 +939,39 @@ fun FolderOpenOverlay(
                         }
                     }
                 } else {
-                    BoxWithConstraints(
+                    val rowSpacingDp = 10.dp
+                    val canSnapWholeRows = !effectiveShowSections && (isSmart || folder.widgets.isEmpty())
+                    val folderContentMaxHeightPx = with(density) { folderContentMaxHeightDp.roundToPx() }
+                    val exactRowHeightPx = with(density) { exactRowHeightDp.roundToPx() }
+                    val rowSpacingPx = with(density) { rowSpacingDp.roundToPx() }
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                     ) {
-                        val rowSpacingDp = 10.dp
-                        val canSnapWholeRows = !effectiveShowSections && (isSmart || folder.widgets.isEmpty())
-                        val rawMaxContentDp = minOf(maxHeight, folderContentMaxHeightDp)
-                        val resolvedContentMaxHeightDp = if (canSnapWholeRows && exactRowHeightDp > 0.dp) {
-                            val maxFitRows = ((rawMaxContentDp + rowSpacingDp) / (exactRowHeightDp + rowSpacingDp))
-                                .toInt()
-                                .coerceAtLeast(1)
-                            val targetRows = if (effectiveRows in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
-                                minOf(effectiveRows, maxFitRows)
-                            } else {
-                                maxFitRows
-                            }
-                            (exactRowHeightDp * targetRows + rowSpacingDp * (targetRows - 1))
-                                .coerceAtMost(maxHeight)
-                        } else {
-                            rawMaxContentDp
-                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = resolvedContentMaxHeightDp)
+                                .layout { measurable, constraints ->
+                                    val boundMaxH = constraints.maxHeight.coerceAtLeast(1)
+                                    val rawMaxH = minOf(boundMaxH, folderContentMaxHeightPx).coerceAtLeast(1)
+                                    val resolvedMaxH = if (canSnapWholeRows && exactRowHeightPx > 0) {
+                                        val maxFitRows = ((rawMaxH + rowSpacingPx) / (exactRowHeightPx + rowSpacingPx)).coerceAtLeast(1)
+                                        val targetRows = if (effectiveRows in FolderGridConfig.MIN_ROWS..FolderGridConfig.MAX_ROWS) {
+                                            minOf(effectiveRows, maxFitRows)
+                                        } else {
+                                            maxFitRows
+                                        }
+                                        (exactRowHeightPx * targetRows + rowSpacingPx * (targetRows - 1))
+                                            .coerceIn(1, boundMaxH)
+                                    } else {
+                                        rawMaxH
+                                    }
+                                    val placeable = measurable.measure(constraints.copy(maxHeight = resolvedMaxH))
+                                    layout(placeable.width, placeable.height) {
+                                        placeable.placeRelative(0, 0)
+                                    }
+                                }
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {

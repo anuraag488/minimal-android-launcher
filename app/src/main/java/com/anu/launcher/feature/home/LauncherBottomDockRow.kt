@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -66,6 +65,9 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 
 private class DockSearchCoordsHolder {
     var coords: LayoutCoordinates? = null
@@ -172,9 +174,17 @@ internal fun LauncherBottomDockRow(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val dockDensity = LocalDensity.current
+    val dockScreenCfg = LocalConfiguration.current
+    var dockWidthPx by remember { mutableIntStateOf(0) }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { if (it.width > 0 && it.width != dockWidthPx) dockWidthPx = it.width }
+    ) {
+        val dockAvailWidth = if (dockWidthPx > 0) with(dockDensity) { dockWidthPx.toDp() } else dockScreenCfg.screenWidthDp.dp
         val neededWidth = btnSize * resolvedDockTokens.size + 8.dp * (resolvedDockTokens.size - 1).coerceAtLeast(0)
-        val needsHorizontalScroll = neededWidth > maxWidth
+        val needsHorizontalScroll = neededWidth > dockAvailWidth
         val rowModifier = if (needsHorizontalScroll) {
             Modifier
                 .fillMaxWidth()

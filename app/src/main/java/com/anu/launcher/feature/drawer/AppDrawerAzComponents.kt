@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,6 +64,11 @@ import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.outerElevationShadow
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlin.math.roundToInt
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 
 internal const val AZ_PAD_ALL_SENTINEL = "__ALL__"
 
@@ -386,7 +390,10 @@ internal fun DrawerAzPadOverlay(
                         color = if (useOpaquePadShadow) padSurfaceColor else Color.Transparent,
                         shadowElevation = if (useOpaquePadShadow) 16.dp else 0.dp
                     ) {
-                        BoxWithConstraints(
+                        val padDensity = LocalDensity.current
+                        val padScreenCfg = LocalConfiguration.current
+                        var padInnerWidthPx by remember { mutableIntStateOf(0) }
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .wallpaperBlurBackdrop(
@@ -411,8 +418,13 @@ internal fun DrawerAzPadOverlay(
                                     boundsHolder.padRect = coords.boundsInRoot()
                                 }
                                 .padding(if (clampedWidthPct <= 75) 6.dp else 8.dp)
+                                .onSizeChanged { if (it.width > 0 && it.width != padInnerWidthPx) padInnerWidthPx = it.width }
                         ) {
-                            val padInnerWidth = maxWidth
+                            val padInnerWidth = if (padInnerWidthPx > 0) {
+                                with(padDensity) { padInnerWidthPx.toDp() }
+                            } else {
+                                (padScreenCfg.screenWidthDp.dp * (clampedWidthPct / 100f) - 16.dp).coerceAtLeast(180.dp)
+                            }
                             val isCompactPad = padInnerWidth < 270.dp
                             val cellGap = if (isCompactPad) 3.dp else 4.dp
                             val fixedCellWidth = ((padInnerWidth - cellGap * 6) / 7f).coerceAtLeast(22.dp)

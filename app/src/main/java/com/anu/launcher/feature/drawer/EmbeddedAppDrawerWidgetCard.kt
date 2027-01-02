@@ -6,7 +6,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -14,11 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -40,33 +36,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.R
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.model.AppProfileType
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.ContactInfo
-import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSortMode
-import com.anu.launcher.model.DrawerViewType
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LayoutSpacingConfig
-import com.anu.launcher.core.ui.AppIconImage
-import com.anu.launcher.core.ui.ContactAvatarIcon
-import com.anu.launcher.feature.folder.FolderPreviewIcon
-import com.anu.launcher.core.ui.GridTileLabel
 import com.anu.launcher.shell.LauncherCommand
 import com.anu.launcher.feature.settings.LauncherSettingsSection
 import com.anu.launcher.shell.LocalLauncherDispatch
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
 import com.anu.launcher.feature.home.LocalBuiltinWidgetBridge
-import com.anu.launcher.core.ui.PinnedShortcutIcon
-import com.anu.launcher.feature.home.BuiltinWidgetBridge
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
@@ -80,6 +65,9 @@ import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 
 /**
  * Embedded Home Screen App Drawer widget synced with global App Drawer settings
@@ -410,31 +398,50 @@ internal fun EmbeddedAppDrawerWidgetCard(
                 Spacer(modifier = Modifier.height(6.dp))
             }
 
-            BoxWithConstraints(
+            val embDensity = LocalDensity.current
+            val embScreenConfig = LocalConfiguration.current
+            var embGridWidthPx by remember(item.id) { mutableIntStateOf(0) }
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .onSizeChanged { if (it.width > 0 && it.width != embGridWidthPx) embGridWidthPx = it.width }
             ) {
-                val tilePadding = state.settings.iconTilePaddingDp.dp
-                val labelGap = (tilePadding * 0.6f + 3.dp).coerceIn(2.dp, 8.dp)
-                val hSpacing = (tilePadding + 4.dp).coerceIn(2.dp, 18.dp)
-                val vSpacing = (tilePadding * 1.5f + 6.dp).coerceIn(4.dp, 22.dp)
-                val colWidth = ((maxWidth - hSpacing * (cols - 1)) / cols).coerceAtLeast(36.dp)
-                val maxSafeIcon = (colWidth - (tilePadding * 2)).coerceAtLeast(28.dp)
-                val baseIcon = if (cols >= 6) 42.dp else if (cols == 5) 48.dp else 54.dp
-                val iconSize = (baseIcon * (state.settings.iconSizePercent / 100f))
-                    .coerceIn(28.dp, minOf(92.dp, maxSafeIcon))
-                val iconShape = state.settings.iconShape
-
-                val embCtx = EmbeddedDrawerRenderContext(
-                    widgetId = item.id,
-                    bridge = bridge,
-                    iconSize = iconSize,
-                    tilePadding = tilePadding,
-                    labelGap = labelGap,
-                    iconShape = iconShape,
-                    clearSearchFocus = clearSearchFocus,
-                    onLaunchTile = launchTile
+                val embGridWidthDp = if (embGridWidthPx > 0) {
+                    with(embDensity) { embGridWidthPx.toDp() }
+                } else {
+                    (embScreenConfig.screenWidthDp.dp - 32.dp).coerceAtLeast(220.dp)
+                }
+                val metrics = computeDrawerGridMetrics(embGridWidthDp, cols, state.settings)
+                val embGridCtx = DrawerGridRenderContext(
+                    state = state,
+                    appsByKey = bridge.appsByKey,
+                    appIconByPackage = bridge.appIconByPackage,
+                    shortcutIcons = bridge.shortcutIcons,
+                    cachedContactPhotos = bridge.cachedContactPhotos,
+                    iconSize = metrics.iconSize,
+                    tilePadding = metrics.tilePadding,
+                    labelGap = metrics.labelGap,
+                    iconShape = state.settings.iconShape,
+                    boundsNamespace = "${item.id}:",
+                    appLibraryLabelGap = 4.dp,
+                    isFolderMergeHighlighted = { fid -> bridge.getHoveredFolderId() == fid },
+                    onRegisterBounds = { bKey, fid, rect ->
+                        if (fid != null) bridge.onRegisterFolderBounds(bKey, fid, rect)
+                    },
+                    onUnregisterBounds = { bKey, fid ->
+                        if (fid != null) bridge.onUnregisterFolderBounds(bKey)
+                    },
+                    onLaunchApp = { app -> bridge.onLaunchApp(app) },
+                    onLaunchPinnedShortcut = { sc -> bridge.onLaunchShortcut(sc) },
+                    onOpenContact = { c -> bridge.onOpenContact(c) },
+                    onFolderClick = { folder, rect -> bridge.onOpenFolder(folder, rect) },
+                    onStartDrag = { payload, startPos ->
+                        clearSearchFocus()
+                        bridge.onStartDrag?.invoke(payload, startPos)
+                    },
+                    onEndDrag = { short -> bridge.onEndDrag?.invoke(short) },
+                    clearSearchFocus = clearSearchFocus
                 )
 
                 LazyVerticalGrid(
@@ -448,104 +455,34 @@ internal fun EmbeddedAppDrawerWidgetCard(
                             canScrollForward = { gridState.canScrollForward }
                         ),
                     contentPadding = PaddingValues(top = 2.dp, bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(vSpacing),
-                    horizontalArrangement = Arrangement.spacedBy(hSpacing)
+                    verticalArrangement = Arrangement.spacedBy(metrics.vSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(metrics.hSpacing)
                 ) {
-                    when {
-                        filterMode == DrawerFilterMode.FOLDERS -> {
-                            sharedDrawerBannerItem(cols, "emb_folders_hdr", R.drawable.ic_folder, "Folders (${catalog.filteredFolders.size})", "Back", compact = true) {
-                                filterMode = DrawerFilterMode.ALL
-                            }
-                            if (state.settings.drawerViewType == DrawerViewType.APP_LIBRARY) {
-                                embeddedAppLibraryFolderItems(catalog.filteredFolders, cols, "emb_filt_lib_", embCtx)
-                            } else {
-                                embeddedFolderItems(catalog.filteredFolders, "emb_filt_f_", embCtx)
-                            }
-                        }
-
-                        filterMode == DrawerFilterMode.ADDED -> {
-                            sharedDrawerBannerItem(cols, "emb_added_hdr", R.drawable.ic_shortcut, "Added (${catalog.filteredAddedTiles.size})", "Back", compact = true) {
-                                filterMode = DrawerFilterMode.ALL
-                            }
-                            embeddedTileItems(catalog.filteredAddedTiles, "emb_added_", embCtx)
-                        }
-
-                        catalog.azResult != null -> {
-                            val az = catalog.azResult
-                            sharedDrawerBannerItem(cols, "emb_az_hdr", R.drawable.ic_search, "Letter ${az.letter}", "Clear", compact = true) {
-                                selectedAzLetter = null
-                            }
-                            if (az.startsWith.isNotEmpty()) {
-                                sharedDrawerSectionHeaderItem(cols, "emb_az_s", "Starts with ${az.letter}", cardPalette.primary, sectionHeaderCornerRadius, compact = true)
-                                embeddedTileItems(az.startsWith, "emb_az_st_", embCtx)
-                            }
-                            if (az.contains.isNotEmpty()) {
-                                sharedDrawerSectionHeaderItem(cols, "emb_az_c", "Contains ${az.letter}", cardPalette.textSecondary, sectionHeaderCornerRadius, compact = true)
-                                embeddedTileItems(az.contains, "emb_az_ct_", embCtx)
-                            }
-                        }
-
-                        catalog.isSearching -> {
-                            sharedDrawerSearchResultsItems(
-                                cols = cols,
-                                keyPrefix = "emb_srch_",
-                                catalog = catalog,
-                                palette = cardPalette,
-                                sectionHeaderCornerRadius = sectionHeaderCornerRadius,
-                                compact = true,
-                                appIconByPackage = bridge.appIconByPackage,
-                                iconShape = iconShape,
-                                haptic = haptic,
-                                showContactsPermissionBanner = !hasContactsPermission,
-                                showEmptyNotice = true,
-                                onLaunchShortcut = { clearSearchFocus(); dispatch(LauncherCommand.LaunchAvailableShortcut(it)) },
-                                onPinShortcut = { clearSearchFocus(); dispatch(LauncherCommand.PinAvailableShortcut(it)) },
-                                onOpenContact = { clearSearchFocus(); bridge.onOpenContact(it) },
-                                onDialContact = { clearSearchFocus(); dispatch(LauncherCommand.DialContact(it)) },
-                                onMessageContact = { clearSearchFocus(); dispatch(LauncherCommand.MessageContact(it)) },
-                                onLongClickContact = { dispatch(LauncherCommand.LongPressSearchContact(it)) },
-                                onRequestContactsPermission = { dispatch(LauncherCommand.RequestContactsPermission) },
-                                onStartSearchItemDrag = { payload, startPos -> clearSearchFocus(); bridge.onStartDrag?.invoke(payload, startPos) },
-                                onEndSearchItemDrag = { short -> bridge.onEndDrag?.invoke(short) },
-                                renderFolders = { folders, prefix ->
-                                    embeddedFolderItems(folders, prefix, embCtx)
-                                },
-                                renderTiles = { tiles, prefix ->
-                                    embeddedTileItems(tiles, prefix, embCtx)
-                                }
-                            )
-                        }
-
-                        state.settings.drawerSortMode != DrawerSortMode.SMART -> {
-                            sharedDrawerBannerItem(cols, "emb_sort_hdr", R.drawable.ic_sort, "All Apps • ${state.settings.drawerSortMode.label}", "Smart", compact = true) {
-                                dispatch(LauncherCommand.SetDrawerSortMode(DrawerSortMode.SMART))
-                            }
-                            embeddedTileItems(catalog.sortedBrowseTiles, "emb_sorted_", embCtx)
-                        }
-
-                        else -> {
-                            sharedDrawerSmartBrowseItems(
-                                cols = cols,
-                                keyPrefix = "emb_",
-                                state = state,
-                                catalog = catalog,
-                                palette = cardPalette,
-                                sectionHeaderCornerRadius = sectionHeaderCornerRadius,
-                                compact = true,
-                                showEmptySectionsNotice = false,
-                                onClearUsageSuggestions = { dispatch(LauncherCommand.ClearUsageSuggestions) },
-                                renderTiles = { tiles, prefix, _ ->
-                                    embeddedTileItems(tiles, prefix, embCtx)
-                                },
-                                renderFolders = { folders, prefix ->
-                                    embeddedFolderItems(folders, prefix, embCtx)
-                                },
-                                renderAppLibraryFolders = { folders, prefix ->
-                                    embeddedAppLibraryFolderItems(folders, cols, prefix, embCtx)
-                                }
-                            )
-                        }
-                    }
+                    appDrawerGridContent(
+                        cols = cols,
+                        filterMode = filterMode,
+                        catalog = catalog,
+                        gridCtx = embGridCtx,
+                        palette = cardPalette,
+                        sectionHeaderCornerRadius = sectionHeaderCornerRadius,
+                        compact = true,
+                        keyNamespace = "emb_",
+                        showContactsPermissionBanner = !hasContactsPermission,
+                        showEmptySearchNotice = true,
+                        showEmptySectionsNotice = false,
+                        onSelectFilterMode = { filterMode = it },
+                        onSelectSortMode = { dispatch(LauncherCommand.SetDrawerSortMode(it)) },
+                        onSelectAzLetter = { selectedAzLetter = it },
+                        onClearUsageSuggestions = { dispatch(LauncherCommand.ClearUsageSuggestions) },
+                        onLaunchAvailableShortcut = { dispatch(LauncherCommand.LaunchAvailableShortcut(it)) },
+                        onPinAvailableShortcut = { dispatch(LauncherCommand.PinAvailableShortcut(it)) },
+                        onDialContact = { dispatch(LauncherCommand.DialContact(it)) },
+                        onMessageContact = { dispatch(LauncherCommand.MessageContact(it)) },
+                        onLongClickSearchContact = { dispatch(LauncherCommand.LongPressSearchContact(it)) },
+                        onRequestContactsPermission = { dispatch(LauncherCommand.RequestContactsPermission) },
+                        onStartSearchItemDrag = { payload, startPos -> clearSearchFocus(); bridge.onStartDrag?.invoke(payload, startPos) },
+                        haptic = haptic
+                    )
                 }
             }
 
@@ -562,197 +499,3 @@ internal fun EmbeddedAppDrawerWidgetCard(
     }
 }
 
-private class EmbeddedDrawerRenderContext(
-    val widgetId: String,
-    val bridge: BuiltinWidgetBridge,
-    val iconSize: Dp,
-    val tilePadding: Dp,
-    val labelGap: Dp,
-    val iconShape: com.anu.launcher.model.IconShapeOption,
-    val clearSearchFocus: () -> Unit,
-    val onLaunchTile: (DrawerTile) -> Unit
-)
-
-private fun LazyGridScope.embeddedFolderItems(
-    folders: List<LauncherFolder>,
-    keyPrefix: String,
-    ctx: EmbeddedDrawerRenderContext
-) {
-    items(
-        items = folders,
-        key = { "$keyPrefix${it.id}" },
-        contentType = { "drawer_folder_tile" }
-    ) { folder ->
-        val state = ctx.bridge.launcherState
-        val bKey = "${ctx.widgetId}:$keyPrefix${folder.id}"
-        val boundsBox = remember(bKey) { DrawerBoundsBox() }
-        val isMergeHighlighted = ctx.bridge.getHoveredFolderId() == folder.id
-        DraggableDrawerTile(
-            payload = DragPayload.DrawerFolder(folder.id),
-            boundsKey = bKey,
-            isBeingDragged = false,
-            isMergeHighlighted = isMergeHighlighted,
-            tilePadding = ctx.tilePadding,
-            onBoundsChanged = { rect ->
-                boundsBox.rect = rect
-                ctx.bridge.onRegisterFolderBounds(bKey, folder.id, rect)
-            },
-            onDisposeBounds = { ctx.bridge.onUnregisterFolderBounds(bKey) },
-            onClick = {
-                ctx.clearSearchFocus()
-                ctx.bridge.onOpenFolder(folder, boundsBox.rect)
-            },
-            onStartDrag = { payload, startPos ->
-                ctx.clearSearchFocus()
-                ctx.bridge.onStartDrag?.invoke(payload, startPos)
-            },
-            onEndDrag = { short -> ctx.bridge.onEndDrag?.invoke(short) }
-        ) {
-            FolderPreviewIcon(
-                folder = folder,
-                appsByKey = ctx.bridge.appsByKey,
-                isLinked = state.isFolderLinked(folder.id),
-                size = ctx.iconSize,
-                iconShape = ctx.iconShape,
-                pinnedShortcuts = state.pinnedShortcuts,
-                shortcutIcons = ctx.bridge.shortcutIcons,
-                cachedContacts = state.cachedContacts,
-                cachedContactPhotos = ctx.bridge.cachedContactPhotos,
-                showNotificationBadge = true
-            )
-            Spacer(modifier = Modifier.height(ctx.labelGap))
-            GridTileLabel(folder.name, onWallpaper = false)
-        }
-    }
-}
-
-private fun LazyGridScope.embeddedTileItems(
-    tiles: List<DrawerTile>,
-    keyPrefix: String,
-    ctx: EmbeddedDrawerRenderContext
-) {
-    items(
-        items = tiles,
-        key = { "$keyPrefix${it.stableKey}" },
-        contentType = { it::class }
-    ) { tile ->
-        val state = ctx.bridge.launcherState
-        val bKey = "${ctx.widgetId}:$keyPrefix${tile.stableKey}"
-        val boundsBox = remember(bKey) { DrawerBoundsBox() }
-        val payload: DragPayload = when (tile) {
-            is DrawerTile.AppTile -> DragPayload.DrawerApp(tile.app.key)
-            is DrawerTile.ShortcutTile -> DragPayload.DrawerShortcut(tile.shortcut.id)
-            is DrawerTile.ContactTile -> DragPayload.DrawerContact(tile.contact.lookupKey)
-            is DrawerTile.FolderTile -> DragPayload.DrawerFolder(tile.folder.id)
-        }
-        val isMergeHighlighted = tile is DrawerTile.FolderTile && ctx.bridge.getHoveredFolderId() == tile.folder.id
-        DraggableDrawerTile(
-            payload = payload,
-            boundsKey = bKey,
-            isBeingDragged = false,
-            isMergeHighlighted = isMergeHighlighted,
-            tilePadding = ctx.tilePadding,
-            onBoundsChanged = { rect ->
-                boundsBox.rect = rect
-                if (tile is DrawerTile.FolderTile) {
-                    ctx.bridge.onRegisterFolderBounds(bKey, tile.folder.id, rect)
-                }
-            },
-            onDisposeBounds = {
-                if (tile is DrawerTile.FolderTile) {
-                    ctx.bridge.onUnregisterFolderBounds(bKey)
-                }
-            },
-            onClick = {
-                if (tile is DrawerTile.FolderTile) {
-                    ctx.clearSearchFocus()
-                    ctx.bridge.onOpenFolder(tile.folder, boundsBox.rect)
-                } else {
-                    ctx.onLaunchTile(tile)
-                }
-            },
-            onStartDrag = { p, startPos ->
-                ctx.clearSearchFocus()
-                ctx.bridge.onStartDrag?.invoke(p, startPos)
-            },
-            onEndDrag = { short -> ctx.bridge.onEndDrag?.invoke(short) }
-        ) {
-            when (tile) {
-                is DrawerTile.AppTile -> AppIconImage(
-                    app = tile.app,
-                    size = ctx.iconSize,
-                    iconShape = ctx.iconShape,
-                    showNotificationBadge = true,
-                    isPinnedBadge = state.isAppPinnedInDrawer(tile.app.key)
-                )
-                is DrawerTile.ShortcutTile -> PinnedShortcutIcon(
-                    shortcut = tile.shortcut,
-                    icon = ctx.bridge.shortcutIcons[tile.shortcut.id],
-                    parentAppIcon = ctx.bridge.appIconByPackage[tile.shortcut.packageName],
-                    size = ctx.iconSize,
-                    iconShape = ctx.iconShape,
-                    isPinnedBadge = state.isShortcutPinnedInDrawer(tile.shortcut.id)
-                )
-                is DrawerTile.ContactTile -> ContactAvatarIcon(
-                    displayName = tile.contact.displayName,
-                    photo = ctx.bridge.cachedContactPhotos[tile.contact.lookupKey],
-                    size = ctx.iconSize,
-                    iconShape = ctx.iconShape,
-                    contactLookupKey = tile.contact.lookupKey,
-                    isPinnedBadge = state.isContactPinnedInDrawer(tile.contact.lookupKey)
-                )
-                is DrawerTile.FolderTile -> FolderPreviewIcon(
-                    folder = tile.folder,
-                    appsByKey = ctx.bridge.appsByKey,
-                    isLinked = state.isFolderLinked(tile.folder.id),
-                    size = ctx.iconSize,
-                    iconShape = ctx.iconShape,
-                    pinnedShortcuts = state.pinnedShortcuts,
-                    shortcutIcons = ctx.bridge.shortcutIcons,
-                    cachedContacts = state.cachedContacts,
-                    cachedContactPhotos = ctx.bridge.cachedContactPhotos,
-                    showNotificationBadge = true
-                )
-            }
-            Spacer(modifier = Modifier.height(ctx.labelGap))
-            GridTileLabel(tile.sortLabel, onWallpaper = false)
-        }
-    }
-}
-
-private fun LazyGridScope.embeddedAppLibraryFolderItems(
-    folders: List<LauncherFolder>,
-    gridCols: Int,
-    keyPrefix: String,
-    ctx: EmbeddedDrawerRenderContext
-) {
-    val state = ctx.bridge.launcherState
-    val appLibCols = state.settings.appLibraryFolderColumns.coerceIn(2, 3)
-    sharedAppLibraryFolderItems(
-        folderRows = folders.chunked(appLibCols),
-        appLibCols = appLibCols,
-        gridCols = gridCols,
-        keyPrefix = keyPrefix,
-        boundsKeyFor = { "${ctx.widgetId}:$keyPrefix${it.id}" },
-        state = state,
-        appsByKey = ctx.bridge.appsByKey,
-        appIconByPackage = ctx.bridge.appIconByPackage,
-        shortcutIcons = ctx.bridge.shortcutIcons,
-        cachedContactPhotos = ctx.bridge.cachedContactPhotos,
-        iconShape = ctx.iconShape,
-        labelGap = 4.dp,
-        isMergeHighlighted = { fid -> ctx.bridge.getHoveredFolderId() == fid },
-        onRegisterBounds = { bKey, fid, rect -> ctx.bridge.onRegisterFolderBounds(bKey, fid, rect) },
-        onUnregisterBounds = { bKey -> ctx.bridge.onUnregisterFolderBounds(bKey) },
-        clearSearchFocus = ctx.clearSearchFocus,
-        onOpenFolder = { folder, rect -> ctx.bridge.onOpenFolder(folder, rect) },
-        onLaunchApp = { app -> ctx.bridge.onLaunchApp(app) },
-        onLaunchShortcut = { sc -> ctx.bridge.onLaunchShortcut(sc) },
-        onOpenContact = { c -> ctx.bridge.onOpenContact(c) },
-        onStartDrag = { payload, startPos ->
-            ctx.clearSearchFocus()
-            ctx.bridge.onStartDrag?.invoke(payload, startPos)
-        },
-        onEndDrag = { short -> ctx.bridge.onEndDrag?.invoke(short) }
-    )
-}

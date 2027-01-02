@@ -12,7 +12,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -163,12 +162,14 @@ private fun FreeformResizeHandlesOverlay(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val compactCorners = maxWidth < 96.dp || maxHeight < 96.dp
-        val showTopEdge = maxWidth >= 68.dp || activeHandle == WidgetResizeHandle.TOP
-        val showBottomEdge = maxWidth >= 68.dp || activeHandle == WidgetResizeHandle.BOTTOM
-        val showLeftEdge = maxHeight >= 68.dp || activeHandle == WidgetResizeHandle.LEFT
-        val showRightEdge = maxHeight >= 68.dp || activeHandle == WidgetResizeHandle.RIGHT
+    val frameWidthDp = (currentBounds.wFrac * pageWidthDp).coerceAtLeast(0f).dp
+    val frameHeightDp = currentBounds.hDp.coerceAtLeast(0f).dp
+    Box(modifier = modifier.fillMaxSize()) {
+        val compactCorners = frameWidthDp < 96.dp || frameHeightDp < 96.dp
+        val showTopEdge = frameWidthDp >= 68.dp || activeHandle == WidgetResizeHandle.TOP
+        val showBottomEdge = frameWidthDp >= 68.dp || activeHandle == WidgetResizeHandle.BOTTOM
+        val showLeftEdge = frameHeightDp >= 68.dp || activeHandle == WidgetResizeHandle.LEFT
+        val showRightEdge = frameHeightDp >= 68.dp || activeHandle == WidgetResizeHandle.RIGHT
 
         FreeformResizeHandleGrip(
             itemId = itemId, handle = WidgetResizeHandle.TOP_LEFT,

@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +38,12 @@ import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.IntSize
 
 @Composable
 fun PopupWidgetDialog(
@@ -220,18 +225,32 @@ fun PopupWidgetDialog(
                             }
                         }
                     } else {
-                        BoxWithConstraints(
+                        val popupDensity = LocalDensity.current
+                        val popupScreenCfg = LocalConfiguration.current
+                        var popupHostSizePx by remember(shortcut.id) { mutableStateOf(IntSize.Zero) }
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(safeHeightDp.dp)
                                 .clip(MaterialTheme.shapes.medium)
+                                .onSizeChanged { if (it != popupHostSizePx) popupHostSizePx = it }
                         ) {
+                            val hostW = if (popupHostSizePx.width > 0) {
+                                with(popupDensity) { popupHostSizePx.width.toDp().value }
+                            } else {
+                                (popupScreenCfg.screenWidthDp - 48).coerceIn(140, 480).toFloat()
+                            }
+                            val hostH = if (popupHostSizePx.height > 0) {
+                                with(popupDensity) { popupHostSizePx.height.toDp().value }
+                            } else {
+                                safeHeightDp.toFloat()
+                            }
                             AppWidgetHostContent(
                                 appWidgetId = shortcut.popupWidgetId,
                                 providerInfo = providerInfo,
                                 appWidgetHost = appWidgetHost,
-                                widthDp = maxWidth.value.coerceAtLeast(140f),
-                                heightDp = maxHeight.value.coerceAtLeast(100f),
+                                widthDp = hostW.coerceAtLeast(140f),
+                                heightDp = hostH.coerceAtLeast(100f),
                                 isDark = palette.isDark,
                                 suppressLongPress = { true },
                                 onLongPress = {}

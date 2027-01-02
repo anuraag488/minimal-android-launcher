@@ -13,7 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -64,6 +63,12 @@ import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 
 @Composable
 fun HomePagesOverviewOverlay(
@@ -329,7 +334,9 @@ private fun PageOverviewCard(
         val previewShape = remember(pagesOverride.cornerRadiusDp, defaultPreviewShape) {
             pagesOverride.cornerRadiusDp?.let { RoundedCornerShape((it.coerceIn(0, 32) * 0.65f).toInt().dp) } ?: defaultPreviewShape
         }
-        BoxWithConstraints(
+        val previewDensity = LocalDensity.current
+        var previewSizePx by remember(page.id) { mutableStateOf(IntSize.Zero) }
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.62f)
@@ -337,7 +344,10 @@ private fun PageOverviewCard(
                 .background(palette.cardSurfaceSubtle.copy(alpha = 0.78f))
                 .border(0.75.dp, palette.borderSubtle, previewShape)
                 .padding(5.dp)
+                .onSizeChanged { if (it != previewSizePx) previewSizePx = it }
         ) {
+            val previewWidthDp = if (previewSizePx.width > 0) with(previewDensity) { previewSizePx.width.toDp() } else 120.dp
+            val previewHeightDp = if (previewSizePx.height > 0) with(previewDensity) { previewSizePx.height.toDp() } else 194.dp
             val maxBottomDp = page.items
                 .maxOfOrNull { it.freeform.bottomDp }
                 ?: FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
@@ -361,10 +371,10 @@ private fun PageOverviewCard(
                 page.items.forEach { item ->
                     key(item.id) {
                     val ff = item.freeform
-                    val x = maxWidth * ff.xFrac
-                    val y = maxHeight * (ff.yDp / previewCanvasHeightDp)
-                    val w = (maxWidth * ff.wFrac).coerceAtLeast(10.dp)
-                    val h = (maxHeight * (ff.hDp / previewCanvasHeightDp)).coerceAtLeast(10.dp)
+                    val x = previewWidthDp * ff.xFrac
+                    val y = previewHeightDp * (ff.yDp / previewCanvasHeightDp)
+                    val w = (previewWidthDp * ff.wFrac).coerceAtLeast(10.dp)
+                    val h = (previewHeightDp * (ff.hDp / previewCanvasHeightDp)).coerceAtLeast(10.dp)
                     Box(
                         modifier = Modifier
                             .offset(x = x, y = y)

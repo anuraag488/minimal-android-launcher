@@ -49,13 +49,19 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 
 private class AppLibrarySlotBoundsHolder {
     var coords: LayoutCoordinates? = null
@@ -172,12 +178,29 @@ fun AppLibraryFolderCard(
     val hasAccentBorder = isNotificationsSmart || isOtherSmart || isSmart || isLinked
     val iconCellShape = remember(iconShape) { iconComposeShape(iconShape) }
 
-    BoxWithConstraints(
-        modifier = if (fillContainer) modifier.fillMaxSize() else modifier.fillMaxWidth(),
+    val cardDensity = LocalDensity.current
+    val cardScreenCfg = LocalConfiguration.current
+    var cardContainerSizePx by remember { mutableStateOf(IntSize.Zero) }
+    Box(
+        modifier = (if (fillContainer) modifier.fillMaxSize() else modifier.fillMaxWidth())
+            .onSizeChanged { if (it != cardContainerSizePx) cardContainerSizePx = it },
         contentAlignment = Alignment.Center
     ) {
-        val safeMaxWidth = maxWidth.coerceAtLeast(64.dp)
-        val safeMaxHeight = if (fillContainer) maxHeight.coerceAtLeast(64.dp) else safeMaxWidth
+        val fallbackW = (cardScreenCfg.screenWidthDp.dp / 2f).coerceAtLeast(120.dp)
+        val safeMaxWidth = if (cardContainerSizePx.width > 0) {
+            with(cardDensity) { cardContainerSizePx.width.toDp() }.coerceAtLeast(64.dp)
+        } else {
+            fallbackW
+        }
+        val safeMaxHeight = if (fillContainer) {
+            if (cardContainerSizePx.height > 0) {
+                with(cardDensity) { cardContainerSizePx.height.toDp() }.coerceAtLeast(64.dp)
+            } else {
+                safeMaxWidth
+            }
+        } else {
+            safeMaxWidth
+        }
         val iconScale = iconSizePercent.coerceIn(
             IconAppearanceConfig.MIN_SIZE_PERCENT,
             IconAppearanceConfig.MAX_SIZE_PERCENT

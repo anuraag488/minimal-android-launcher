@@ -1,7 +1,6 @@
 package com.anu.launcher.core.ui
 
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -243,7 +242,7 @@ internal fun LauncherBottomSheetDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(
@@ -257,13 +256,11 @@ internal fun LauncherBottomSheetDialog(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
-            val maxSheetHeight = maxHeight.coerceAtLeast(180.dp)
             val useOpaqueNativeShadow = !palette.isTransparentTheme && palette.dialogSurface.alpha >= 0.99f
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
-                    .heightIn(max = maxSheetHeight)
                     .graphicsLayer {
                         if (useOpaqueNativeShadow) {
                             alpha = alphaProgress.value.coerceIn(0f, 1f)

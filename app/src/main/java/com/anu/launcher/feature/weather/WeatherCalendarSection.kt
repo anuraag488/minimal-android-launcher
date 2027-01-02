@@ -18,7 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -74,6 +73,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 
 @Immutable
 data class WeatherDisplayOptions(
@@ -112,10 +115,14 @@ internal fun WeatherCalendarCombinedCard(
     val onOpenCalendarApp: () -> Unit = { dispatch(LauncherCommand.OpenCalendarApp) }
     val combinedShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
 
-    BoxWithConstraints(
+    val cardDensity = LocalDensity.current
+    val cardScreenCfg = LocalConfiguration.current
+    var cardSizePx by remember { mutableStateOf(IntSize.Zero) }
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+            .onSizeChanged { if (it != cardSizePx) cardSizePx = it }
             .wallpaperBlurBackdrop(shape = combinedShape)
             .frostedGlassSurface(
                 palette = palette,
@@ -126,9 +133,11 @@ internal fun WeatherCalendarCombinedCard(
             ),
         contentAlignment = Alignment.CenterStart
     ) {
-        val tightHeight = fillHeight && maxHeight < 138.dp
+        val cardWidthDp = if (cardSizePx.width > 0) with(cardDensity) { cardSizePx.width.toDp() } else cardScreenCfg.screenWidthDp.dp
+        val cardHeightDp = if (cardSizePx.height > 0) with(cardDensity) { cardSizePx.height.toDp() } else 160.dp
+        val tightHeight = fillHeight && cardHeightDp < 138.dp
         val cardVertPad = if (tightHeight) 4.dp else 6.dp
-        val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
+        val sideBySide = showWeather && showCalendar && cardWidthDp >= 220.dp
 
         when {
             sideBySide -> {

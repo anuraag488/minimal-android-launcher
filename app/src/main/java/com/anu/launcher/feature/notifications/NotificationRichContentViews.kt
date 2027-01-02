@@ -20,7 +20,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,6 +86,7 @@ import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalDensity
 
 private fun themedRemoteViewsContext(base: Context, isDark: Boolean): Context {
     val desiredNight = if (isDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
@@ -578,8 +578,14 @@ private fun MessageBubbleBody(
         val attachPreview = message.attachmentPreview
         if (attachPreview != null && attachPreview.width > 0 && attachPreview.height > 0) {
             val attachAspect = (attachPreview.width.toFloat() / attachPreview.height.toFloat()).coerceIn(0.35f, 4.0f)
-            BoxWithConstraints {
-                val safeBubbleW = if (maxWidth.value.isFinite()) maxWidth else 220.dp
+            val attachDensity = LocalDensity.current
+            var bubbleWidthPx by remember { mutableIntStateOf(0) }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { if (it.width > 0 && it.width != bubbleWidthPx) bubbleWidthPx = it.width }
+            ) {
+                val safeBubbleW = if (bubbleWidthPx > 0) with(attachDensity) { bubbleWidthPx.toDp() } else 220.dp
                 val baseH = (safeBubbleW / attachAspect).coerceAtMost(128.dp)
                 val baseW = (baseH * attachAspect).coerceAtMost(safeBubbleW)
                 val desiredW = baseW * chatPhotoScale
