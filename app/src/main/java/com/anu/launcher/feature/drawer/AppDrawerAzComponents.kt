@@ -44,7 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -407,7 +407,7 @@ internal fun DrawerAzPadOverlay(
                                         Modifier.border(1.dp, padBorderColor, padShape)
                                     }
                                 )
-                                .onGloballyPositioned { coords ->
+                                .onPlaced { coords ->
                                     boundsHolder.padRect = coords.boundsInRoot()
                                 }
                                 .padding(if (clampedWidthPct <= 75) 6.dp else 8.dp)
@@ -636,7 +636,7 @@ private fun AzPadCellTile(
         modifier = Modifier
             .width(rowCellWidth)
             .fillMaxHeight()
-            .onGloballyPositioned { coords ->
+            .onPlaced { coords ->
                 boundsHolder.cellRects[cell.label] = coords.boundsInRoot()
             }
             .clip(cellShape)

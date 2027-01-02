@@ -55,7 +55,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -91,7 +91,6 @@ import com.anu.launcher.model.FolderPreviewStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.positionInRoot
 import com.anu.launcher.model.DragPayload
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -672,8 +671,7 @@ private fun ItemsWidgetAppLibraryFolderTile(
     val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
         tile = folderTile,
         boundsKeyPrefix = boundsKeyPrefix,
-        bridge = bridge,
-        boundsHolder = tileBoundsHolder
+        bridge = bridge
     )
     val onOpenThisFolder: () -> Unit = {
         onTileActivated()
@@ -685,10 +683,9 @@ private fun ItemsWidgetAppLibraryFolderTile(
     }
     Column(
         modifier = modifier
-            .onGloballyPositioned { coords ->
+            .onPlaced { coords ->
                 tileBoundsHolder.coords = coords
-                tileBoundsHolder.rootPosition = coords.positionInRoot()
-                onPositionedTile(coords.boundsInRoot())
+                onPositionedTile(coords)
             }
             .then(
                 if (isDropHighlighted) {
@@ -827,9 +824,9 @@ internal fun ItemsWidgetTileIcon(
 }
 
 internal class ItemsWidgetBoundsHolder {
-    var rect: Rect? = null
     var coords: LayoutCoordinates? = null
-    var rootPosition: Offset = Offset.Zero
+    val rect: Rect?
+        get() = coords?.takeIf { it.isAttached }?.boundsInRoot()
 }
 
 internal fun itemsWidgetTileToDragPayload(tile: ItemsWidgetTile): DragPayload = when (tile) {
@@ -857,7 +854,7 @@ internal fun Modifier.itemsWidgetTileClickAndDrag(
                 boundsHolder.coords
                     ?.takeIf { it.isAttached }
                     ?.localToRoot(localOffset)
-                    ?: (boundsHolder.rootPosition + localOffset)
+                    ?: localOffset
             },
             onDragStart = { startRoot ->
                 val startCb = bridge.onStartDrag
@@ -880,9 +877,8 @@ internal fun Modifier.itemsWidgetTileClickAndDrag(
 private fun rememberItemsWidgetFolderDropTracking(
     tile: ItemsWidgetTile,
     boundsKeyPrefix: String,
-    bridge: BuiltinWidgetBridge,
-    boundsHolder: ItemsWidgetBoundsHolder
-): Pair<Boolean, (Rect) -> Unit> {
+    bridge: BuiltinWidgetBridge
+): Pair<Boolean, (LayoutCoordinates) -> Unit> {
     val isCurrentHomePage = LocalIsCurrentHomePage.current
     val dropFolderId = (tile as? ItemsWidgetTile.FolderTile)
         ?.folder?.id
@@ -897,9 +893,9 @@ private fun rememberItemsWidgetFolderDropTracking(
         }
     }
     val isDropHighlighted = isCurrentHomePage && dropFolderId != null && bridge.getHoveredFolderId() == dropFolderId
-    val onPositioned: (Rect) -> Unit = { r ->
-        boundsHolder.rect = r
+    val onPlacedTile: (LayoutCoordinates) -> Unit = { coords ->
         if (folderBoundsKey != null) {
+            val r = coords.boundsInRoot()
             if (isCurrentHomePage && r.width > 4f && r.height > 4f) {
                 bridge.onRegisterFolderBounds(folderBoundsKey, dropFolderId, r)
             } else {
@@ -907,7 +903,7 @@ private fun rememberItemsWidgetFolderDropTracking(
             }
         }
     }
-    return isDropHighlighted to onPositioned
+    return isDropHighlighted to onPlacedTile
 }
 
 internal fun triggerItemsWidgetTileClick(
@@ -938,14 +934,13 @@ private fun ItemsWidgetStandardTile(
 ) {
     val palette = LocalLauncherPalette.current
     val boundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
-    val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(tile, boundsKeyPrefix, bridge, boundsHolder)
+    val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(tile, boundsKeyPrefix, bridge)
     Column(
         modifier = Modifier
             .width(width)
-            .onGloballyPositioned { coords ->
+            .onPlaced { coords ->
                 boundsHolder.coords = coords
-                boundsHolder.rootPosition = coords.positionInRoot()
-                onPositionedTile(coords.boundsInRoot())
+                onPositionedTile(coords)
             }
             .clip(clipShape)
             .then(if (isDropHighlighted) Modifier.background(palette.primaryContainer.copy(alpha = 0.72f)).border(1.5.dp, palette.primary, clipShape) else Modifier)

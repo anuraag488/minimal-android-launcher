@@ -19,7 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,11 +58,14 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
@@ -73,6 +76,7 @@ import com.anu.launcher.service.NotificationProgressInfo
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.model.AppProfileType
+import kotlin.math.roundToInt
 
 private val ConsumeHorizontalNestedScroll = object : NestedScrollConnection {
     override fun onPostScroll(
@@ -414,11 +418,15 @@ internal fun NotificationRowBody(
         }
         val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.35f, 4.0f)
         Spacer(modifier = Modifier.height(6.dp))
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth(),
+        val density = LocalDensity.current
+        var containerWidthPx by remember { mutableIntStateOf(0) }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { if (it.width > 0) containerWidthPx = it.width },
             contentAlignment = Alignment.Center
         ) {
-            val safeWidth = if (maxWidth.value.isFinite()) maxWidth else 280.dp
+            val safeWidth = if (containerWidthPx > 0) with(density) { containerWidthPx.toDp() } else 280.dp
             val fitBaseHeight = (safeWidth / aspect).coerceAtMost(210.dp)
             val fitBaseWidth = (fitBaseHeight * aspect).coerceAtMost(safeWidth)
             val desiredWidth = fitBaseWidth * metrics.bigPictureScale
@@ -799,13 +807,14 @@ internal fun NotificationProgressSection(
             )
             Spacer(modifier = Modifier.width(6.dp))
         }
-        BoxWithConstraints(
+        val trackWidthPxState = remember { mutableIntStateOf(0) }
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = trackMinHeight),
+                .heightIn(min = trackMinHeight)
+                .onSizeChanged { trackWidthPxState.intValue = it.width },
             contentAlignment = Alignment.CenterStart
         ) {
-            val trackWidth = maxWidth
             if (progress.segments.size >= 2) {
                 val totalLen = progress.segments.sumOf { it.length }.coerceAtLeast(1)
                 val filledLen = (animatedFraction * totalLen.toFloat()).coerceIn(0f, totalLen.toFloat())
@@ -863,11 +872,13 @@ internal fun NotificationProgressSection(
                 val dotSize = 7.dp
                 progress.points.forEach { pt ->
                     val ptFrac = (pt.position.toFloat() / progress.max.toFloat()).coerceIn(0f, 1f)
-                    val ptOffsetX = ((trackWidth - dotSize) * ptFrac).coerceAtLeast(0.dp)
                     val ptColor = pt.colorArgb?.let { Color(it) } ?: barColor
                     Box(
                         modifier = Modifier
-                            .offset(x = ptOffsetX)
+                            .offset {
+                                val available = (trackWidthPxState.intValue - dotSize.roundToPx()).coerceAtLeast(0)
+                                IntOffset(x = (available * ptFrac).roundToInt(), y = 0)
+                            }
                             .size(dotSize)
                             .clip(CircleShape)
                             .background(ptColor)
@@ -877,13 +888,15 @@ internal fun NotificationProgressSection(
             }
             progress.trackerIcon?.let { trackerBmp ->
                 val trackerSize = 20.dp
-                val trackerOffsetX = ((trackWidth - trackerSize) * animatedFraction).coerceAtLeast(0.dp)
                 Image(
                     bitmap = trackerBmp,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .offset(x = trackerOffsetX)
+                        .offset {
+                            val available = (trackWidthPxState.intValue - trackerSize.roundToPx()).coerceAtLeast(0)
+                            IntOffset(x = (available * animatedFraction).roundToInt(), y = 0)
+                        }
                         .size(trackerSize)
                 )
             }

@@ -36,8 +36,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,8 +60,10 @@ import com.anu.launcher.core.ui.LocalOnLaunchContactDynamicAction
 
 private class DrawerTilePositionHolder {
     var coords: LayoutCoordinates? = null
-    var rootPosition: Offset = Offset.Zero
     var lastBounds: Rect? = null
+
+    fun resolveRoot(localOffset: Offset): Offset =
+        coords?.takeIf { it.isAttached }?.localToRoot(localOffset) ?: localOffset
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -84,22 +85,14 @@ internal fun AppShortcutSearchResultRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { coords ->
-                posHolder.coords = coords
-                posHolder.rootPosition = coords.positionInRoot()
-            }
+            .onPlaced { coords -> posHolder.coords = coords }
             .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
             .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .clickable(onClick = onLaunch)
             .launcherLongPressDrag(
                 dragKey = dragKey,
-                resolveStartRoot = { localOffset ->
-                    posHolder.coords
-                        ?.takeIf { it.isAttached }
-                        ?.localToRoot(localOffset)
-                        ?: (posHolder.rootPosition + localOffset)
-                },
+                resolveStartRoot = { localOffset -> posHolder.resolveRoot(localOffset) },
                 onDragStart = { startRoot ->
                     if (onStartDrag != null) {
                         onStartDrag(DragPayload.SearchAppShortcut(shortcut), startRoot)
@@ -228,10 +221,7 @@ internal fun ContactSearchResultRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { coords ->
-                posHolder.coords = coords
-                posHolder.rootPosition = coords.positionInRoot()
-            }
+            .onPlaced { coords -> posHolder.coords = coords }
             .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
             .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
@@ -239,12 +229,7 @@ internal fun ContactSearchResultRow(
             .launcherLongPressDrag(
                 dragKey = contact.lookupKey,
                 performHaptic = onStartDrag != null,
-                resolveStartRoot = { localOffset ->
-                    posHolder.coords
-                        ?.takeIf { it.isAttached }
-                        ?.localToRoot(localOffset)
-                        ?: (posHolder.rootPosition + localOffset)
-                },
+                resolveStartRoot = { localOffset -> posHolder.resolveRoot(localOffset) },
                 onDragStart = { startRoot ->
                     if (onStartDrag != null) {
                         onStartDrag(DragPayload.SearchContact(contact), startRoot)
@@ -426,9 +411,8 @@ internal fun DraggableDrawerTile(
             .fillMaxWidth()
             .then(if (tileHeight != null) Modifier.height(tileHeight) else Modifier)
             .alpha(if (isBeingDragged) 0.28f else 1f)
-            .onGloballyPositioned { coords ->
+            .onPlaced { coords ->
                 posHolder.coords = coords
-                posHolder.rootPosition = coords.positionInRoot()
                 val bounds = coords.boundsInRoot()
                 if (bounds != posHolder.lastBounds) {
                     posHolder.lastBounds = bounds
@@ -448,12 +432,7 @@ internal fun DraggableDrawerTile(
             .clickable(onClick = onClick)
             .launcherLongPressDrag(
                 dragKey = boundsKey,
-                resolveStartRoot = { localOffset ->
-                    posHolder.coords
-                        ?.takeIf { it.isAttached }
-                        ?.localToRoot(localOffset)
-                        ?: (posHolder.rootPosition + localOffset)
-                },
+                resolveStartRoot = { localOffset -> posHolder.resolveRoot(localOffset) },
                 onDragStart = { startRoot -> onStartDrag(payload, startRoot) },
                 onDragEnd = onEndDrag
             )
@@ -475,19 +454,11 @@ internal fun Modifier.drawerTileClickAndDrag(
 ): Modifier {
     val posHolder = remember(dragKey) { DrawerTilePositionHolder() }
     return this
-        .onGloballyPositioned { coords ->
-            posHolder.coords = coords
-            posHolder.rootPosition = coords.positionInRoot()
-        }
+        .onPlaced { coords -> posHolder.coords = coords }
         .clickable(onClick = onClick)
         .launcherLongPressDrag(
             dragKey = dragKey,
-            resolveStartRoot = { localOffset ->
-                posHolder.coords
-                    ?.takeIf { it.isAttached }
-                    ?.localToRoot(localOffset)
-                    ?: (posHolder.rootPosition + localOffset)
-            },
+            resolveStartRoot = { localOffset -> posHolder.resolveRoot(localOffset) },
             onDragStart = { startRoot -> onStartDrag(payload, startRoot) },
             onDragEnd = onEndDrag
         )

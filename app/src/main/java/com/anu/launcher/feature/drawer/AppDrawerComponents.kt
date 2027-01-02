@@ -58,7 +58,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -113,6 +113,7 @@ internal fun DrawerSearchAndOverflowRow(
     onSwitchBuiltInKeyboardMode: ((DrawerKeyboardMode) -> Unit)? = null,
     onSearchSubmit: () -> Unit,
     azPadRows: List<List<DrawerAzPadCell>> = emptyList(),
+    azPadRowsProvider: (() -> List<List<DrawerAzPadCell>>)? = null,
     activeAzLetter: String? = null,
     onSelectAzLetter: ((String?) -> Unit)? = null,
     onUpdateAzPadOverlay: ((ActiveAzPadOverlayState?) -> Unit)? = null,
@@ -165,10 +166,10 @@ internal fun DrawerSearchAndOverflowRow(
     val azPadGapSlopPx = with(density) { 8.dp.toPx() }
     val azBoundsHolder = remember { DrawerAzPadBoundsHolder() }
     val searchBarCoordsHolder = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val searchBarRectHolder = remember { arrayOfNulls<Rect>(1) }
     var isAzPadDragging by remember { mutableStateOf(false) }
 
     val latestAzRows by rememberUpdatedState(azPadRows)
+    val latestAzRowsProvider by rememberUpdatedState(azPadRowsProvider)
     val latestActiveAzLetter by rememberUpdatedState(activeAzLetter)
     val latestOnSelectAzLetter by rememberUpdatedState(onSelectAzLetter)
     val latestOnUpdateAzPadOverlay by rememberUpdatedState(onUpdateAzPadOverlay)
@@ -192,26 +193,28 @@ internal fun DrawerSearchAndOverflowRow(
                         val dx = change.position.x - startPos.x
                         val dyUp = startPos.y - change.position.y
                         if (
-                            latestAzRows.isNotEmpty() &&
                             dyUp >= swipeUpTriggerPx &&
                             dyUp > kotlin.math.abs(dx) * 1.15f
                         ) {
-                            change.consume()
-                            inAzPad = true
-                            isAzPadDragging = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val c = searchBarCoordsHolder[0]
-                            openedBarRect = if (c != null && c.isAttached) c.boundsInRoot() else searchBarRectHolder[0]
-                            latestOnUpdateAzPadOverlay?.invoke(
-                                ActiveAzPadOverlayState(
-                                    rows = latestAzRows,
-                                    hoveredLabel = null,
-                                    activeAzLetter = latestActiveAzLetter,
-                                    anchorButtonRect = openedBarRect,
-                                    boundsHolder = azBoundsHolder
+                            val resolvedRows = latestAzRowsProvider?.invoke() ?: latestAzRows
+                            if (resolvedRows.isNotEmpty()) {
+                                change.consume()
+                                inAzPad = true
+                                isAzPadDragging = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val c = searchBarCoordsHolder[0]
+                                openedBarRect = if (c != null && c.isAttached) c.boundsInRoot() else null
+                                latestOnUpdateAzPadOverlay?.invoke(
+                                    ActiveAzPadOverlayState(
+                                        rows = resolvedRows,
+                                        hoveredLabel = null,
+                                        activeAzLetter = latestActiveAzLetter,
+                                        anchorButtonRect = openedBarRect,
+                                        boundsHolder = azBoundsHolder
+                                    )
                                 )
-                            )
-                            break
+                                break
+                            }
                         }
                     }
 
@@ -224,7 +227,7 @@ internal fun DrawerSearchAndOverflowRow(
                             gapSlopPx = azPadGapSlopPx,
                             haptic = haptic,
                             readCoords = { searchBarCoordsHolder[0] },
-                            readRows = { latestAzRows },
+                            readRows = { latestAzRowsProvider?.invoke() ?: latestAzRows },
                             onUpdateOverlay = { overlay -> latestOnUpdateAzPadOverlay?.invoke(overlay) }
                         )
                         if (chosen != null) {
@@ -346,10 +349,7 @@ internal fun DrawerSearchAndOverflowRow(
                                         color = if (searchBtnActive) palette.primary else palette.borderSubtle,
                                         shape = compactBtnShape
                                     )
-                                    .onGloballyPositioned { coords ->
-                                        searchBarCoordsHolder[0] = coords
-                                        searchBarRectHolder[0] = coords.boundsInRoot()
-                                    }
+                                    .onPlaced { coords -> searchBarCoordsHolder[0] = coords }
                                     .then(azSwipeModifier)
                                     .clickable { onExpandSearch() },
                                 contentAlignment = Alignment.Center
@@ -417,10 +417,7 @@ internal fun DrawerSearchAndOverflowRow(
                         color = if (isSearchFocused || isAzPadDragging) palette.primary else palette.borderSubtle,
                         shape = searchBarShape
                     )
-                    .onGloballyPositioned { coords ->
-                        searchBarCoordsHolder[0] = coords
-                        searchBarRectHolder[0] = coords.boundsInRoot()
-                    }
+                    .onPlaced { coords -> searchBarCoordsHolder[0] = coords }
                     .then(azSwipeModifier)
                     .padding(start = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically

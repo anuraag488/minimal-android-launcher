@@ -207,6 +207,8 @@ object AppRepository {
             iconSizePx = iconSizePx,
             systemIconMask = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
         )
+        val diskStyleSig = "${styleKey.iconShape.storageKey}|${styleKey.reshapeLegacyIcons}|${styleKey.normalizeIconSizes}|${styleKey.iconSizePx}|${styleKey.systemIconMask.hashCode()}"
+        val diskCacheDir = RenderedIconDiskCache.ensureStyle(context, diskStyleSig)
         invalidateShortcutSearchCache()
         synchronized(iconCacheLock) {
             if (cachedIconStyle != styleKey) {
@@ -326,6 +328,7 @@ object AppRepository {
         }
 
         val activeKeys = candidates.mapTo(HashSet(candidates.size)) { it.appKey }
+        val activeDiskFiles = ConcurrentHashMap.newKeySet<String>()
         val pkgStampCache = ConcurrentHashMap<String, PackageStampInfo>()
         val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         val workerLimiter = Semaphore(workerCount)
@@ -351,6 +354,11 @@ object AppRepository {
                         val cached = synchronized(iconCacheLock) {
                             if (cachedIconStyle == styleKey) renderedAppIconCache.get(item.appKey) else null
                         }
+                        if (lastUpdateTime > 0L) {
+                            activeDiskFiles.add(
+                                RenderedIconDiskCache.fileNameFor(item.pkg, item.appKey, lastUpdateTime, versionCode)
+                            )
+                        }
                         val iconBitmap = if (
                             cached != null &&
                             cached.bitmap != null &&
@@ -360,7 +368,14 @@ object AppRepository {
                         ) {
                             cached.bitmap
                         } else {
-                            val fresh = runCatching {
+                            val fromDisk = RenderedIconDiskCache.read(
+                                dir = diskCacheDir,
+                                packageName = item.pkg,
+                                appKey = item.appKey,
+                                lastUpdateTime = lastUpdateTime,
+                                versionCode = versionCode
+                            )
+                            val resolved = fromDisk ?: runCatching {
                                 item.loadDrawable().toShapedIconBitmap(
                                     sizePx = iconSizePx,
                                     iconShape = iconShape,
@@ -368,7 +383,17 @@ object AppRepository {
                                     normalizeSize = normalizeIconSizes
                                 )
                             }.getOrNull()
-                            if (fresh != null && lastUpdateTime > 0L) {
+                            if (resolved != null && lastUpdateTime > 0L) {
+                                if (fromDisk == null) {
+                                    RenderedIconDiskCache.write(
+                                        dir = diskCacheDir,
+                                        packageName = item.pkg,
+                                        appKey = item.appKey,
+                                        lastUpdateTime = lastUpdateTime,
+                                        versionCode = versionCode,
+                                        imageBitmap = resolved
+                                    )
+                                }
                                 synchronized(iconCacheLock) {
                                     if (cachedIconStyle == styleKey) {
                                         renderedAppIconCache.put(
@@ -376,13 +401,13 @@ object AppRepository {
                                             CachedRenderedAppIcon(
                                                 lastUpdateTime = lastUpdateTime,
                                                 versionCode = versionCode,
-                                                bitmap = fresh
+                                                bitmap = resolved
                                             )
                                         )
                                     }
                                 }
                             }
-                            fresh
+                            resolved
                         }
 
                         AppInfo(
@@ -412,6 +437,7 @@ object AppRepository {
                 }
             }
         }
+        RenderedIconDiskCache.pruneToFiles(diskCacheDir, activeDiskFiles)
         apps
     }
 
@@ -436,6 +462,7 @@ object AppRepository {
                 }
             }
         }
+        RenderedIconDiskCache.evictPackage(packageName)
         AppShortcutRepository.evictIconsForPackage(packageName)
     }
 
@@ -587,6 +614,9 @@ object AppRepository {
             systemIconMask = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
         )
         invalidateShortcutSearchCache()
+        val diskStyleSig = "${styleKey.iconShape.storageKey}|${styleKey.reshapeLegacyIcons}|${styleKey.normalizeIconSizes}|${styleKey.iconSizePx}|${styleKey.systemIconMask.hashCode()}"
+        val diskCacheDir = RenderedIconDiskCache.ensureStyle(context, diskStyleSig)
+        RenderedIconDiskCache.evictPackage(packageName)
         val pkgPrefix = "$packageName/"
         val serialSuffix = if (resolvedSerial >= 0L) "#u$resolvedSerial" else null
         synchronized(iconCacheLock) {
@@ -638,6 +668,14 @@ object AppRepository {
                 )
             }.getOrNull()
             if (iconBitmap != null && lastUpdateTime > 0L) {
+                RenderedIconDiskCache.write(
+                    dir = diskCacheDir,
+                    packageName = packageName,
+                    appKey = entry.appKey,
+                    lastUpdateTime = lastUpdateTime,
+                    versionCode = versionCode,
+                    imageBitmap = iconBitmap
+                )
                 synchronized(iconCacheLock) {
                     if (cachedIconStyle == styleKey) {
                         renderedAppIconCache.put(

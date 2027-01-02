@@ -142,7 +142,7 @@ internal class AppDrawerCatalogData(
     val searchMatchingTiles: List<DrawerTile>,
     val visibleAppShortcuts: List<AvailableAppShortcutItem>,
     val visibleContacts: List<ContactInfo>,
-    val azPadRows: List<List<DrawerAzPadCell>>,
+    val azPadRowsProvider: () -> List<List<DrawerAzPadCell>>,
     val azResult: DrawerAzResult?,
     val filteredFolders: List<LauncherFolder>,
     val filteredAddedTiles: List<DrawerTile>,
@@ -495,8 +495,11 @@ internal fun rememberAppDrawerCatalog(
         }
     }
 
-    // Complete A-Z catalog for non-Smart sort modes, Work tab, and A-Z pad filtering
+    // Complete A-Z catalog computed lazily only when non-Smart sort, Work tab, or A-Z letter filter is active.
+    val needsAzResult = selectedAzLetter != null && !isSearching && filterMode == DrawerFilterMode.ALL && selectedAzLetter != "★"
+    val needsBrowseAllTiles = needsAzResult || (!isSearching && (sortMode != DrawerSortMode.SMART || isWorkTabBrowsing))
     val browseAllTiles = remember(
+        needsBrowseAllTiles,
         isWorkTabBrowsing,
         effectiveApps,
         state.folders,
@@ -509,37 +512,42 @@ internal fun rememberAppDrawerCatalog(
         manuallyHiddenShortcutIds,
         manuallyHiddenContactKeys
     ) {
-        val apps = effectiveApps
-            .filterNot { it.key in manuallyHiddenAppKeys }
-            .map { DrawerTile.AppTile(it) }
-        if (isWorkTabBrowsing) {
-            apps.sortedBy { it.sortLabel.lowercase() }
+        if (!needsBrowseAllTiles) {
+            emptyList()
         } else {
-            val shortcutIds = LinkedHashSet<String>().apply {
-                addAll(state.drawerShortcutIds)
-                addAll(state.pinnedDrawerShortcutIds)
-                state.folders.values.forEach { addAll(it.shortcutIds) }
+            val apps = effectiveApps
+                .filterNot { it.key in manuallyHiddenAppKeys }
+                .map { DrawerTile.AppTile(it) }
+            if (isWorkTabBrowsing) {
+                apps.sortedBy { it.sortLabel.lowercase() }
+            } else {
+                val shortcutIds = LinkedHashSet<String>().apply {
+                    addAll(state.drawerShortcutIds)
+                    addAll(state.pinnedDrawerShortcutIds)
+                    state.folders.values.forEach { addAll(it.shortcutIds) }
+                }
+                val contactKeys = LinkedHashSet<String>().apply {
+                    addAll(state.drawerContactLookupKeys)
+                    addAll(state.pinnedDrawerContactLookupKeys)
+                    state.folders.values.forEach { addAll(it.contactLookupKeys) }
+                }
+                val shortcuts = shortcutIds
+                    .filterNot { it in manuallyHiddenShortcutIds }
+                    .mapNotNull { state.pinnedShortcuts[it] }
+                    .map { DrawerTile.ShortcutTile(it) }
+                val contacts = contactKeys
+                    .filterNot { it in manuallyHiddenContactKeys }
+                    .mapNotNull { state.cachedContacts[it] }
+                    .map { DrawerTile.ContactTile(it) }
+                (shortcuts + contacts + apps)
+                    .distinctBy { it.stableKey }
+                    .sortedBy { it.sortLabel.lowercase() }
             }
-            val contactKeys = LinkedHashSet<String>().apply {
-                addAll(state.drawerContactLookupKeys)
-                addAll(state.pinnedDrawerContactLookupKeys)
-                state.folders.values.forEach { addAll(it.contactLookupKeys) }
-            }
-            val shortcuts = shortcutIds
-                .filterNot { it in manuallyHiddenShortcutIds }
-                .mapNotNull { state.pinnedShortcuts[it] }
-                .map { DrawerTile.ShortcutTile(it) }
-            val contacts = contactKeys
-                .filterNot { it in manuallyHiddenContactKeys }
-                .mapNotNull { state.cachedContacts[it] }
-                .map { DrawerTile.ContactTile(it) }
-            (shortcuts + contacts + apps)
-                .distinctBy { it.stableKey }
-                .sortedBy { it.sortLabel.lowercase() }
         }
     }
 
     val azEligibleFolders = remember(
+        needsAzResult,
         isWorkTabBrowsing,
         state.folders,
         state.settings.showFrequentFolderInDrawer,
@@ -558,7 +566,7 @@ internal fun rememberAppDrawerCatalog(
         notifiedAppKeys,
         nowMillis
     ) {
-        if (isWorkTabBrowsing) {
+        if (!needsAzResult || isWorkTabBrowsing) {
             emptyList()
         } else {
             buildList {
@@ -582,8 +590,10 @@ internal fun rememberAppDrawerCatalog(
         }
     }
 
-    val azCatalogTiles = remember(browseAllTiles, azEligibleFolders) {
-        if (azEligibleFolders.isEmpty()) {
+    val azCatalogTiles = remember(needsAzResult, browseAllTiles, azEligibleFolders) {
+        if (!needsAzResult) {
+            emptyList()
+        } else if (azEligibleFolders.isEmpty()) {
             browseAllTiles
         } else {
             (azEligibleFolders.map { DrawerTile.FolderTile(it) } + browseAllTiles)
@@ -591,8 +601,65 @@ internal fun rememberAppDrawerCatalog(
         }
     }
 
-    val azPadRows = remember(azCatalogTiles) {
-        buildAzPadGridRowsFromLabels(azCatalogTiles.map { it.sortLabel })
+    // Lazily build A-Z pad grid rows on first swipe-up onto the search bar (zero upfront sort work).
+    val azPadRowsProvider: () -> List<List<DrawerAzPadCell>> = remember(
+        isWorkTabBrowsing,
+        effectiveApps,
+        state.folders,
+        state.drawerShortcutIds,
+        state.pinnedDrawerItemOrder,
+        state.pinnedShortcuts,
+        state.drawerContactLookupKeys,
+        state.cachedContacts,
+        manuallyHiddenAppKeys,
+        manuallyHiddenFolderIds,
+        manuallyHiddenShortcutIds,
+        manuallyHiddenContactKeys,
+        state.settings.showFrequentFolderInDrawer,
+        state.settings.showNotificationsFolderInDrawer,
+        state.settings.showOtherAppsFolderInDrawer,
+        notifiedAppKeys
+    ) {
+        var cachedRows: List<List<DrawerAzPadCell>>? = null
+        {
+            cachedRows ?: buildAzPadGridRowsFromLabels(
+                buildList {
+                    effectiveApps.forEach { app ->
+                        if (app.key !in manuallyHiddenAppKeys) add(app.label)
+                    }
+                    if (!isWorkTabBrowsing) {
+                        val shortcutIds = LinkedHashSet<String>().apply {
+                            addAll(state.drawerShortcutIds)
+                            addAll(state.pinnedDrawerShortcutIds)
+                            state.folders.values.forEach { addAll(it.shortcutIds) }
+                        }
+                        shortcutIds.forEach { sid ->
+                            if (sid !in manuallyHiddenShortcutIds) {
+                                state.pinnedShortcuts[sid]?.label?.let { add(it) }
+                            }
+                        }
+                        val contactKeys = LinkedHashSet<String>().apply {
+                            addAll(state.drawerContactLookupKeys)
+                            addAll(state.pinnedDrawerContactLookupKeys)
+                            state.folders.values.forEach { addAll(it.contactLookupKeys) }
+                        }
+                        contactKeys.forEach { ck ->
+                            if (ck !in manuallyHiddenContactKeys) {
+                                state.cachedContacts[ck]?.displayName?.let { add(it) }
+                            }
+                        }
+                        if (state.settings.showFrequentFolderInDrawer) add("Frequent")
+                        if (state.settings.showNotificationsFolderInDrawer && notifiedAppKeys.isNotEmpty()) add("Notifications")
+                        if (state.settings.showOtherAppsFolderInDrawer) add("Other")
+                        state.folders.values.forEach { f ->
+                            if (!SmartFolders.isSmartFolder(f.id) && f.id !in manuallyHiddenFolderIds) {
+                                add(f.name)
+                            }
+                        }
+                    }
+                }
+            ).also { cachedRows = it }
+        }
     }
 
     val searchMatchingFolders = remember(
@@ -825,7 +892,7 @@ internal fun rememberAppDrawerCatalog(
         searchMatchingTiles = searchMatchingTiles,
         visibleAppShortcuts = visibleAppShortcuts,
         visibleContacts = visibleContacts,
-        azPadRows = azPadRows,
+        azPadRowsProvider = azPadRowsProvider,
         azResult = azResult,
         filteredFolders = filteredFolders,
         filteredAddedTiles = filteredAddedTiles,

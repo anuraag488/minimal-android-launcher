@@ -41,7 +41,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -258,7 +258,7 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .onGloballyPositioned { coords ->
+                            .onPlaced { coords ->
                                 if (coords.isAttached) {
                                     val rect = coords.boundsInRoot()
                                     if (rect != boundsBox.rect) {

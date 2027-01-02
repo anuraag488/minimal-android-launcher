@@ -564,7 +564,7 @@ fun AppDrawerOverlay(
                         onActivateBuiltInKeyboard = activateBuiltInKeyboard,
                         onSwitchBuiltInKeyboardMode = switchKeyboardMode,
                         onSearchSubmit = onSearchSubmit,
-                        azPadRows = catalog.azPadRows,
+                        azPadRowsProvider = catalog.azPadRowsProvider,
                         activeAzLetter = data.selectedAzLetter,
                         onSelectAzLetter = { letter ->
                             clearSearchFocus()

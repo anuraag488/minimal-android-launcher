@@ -32,9 +32,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
@@ -260,7 +259,7 @@ internal fun RegularFolderTilesGrid(
 
     val gridPointerMod = if (directReorderActive) {
         Modifier
-            .onGloballyPositioned { gridCoordsHolder.coords = it }
+            .onPlaced { gridCoordsHolder.coords = it }
             .pointerInput(folderId, true) {
                 val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
                 val touchSlop = viewConfiguration.touchSlop
@@ -474,7 +473,7 @@ internal fun RegularFolderTilesGrid(
                             modifier = Modifier
                                 .weight(1f)
                                 .zIndex(if (isDraggedTile) 4f else 0f)
-                                .onGloballyPositioned { coords ->
+                                .onPlaced { coords ->
                                     tileBounds[tile.orderToken] = coords.boundsInRoot()
                                 }
                         ) {
@@ -667,10 +666,7 @@ private fun DraggableFolderTile(
 
     Column(
         modifier = modifier
-            .onGloballyPositioned { coords ->
-                posHolder.tileCoords = coords
-                posHolder.rootPosition = coords.positionInRoot()
-            }
+            .onPlaced { coords -> posHolder.tileCoords = coords }
             .clip(MaterialTheme.shapes.medium)
             .background(if (isHeld) palette.primaryContainer.copy(alpha = 0.7f) else Color.Transparent)
             .border(

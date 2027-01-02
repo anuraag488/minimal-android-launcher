@@ -42,7 +42,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -69,11 +69,12 @@ import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 private class DockSearchCoordsHolder {
     var coords: LayoutCoordinates? = null
-    var lastRect: Rect? = null
 }
 
 private class DockItemBoundsHolder {
-    var rect: Rect? = null
+    var coords: LayoutCoordinates? = null
+    val rect: Rect?
+        get() = coords?.takeIf { it.isAttached }?.boundsInRoot()
 }
 
 /**
@@ -399,7 +400,7 @@ private fun DockPlacedItemSlot(
         modifier = Modifier
             .size(btnSize)
             .clip(btnShape)
-            .onGloballyPositioned { itemBounds.rect = it.boundsInRoot() }
+            .onPlaced { itemBounds.coords = it }
             .combinedClickable(
                 onClick = { onClick(itemBounds.rect) },
                 onLongClick = {
@@ -485,10 +486,7 @@ private fun DockSearchButton(
             .then(
                 if (isAzPadActive) Modifier.border(1.5.dp, palette.primary, btnShape) else Modifier
             )
-            .onGloballyPositioned { coords ->
-                coordsHolder.coords = coords
-                coordsHolder.lastRect = coords.boundsInRoot()
-            }
+            .onPlaced { coords -> coordsHolder.coords = coords }
             .pointerInput(swipeUpTriggerPx, azPadGapSlopPx) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -504,7 +502,7 @@ private fun DockSearchButton(
 
                     fun currentButtonRect(): Rect? {
                         val c = coordsHolder.coords
-                        return if (c != null && c.isAttached) c.boundsInRoot() else coordsHolder.lastRect
+                        return if (c != null && c.isAttached) c.boundsInRoot() else null
                     }
 
                     try {

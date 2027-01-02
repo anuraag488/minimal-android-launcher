@@ -329,7 +329,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
                 onSearchFocusChanged = { isSearchFocused = it },
                 onClearSearchFocus = clearSearchFocus,
                 onSearchSubmit = onSearchSubmit,
-                azPadRows = catalog.azPadRows,
+                azPadRowsProvider = catalog.azPadRowsProvider,
                 activeAzLetter = selectedAzLetter,
                 onSelectAzLetter = { letter ->
                     clearSearchFocus()

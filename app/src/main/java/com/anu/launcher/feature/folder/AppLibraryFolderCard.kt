@@ -52,12 +52,15 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
 
 private class AppLibrarySlotBoundsHolder {
-    var rect: Rect? = null
+    var coords: LayoutCoordinates? = null
+    val rect: Rect?
+        get() = coords?.takeIf { it.isAttached }?.boundsInRoot()
 }
 
 /**
@@ -444,7 +447,7 @@ private fun AppLibraryBigIconSlot(
     Box(
         modifier = Modifier
             .size(slotSize)
-            .onGloballyPositioned { boundsHolder.rect = it.boundsInRoot() }
+            .onPlaced { boundsHolder.coords = it }
             .clip(cellShape)
             .then(clickMod),
         contentAlignment = Alignment.Center
